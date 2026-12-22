@@ -226,7 +226,7 @@ class Gateway:
                 if wait is None:
                     raise ModelUnavailableError(f"{call.model} could not be reached.") from error
             except (OSError, HTTPException, ValueError) as error:
-                # `from None`: a reply that is not JSON would show its text in the error.
+                # `from None`: the error for a reply that is not JSON holds the reply's text.
                 if wait is None:
                     raise ModelUnavailableError(f"{call.model} gave no reply: {type(error).__name__}.") from None
             else:

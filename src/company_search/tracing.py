@@ -22,7 +22,7 @@ class Tracer:
         self._on = bool(os.environ.get("LANGFUSE_PUBLIC_KEY"))
         if self._on:
             # Read once, so that half-set keys stop the start and not a paid call.
-            self._url = f"{setting('LANGFUSE_HOST').rstrip('/')}/api/public/otel/v1/traces"
+            self._url = f"{setting('LANGFUSE_BASE_URL').rstrip('/')}/api/public/otel/v1/traces"
             keys = f"{setting('LANGFUSE_PUBLIC_KEY')}:{setting('LANGFUSE_SECRET_KEY')}"
             self._login = f"Basic {base64.b64encode(keys.encode()).decode()}"
 

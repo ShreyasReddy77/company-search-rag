@@ -1,6 +1,7 @@
 """The model gateway on a real Postgres, with both providers faked: what it refuses, repeats, counts and writes down."""
 
 import json
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from itertools import pairwise
@@ -37,6 +38,15 @@ def test_same_question_twice_calls_the_model_once(gateway: Gateway, models: Fake
     assert [model for model, _ in models.asked] == [HAIKU, llm.EMBEDDING_MODEL, llm.RERANK_MODEL]
 
 
+def test_another_model_is_another_question(
+    gateway: Gateway, models: FakeModels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway.embed_question("Why?")
+    monkeypatch.setattr(llm, "EMBEDDING_MODEL", "@cf/a-newer-model")
+    gateway.embed_question("Why?")
+    assert len(models.asked) == 2
+
+
 def test_another_passage_is_another_question(gateway: Gateway, models: FakeModels) -> None:
     gateway.rerank("Why?", ["a", "b"], 1)
     gateway.rerank("Why?", ["a", "c"], 1)
@@ -63,20 +73,35 @@ def test_calls_stop_at_75_percent_of_the_daily_limit(
         gateway.embed_question(long_text)
     assert len(models.asked) == 1
     gateway.embed_question("Asked before?")
+    gateway.embed_question("Short enough?")
+    assert len(models.asked) == 2
 
     fake_time.now = fake_time.now.replace(hour=23, minute=59)
     with pytest.raises(LimitReachedError):
         gateway.embed_question(long_text)
     fake_time.now += timedelta(minutes=1)
     gateway.embed_question(long_text)
-    assert len(models.asked) == 2
+    assert len(models.asked) == 3
+
+
+def test_the_day_starts_at_midnight_utc_wherever_the_database_is(
+    database_url: str, gateway: Gateway, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    in_india = f"{database_url}?options=-ctimezone%3DAsia/Kolkata"
+    gateway = Gateway(in_india, "test-account", "", "", fake_time.clock, fake_time.sleep)
+    add_past_call(owner, "cloudflare", 7499.99, fake_time)
+    # 01:30 on the next day in India. A call was just made, so the next start time comes from the database.
+    fake_time.now = fake_time.now.replace(hour=20)
+    add_past_call(owner, "cloudflare", 0, fake_time)
+    with pytest.raises(LimitReachedError):
+        gateway.embed_question("x" * 30_000)
 
 
 def test_a_call_that_could_pass_the_spending_cap_is_refused(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     # The longest answer from Haiku is 2,000 tokens: Rs 0.12 at our cautious rate.
-    add_past_call(owner, "aicredits", 99.87, fake_time, days_ago=300)
+    add_past_call(owner, "aicredits", 99.85, fake_time, days_ago=300)
     with pytest.raises(LimitReachedError):
         gateway.ask(HAIKU, [{"role": "user", "content": "x" * 10_000}])
     assert models.asked == []
@@ -111,10 +136,16 @@ def test_a_busy_provider_is_retried(gateway: Gateway, models: FakeModels, fake_t
     assert [wait for wait in fake_time.sleeps if wait > 0] == [2, 8, 20]
 
 
-def test_a_provider_that_stays_busy_is_given_up(gateway: Gateway, models: FakeModels) -> None:
-    models.next = [(503, {})] * 9
-    with pytest.raises(ModelUnavailableError, match="503"):
+@pytest.mark.parametrize(
+    ("failure", "message"), [((503, {"error": "secret"}), "HTTP 503"), ((200, b"secret, not JSON"), "no reply")]
+)
+def test_a_provider_that_stays_busy_is_given_up(
+    gateway: Gateway, models: FakeModels, failure: Any, message: str
+) -> None:
+    models.next = [failure] * 9
+    with pytest.raises(ModelUnavailableError, match=message) as raised:
         gateway.ask(HAIKU, MESSAGES)
+    assert "secret" not in "".join(traceback.format_exception(raised.value))
     assert len(models.asked) == 4
 
 
@@ -130,7 +161,7 @@ def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeMode
 
 @pytest.mark.parametrize(
     ("failure", "may_be_charged"),
-    [((400, {}), False), ((402, {}), False), ((500, {}), True), ((200, {"error": "secret"}), True)],
+    [((400, {"error": "secret"}), False), ((402, {}), False), ((500, {}), True), ((200, {"error": "secret"}), True)],
 )
 def test_other_failures_are_not_retried(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, failure: Any, may_be_charged: bool
@@ -138,13 +169,14 @@ def test_other_failures_are_not_retried(
     models.next = [failure]
     with pytest.raises(ModelUnavailableError) as raised:
         gateway.ask(HAIKU, MESSAGES)
-    assert "secret" not in f"{raised.value} {raised.value.__cause__}"
+    assert "secret" not in "".join(traceback.format_exception(raised.value))
     assert len(models.asked) == 1
     assert [cost > 0 for cost in costs(owner)] == [may_be_charged]
 
 
 @pytest.mark.parametrize(
-    ("failure", "may_be_charged"), [((429, {}), False), ((503, {}), False), ((504, {}), True), ("drop", True)]
+    ("failure", "may_be_charged"),
+    [((429, {}), False), ((503, {}), False), ((502, {}), True), ((504, {}), True), ("drop", True)],
 )
 def test_a_try_that_may_be_charged_stays_counted(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, failure: Any, may_be_charged: bool
@@ -168,8 +200,9 @@ def test_an_empty_answer_is_an_error_and_is_not_paid_twice(gateway: Gateway, mod
     usage = {"prompt_tokens": 1, "total_tokens": 2001, "cost": 0.1}
     models.next = [(200, {"choices": [{"message": {"content": None}, "finish_reason": "length"}], "usage": usage})]
     for _ in range(2):
-        with pytest.raises(ModelUnavailableError, match="without an answer"):
+        with pytest.raises(ModelUnavailableError, match="without an answer") as raised:
             gateway.ask(HAIKU, MESSAGES)
+        assert "secret" not in str(raised.value)
     assert len(models.asked) == 1
 
 
@@ -178,6 +211,14 @@ def test_calls_are_paced(gateway: Gateway, owner: psycopg.Connection) -> None:
         list(pool.map(lambda number: gateway.ask(HAIKU, [{"role": "user", "content": str(number)}]), range(8)))
     starts = [start for (start,) in owner.execute("SELECT started_at FROM model_calls ORDER BY started_at")]
     assert min(later - earlier for earlier, later in pairwise(starts)) >= timedelta(seconds=1)
+
+
+def test_a_call_waits_for_its_turn(gateway: Gateway, fake_time: FakeTime) -> None:
+    for question in ("Why?", "How?"):
+        gateway.ask(HAIKU, [{"role": "user", "content": question}])
+    for question in ("Why?", "How?"):
+        gateway.embed_question(question)
+    assert [wait for wait in fake_time.sleeps if wait > 0] == [1, 0.03]
 
 
 def test_each_call_is_logged_and_traced_without_text(
@@ -209,17 +250,34 @@ def test_vectors_come_back_in_the_order_asked_and_are_not_kept_twice(
     assert owner.execute("SELECT count(*) FROM model_calls WHERE reply IS NULL").fetchone() == (1,)
 
 
+def test_a_missing_vector_is_an_error(gateway: Gateway, models: FakeModels) -> None:
+    models.next = [(200, {"result": {"data": [{"index": 1, "embedding": [1]}]}})]
+    with pytest.raises(ModelUnavailableError, match="one vector per text"):
+        gateway.embed_passages([("Leave", "25 vacation days."), ("Offices", "Two.")])
+
+
+def test_the_highest_score_comes_first(gateway: Gateway, models: FakeModels) -> None:
+    models.next = [(200, {"result": {"response": [{"id": 0, "score": 0.1}, {"id": 1, "score": 0.9}]}})]
+    assert gateway.rerank("Why?", ["a", "b"], 2) == [1, 0]
+
+
 def test_a_lost_trace_does_not_lose_the_answer(
-    database_url: str, gateway: Gateway, fake_time: FakeTime, monkeypatch: pytest.MonkeyPatch
+    database_url: str,
+    gateway: Gateway,
+    fake_time: FakeTime,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_HOST", "http://127.0.0.1:1")
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "http://127.0.0.1:1")
     untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep)
     assert untraced.ask(HAIKU, MESSAGES) == "A secret answer."
+    assert "Trace lost" in caplog.text
+    assert "secret" not in caplog.text
 
 
 def test_half_set_tracing_keys_stop_the_start(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "public")
-    monkeypatch.setenv("LANGFUSE_HOST", "http://127.0.0.1:1")
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "http://127.0.0.1:1")
     monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
     with pytest.raises(SystemExit, match="LANGFUSE_SECRET_KEY"):
         Gateway(database_url, "", "", "")

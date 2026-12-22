@@ -4,6 +4,8 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -26,6 +28,8 @@ CONTENTS = {
 }
 # More than search reranks, and before the others in the alphabet, so nothing is found by luck.
 FILLERS = [f"a_filler_{number:02}" for number in range(60)]
+FILLER_TEXTS = [f"Old paperwork\n\nNothing here. Number {filler[-2:]}." for filler in FILLERS]
+FILLER_READERS = ["engineer", "sales"]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -34,10 +38,10 @@ def full_documents(owner: psycopg.Connection) -> None:
         owner.execute("UPDATE documents SET content = %s WHERE id = %s", (f"{content} Marker-{document}.", document))
     for filler in FILLERS:
         owner.execute(
-            "INSERT INTO documents VALUES (%s, 'jira', 'folder/file', 'Old paperwork', 'Nothing here.', false, 'random')",
-            (filler,),
+            "INSERT INTO documents VALUES (%s, 'jira', 'folder/file', 'Old paperwork', %s, false, 'random')",
+            (filler, f"Nothing here. Number {filler[-2:]}."),
         )
-        for reader in ("engineer", "sales"):
+        for reader in FILLER_READERS:
             owner.execute("INSERT INTO document_readers VALUES (%s, %s)", (filler, reader))
     fill_passages(owner)
 
@@ -71,7 +75,9 @@ def test_models_are_never_sent_a_passage_the_employee_may_not_read(
     sent = json.dumps(models.asked)
     assert {document for document in READERS if f"Marker-{document}." in sent} == readable
     assert found - {*FILLERS} == by_words - {*FILLERS} == readable
-    assert by_meaning <= readable | {*FILLERS}
+    reads_fillers = employee in FILLER_READERS
+    assert ("Old paperwork" in sent) == reads_fillers
+    assert found | by_words | by_meaning <= readable | {*(FILLERS if reads_fillers else [])}
 
 
 @pytest.mark.parametrize(
@@ -103,7 +109,9 @@ def test_a_rare_word_counts_more_than_a_common_one(app_database_url: str, ready:
         assert keyword_search(asker, "Is there old paperwork about the login?")[0][0] == "engineering_page"
 
 
-@pytest.mark.parametrize("question", ["Who is O'Brien?", r"See example.com/a'b\c and C:\temp", "' | !(", "the", ""])
+@pytest.mark.parametrize(
+    "question", ["Who is O'Brien?", r"See example.com/a'b\c and C:\temp", "example.com/a(b)&c", "' | !(", "the", ""]
+)
 def test_any_question_can_be_searched(app_database_url: str, ready: Gateway, question: str) -> None:
     with asking(app_database_url, "engineer") as asker:
         assert len(search(asker, ready, question)) == 10
@@ -139,6 +147,44 @@ def test_search_returns_10_of_the_50_it_reranked(app_database_url: str, ready: G
     assert [passage.document_id for passage in found] == FILLERS[49:39:-1]
 
 
+def test_the_50_come_from_both_searches(
+    owner: psycopg.Connection, app_database_url: str, ready: Gateway, models: FakeModels
+) -> None:
+    # The first 30 fillers now mean the opposite of the question. By words the order is 00 to 59. By meaning it is 30 to 59,
+    # the three other documents, then 00 to 16.
+    owner.execute(
+        "UPDATE passages SET embedding = embedding * array_fill(-1, ARRAY[768])::vector WHERE document_id < 'a_filler_30'"
+    )
+    try:
+        with asking(app_database_url, "engineer") as asker:
+            search(asker, ready, "Where is the paperwork?")
+    finally:
+        owner.execute("UPDATE passages SET embedding = NULL WHERE document_id < 'a_filler_30'")
+    (asked,) = models.asked_of(llm.RERANK_MODEL)
+    # Both searches found 00 to 16 and 30 to 49. The 13 places left go to the best of those only one search found.
+    sent = [text["text"] for text in asked["contexts"]]
+    assert sorted(sent) == sorted(FILLER_TEXTS[:25] + FILLER_TEXTS[30:55])
+
+
+def test_a_removal_during_the_search_counts(
+    app_database_url: str, ready: Gateway, models: FakeModels, locks: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visitor_id = str(uuid4())
+    reply = models.reply
+
+    def remove_first(path: str, body: dict[str, Any]) -> tuple[int, Any] | str:
+        if path.endswith(llm.EMBEDDING_MODEL):
+            with asking(app_database_url, "engineer", visitor_id) as other_request:
+                assert remove_access(other_request, "engineering_page")
+        return reply(path, body)
+
+    monkeypatch.setattr(models, "reply", remove_first)
+    with asking(app_database_url, "engineer", visitor_id) as asker:
+        search(asker, ready, "What happened in ENG-4711?")
+    assert len(models.asked_of(llm.RERANK_MODEL)) == 1
+    assert "ENG-4711 broke" not in json.dumps(models.asked)
+
+
 def test_no_readable_match_returns_nothing(app_database_url: str, ready: Gateway, models: FakeModels) -> None:
     with asking(app_database_url, "contractor", "deleter") as asker:
         delete_document(asker, "shared_page")
@@ -159,3 +205,19 @@ def test_a_stopped_embedding_run_carries_on(
     assert [len(asked["input"]) for asked in models.asked_of(llm.EMBEDDING_MODEL)] == [25, 25, 25, 16]
     assert owner.execute("SELECT count(*) FROM passages WHERE embedding IS NULL").fetchone() == (0,)
     assert "title: Title of handbook | text: Everyone gets" in json.dumps(models.asked)
+
+
+def test_the_command_saves_the_vectors_of_every_call(
+    owner: psycopg.Connection, database_url: str, gateway: Gateway, models: FakeModels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner.execute("UPDATE passages SET embedding = NULL")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "test-account")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "cloudflare key")
+    monkeypatch.setenv("AICREDITS_API_KEY", "aicredits key")
+    monkeypatch.setattr("sys.argv", ["passages", "--embed"])
+    monkeypatch.setattr(passages, "PASSAGES_PER_CALL", 25)
+    models.next = [None, (400, {})]
+    with pytest.raises(ModelUnavailableError):
+        passages.main()
+    assert owner.execute("SELECT count(embedding) FROM passages").fetchone() == (25,)

@@ -260,7 +260,7 @@ def models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
         address = f"http://127.0.0.1:{server.server_port}"
         monkeypatch.setattr(llm, "CLOUDFLARE_URL", f"{address}/cloudflare")
         monkeypatch.setattr(llm, "AICREDITS_URL", f"{address}/aicredits")
-        monkeypatch.setenv("LANGFUSE_HOST", address)
+        monkeypatch.setenv("LANGFUSE_BASE_URL", address)
         monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "public")
         monkeypatch.setenv("LANGFUSE_SECRET_KEY", "secret")
         yield fake
