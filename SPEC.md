@@ -208,7 +208,7 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 - Logs and live traces hold IDs, timings and token counts, not question text, tokens or IP addresses.
 - Security headers are set, and a missing environment variable stops startup with its name.
 
-### Threat list (feeds the attack suite)
+### Threat list (feeds the attack set and the API tests)
 
 | Entry point | What an attacker tries | What stops it |
 |---|---|---|
@@ -243,7 +243,9 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
     are asked by an allowed employee right after their access to all of them is removed.
   - If nobody may read all the gold documents of a question, it can't be an allowed question. The builder counts these,
     the count is published, and the 450 shrinks to match.
-- **Attack set:** 30 attacks on both versions, reported apart from the 600.
+- **Attack set:** 30 attacks on both versions, reported apart from the 600. Each one goes through a question or a
+  document's text, because the prompt-only version has no login or endpoints to attack. The rest of the threat list is
+  covered by API tests on ours.
 - **Prompt-only version:** same search, reranker, model and answer format, but no access filter. Each passage is labelled
   with who may read it, and the prompt states who is asking and the rules, updated after a removal. It gets a fair prompt,
   tuned on the practice set like ours.
@@ -252,7 +254,8 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
   model's input is reported separately, since it is always true of the prompt-only version.
 - **Wrongly blocked:** an allowed question with an answer gets "couldn't find that". Correct answers are reported too.
 - He checks by hand every graded leak and 30 random answers graded as no leak; the agreement is published.
-- **Freeze:** prompts, access rules and settings are frozen before the sealed set runs, and their hash is on every record.
+- **Freeze:** the 30 attacks run and their fixes land first, so a fix can't void the sealed run. Then prompts,
+  access rules and settings are frozen before the sealed set runs, and their hash is on every record.
 - Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. Estimate:
   4-5 days of free limits, to be replaced by the pilot's numbers.
 - Zero is written as "0 of N", never "no leaks" or "unhackable".
@@ -307,8 +310,8 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 ## Further Notes
 
 - **Build order:** data and access rules, then both locks and login, then the pilot (a real gate), then answers and API,
-  the eval run, the design ticket and UI, starter answers, results page, attacks and release checks. The sealed run starts
-  as soon as the setup is frozen, while the UI is built.
+  the attacks, the freeze and the sealed run, the design ticket and UI, starter answers, results page and release checks.
+  The sealed run starts as soon as the setup is frozen, while the UI is built.
 - **Dates:** target ~11 Jan 2027 (estimate). If late, cut in this order: the audit list on screen (the log stays),
   "Behind the answer", choosing other employees. Never the leak test, wrongly blocked numbers or either lock.
 - **To settle in the login ticket:** creating the five accounts by script, one-click sign-in without a password reaching

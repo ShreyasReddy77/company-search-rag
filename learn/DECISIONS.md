@@ -11,7 +11,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 
 ## C2 - Vercel + Neon, free models, 8,000 documents, pilot first (D69)
 - **Chosen:** Cloudflare embeds and reranks, DeepSeek V4.1 Flash (Munito) answers, Gemini 3.5 Flash-Lite grades. 8,000
-  documents: 722 gold, the rest half lookalikes, half random. Full run = 500 allowed + 150 blocked questions x 2 versions
+  documents: 722 gold, the rest half lookalikes, half random. Full run = 450 allowed + 150 blocked questions x 2 versions
   (ours and rules-in-the-prompt), in GitHub Actions, cached. Pilot of 50 questions before any UI: right document in the
   top 10 for >= 70%, and the prompt-only version leaks at least once, else rethink. Follow-up questions work, and old
   answers' sources are checked again every turn.
