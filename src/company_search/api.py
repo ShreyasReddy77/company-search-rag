@@ -25,7 +25,7 @@ from company_search.visitor import VisitorCookie
 log = logging.getLogger(__name__)
 
 NOT_STORED = {"Cache-Control": "private, no-store"}
-# The longest in the dataset is 37. A refused ID is saved in the audit log, so it can't be any length.
+# The longest in the dataset is 37 (`SELECT max(length(id)) FROM documents`). A refused ID is saved in the audit log, so it can't be any length.
 MAX_DOCUMENT_ID_LENGTH = 100
 
 DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
@@ -117,11 +117,7 @@ def create_app(
         with employee.connection.cursor(row_factory=class_row(OpenedDocument)) as cursor:
             document = cursor.execute(
                 f"SELECT id, source, title, content FROM documents WHERE id = %(document_id)s AND {access.MAY_READ}",
-                {
-                    "document_id": document_id,
-                    "employee_id": employee.employee_id,
-                    "visitor_id": employee.visitor.id,
-                },
+                {"document_id": document_id, **employee.may_read_values},
             ).fetchone()
         finish(request, employee, "open", document_id, found=document is not None)
         # Never None here: `finish` has refused it.

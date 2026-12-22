@@ -2,13 +2,14 @@
 Postgres, which needs `identify` in each transaction."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 import psycopg
 
 from company_search.visitor import Visitor
 
 # The one access rule (P1): a condition for any query on `documents`, whether it opens one or searches them all.
-# The query must be given `employee_id` and `visitor_id`; without them psycopg refuses to run it.
+# The query must be given `SignedInEmployee.may_read_values`; without them psycopg refuses to run it.
 MAY_READ = """(
     EXISTS (SELECT 1 FROM document_readers WHERE document_id = documents.id AND employee_id = %(employee_id)s)
     AND NOT EXISTS (
@@ -18,6 +19,9 @@ MAY_READ = """(
     )
 )"""
 
+# The cookie ends by our clock and the clean-up runs by the database's. Cleaning up early would give access back.
+CLEAN_UP_DELAY = timedelta(minutes=5)
+
 
 @dataclass(frozen=True)
 class SignedInEmployee:
@@ -26,6 +30,10 @@ class SignedInEmployee:
     employee_id: str
     visitor: Visitor
     connection: psycopg.Connection
+
+    @property
+    def may_read_values(self) -> dict[str, str]:
+        return {"employee_id": self.employee_id, "visitor_id": self.visitor.id}
 
 
 def identify(connection: psycopg.Connection, user_id: str, visitor_id: str) -> str | None:
@@ -51,7 +59,7 @@ def delete_document(employee: SignedInEmployee, document_id: str) -> bool:
 
 def restore_access(employee: SignedInEmployee, document_id: str) -> bool:
     """Undo `remove_access`, never a deletion. False if the employee can't read the document afterwards."""
-    asked = {"document_id": document_id, "employee_id": employee.employee_id, "visitor_id": employee.visitor.id}
+    asked = {"document_id": document_id, **employee.may_read_values}
     employee.connection.execute(
         "DELETE FROM sandbox_changes WHERE document_id = %(document_id)s AND employee_id = %(employee_id)s"
         " AND visitor_id = %(visitor_id)s",
@@ -65,7 +73,8 @@ def restore_access(employee: SignedInEmployee, document_id: str) -> bool:
 
 def _take_away(employee: SignedInEmployee, document_id: str, from_employee_id: str | None) -> bool:
     # Every visitor's ended sandboxes: this is the only place the table grows, so no scheduled job is needed.
-    employee.connection.execute("DELETE FROM sandbox_changes WHERE expires_at < now()")
+    employee.connection.execute("DELETE FROM sandbox_changes WHERE expires_at < now() - %s", (CLEAN_UP_DELAY,))
+    # shortcut: no limit on changes per visitor, add one if this table nears the free database's size.
     added = employee.connection.execute(
         f"""
         INSERT INTO sandbox_changes (visitor_id, document_id, employee_id, expires_at)
@@ -75,8 +84,7 @@ def _take_away(employee: SignedInEmployee, document_id: str, from_employee_id: s
         """,
         {
             "document_id": document_id,
-            "employee_id": employee.employee_id,
-            "visitor_id": employee.visitor.id,
+            **employee.may_read_values,
             "from_employee_id": from_employee_id,
             "expires_at": employee.visitor.expires_at,
         },

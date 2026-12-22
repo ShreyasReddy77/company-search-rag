@@ -102,4 +102,7 @@ ROLLBACK;
 - The request ID was first read when a log line was written out, which can be after its request is over. A test caught it;
   it is now read when the line is made.
 - A crash is now caught in the middleware, so its reply carries the cookie and the server does not log it a second time.
+- Code review: the clean-up used the database's clock and the cookie ours. With the database ahead, another visitor's change
+  could bring removed access back in the last moments of the 24 hours (seen in a test). It now waits 5 more minutes.
+- Code review: no test failed when restore also undid another employee's removal. Two do now, one for each lock.
 - Not tried: a real browser holding the cookie, or a real server's own access log, which could hold IP addresses (#5).

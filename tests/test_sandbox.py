@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import psycopg
 import pytest
-from conftest import COOKIE_SECRET, new_visitor, signed_in
+from conftest import COOKIE_SECRET, broken_documents, new_visitor, signed_in
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -40,8 +40,13 @@ def test_removal_restore_and_deletion_apply_on_the_next_request(client: TestClie
         # Only this employee's access, and only this document.
         ("finance", "GET /documents/quote_email", 200),
         ("sales", "GET /documents/handbook", 200),
+        ("finance", "DELETE /documents/quote_email/access", 204),
         ("sales", "PUT /documents/quote_email/access", 204),
         ("sales", "GET /documents/quote_email", 200),
+        # Restoring brings back only this employee's access.
+        ("finance", "GET /documents/quote_email", 404),
+        ("finance", "PUT /documents/quote_email/access", 204),
+        ("finance", "GET /documents/quote_email", 200),
         ("sales", "DELETE /documents/quote_email", 204),
         ("sales", "GET /documents/quote_email", 404),
         ("finance", "GET /documents/quote_email", 404),
@@ -90,6 +95,9 @@ def test_lock_2_alone_keeps_each_sandbox_to_its_visitor(app_database_url: str) -
     entry = "INSERT INTO audit_log (request_id, employee_id, visitor_id, action, document_ids, outcome)"
     with psycopg.connect(app_database_url, autocommit=True) as connection:
         with connection.transaction():
+            identify(connection, "user-sales", "first")
+            connection.execute(change, ("first", "sales"))
+        with connection.transaction():
             identify(connection, "user-finance", "first")
             connection.execute(change, ("first", "finance"))
             connection.execute(change, ("first", None))
@@ -111,9 +119,9 @@ def test_lock_2_alone_keeps_each_sandbox_to_its_visitor(app_database_url: str) -
             assert connection.execute("DELETE FROM sandbox_changes").rowcount == 0
         with connection.transaction():
             identify(connection, "user-finance", "first")
-            # The removal goes; the deletion for everyone stays.
+            # Their own removal goes; another employee's removal and the deletion for everyone stay.
             assert connection.execute("DELETE FROM sandbox_changes").rowcount == 1
-            assert connection.execute("SELECT employee_id FROM sandbox_changes").fetchall() == [(None,)]
+            assert set(connection.execute("SELECT employee_id FROM sandbox_changes")) == {("sales",), (None,)}
 
 
 def test_sandbox_is_ignored_after_24_hours_and_its_rows_go_on_the_next_change(
@@ -139,6 +147,20 @@ def test_sandbox_is_ignored_after_24_hours_and_its_rows_go_on_the_next_change(
     assert saved("quote_email") == 1
     assert status(client, auth_origin, "engineer", "DELETE /documents/shared_page/access") == 204
     assert (saved("quote_email"), saved("shared_page"), saved("handbook")) == (0, 1, 1)
+
+
+def test_removal_holds_until_the_cookie_ends_when_the_database_clock_is_ahead(
+    app_database_url: str, auth_origin: str
+) -> None:
+    now = datetime.now(UTC) - timedelta(hours=24, minutes=1)
+    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, clock=lambda: now)
+    client = new_visitor(app)
+    # The sandbox is over by the database's clock, but the cookie is still good by ours.
+    now += timedelta(hours=23, minutes=59)
+    assert status(client, auth_origin, "sales", "DELETE /documents/quote_email/access") == 204
+    # Another visitor's change cleans up.
+    assert status(new_visitor(app), auth_origin, "sales", "DELETE /documents/handbook/access") == 204
+    assert status(client, auth_origin, "sales", "GET /documents/quote_email") == 404
 
 
 def test_visitor_cookie_is_signed_httponly_secure_and_samesite(app: FastAPI, auth_origin: str) -> None:
@@ -227,11 +249,8 @@ def test_every_log_line_has_the_request_id_and_nothing_private(
     client: TestClient, auth_origin: str, owner: psycopg.Connection, caplog: pytest.LogCaptureFixture
 ) -> None:
     headers = signed_in(auth_origin, "sales")
-    owner.execute("REVOKE SELECT ON documents FROM company_search_app")
-    try:
+    with broken_documents(owner):
         replies = [client.get("/documents/handbook", headers=headers) for _ in range(2)]
-    finally:
-        owner.execute("GRANT SELECT ON documents TO company_search_app")
     assert [reply.status_code for reply in replies] == [500, 500]
     crashes = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
     found = [re.match(r"\[([0-9a-f]{32})\] ", line) for line in crashes]

@@ -24,6 +24,7 @@ class AuditEntry(BaseModel):
 
 def record(employee: SignedInEmployee, request_id: str, action: Action, document_id: str, *, found: bool) -> None:
     """`found` is false for a hidden document and a missing one alike: lock 2 hides the difference from us too."""
+    # shortcut: old entries are never removed, add a clean-up if the table nears the free database's size.
     employee.connection.execute(
         "INSERT INTO audit_log (request_id, employee_id, visitor_id, action, document_ids, outcome)"
         " VALUES (%s, %s, %s, %s, %s, %s)",

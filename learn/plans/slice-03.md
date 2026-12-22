@@ -24,6 +24,8 @@ flowchart LR
 
 ## Tried before planning (22 Dec, on a throwaway copy of the real dataset, dropped afterwards)
 
+The finished check, with its query, is in `NOTES.md` ("The sandbox"). It gives other numbers because it picks other changes.
+
 | Check | Result |
 |---|---|
 | Lock 2 alone, all 168 employees, one sandbox with 2,000 removals and 500 deletions | 198,738 readable pairs shown, 0 too many, 0 missing |

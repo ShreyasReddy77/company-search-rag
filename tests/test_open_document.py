@@ -8,7 +8,17 @@ from http.server import HTTPServer
 import jwt
 import psycopg
 import pytest
-from conftest import COOKIE_SECRET, EMPLOYEES, PROTECTED_TABLES, READERS, TEST_KEY, KeyServer, claims, signed_in
+from conftest import (
+    COOKIE_SECRET,
+    EMPLOYEES,
+    PROTECTED_TABLES,
+    READERS,
+    TEST_KEY,
+    KeyServer,
+    broken_documents,
+    claims,
+    signed_in,
+)
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -187,11 +197,8 @@ def test_errors_share_one_format(client: TestClient, auth_origin: str, owner: ps
         client.post("/documents/salary_page"),
         client.get(f"/documents/{'a' * 101}", headers=headers),
     ]
-    owner.execute("REVOKE SELECT ON documents FROM company_search_app")
-    try:
+    with broken_documents(owner):
         replies.append(client.get("/documents/salary_page", headers=headers))
-    finally:
-        owner.execute("GRANT SELECT ON documents TO company_search_app")
     assert [reply.status_code for reply in replies] == [400, 401, 404, 404, 404, 405, 400, 500]
     for reply in replies:
         assert reply.json().keys() == {"error"}

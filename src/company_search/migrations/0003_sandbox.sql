@@ -4,7 +4,7 @@ CREATE TABLE sandbox_changes (
     document_id text NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
     -- Empty = deleted for every employee.
     employee_id text REFERENCES employees (id),
-    -- The end of the visitor's cookie. After it nobody can ask as this visitor, so only the clean-up reads it.
+    -- The end of the visitor's cookie, by the site's clock. Only the clean-up reads it.
     expires_at timestamptz NOT NULL,
     UNIQUE NULLS NOT DISTINCT (visitor_id, document_id, employee_id)
 );

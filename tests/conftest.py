@@ -5,6 +5,7 @@ import os
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 from uuid import uuid4
@@ -134,6 +135,16 @@ def locks(request: pytest.FixtureRequest, owner: psycopg.Connection, monkeypatch
     yield
     for table in tables:
         owner.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+
+
+@contextmanager
+def broken_documents(owner: psycopg.Connection) -> Iterator[None]:
+    """Any request that reads a document crashes."""
+    owner.execute("REVOKE SELECT ON documents FROM company_search_app")
+    try:
+        yield
+    finally:
+        owner.execute("GRANT SELECT ON documents TO company_search_app")
 
 
 def claims(origin: str, employee: str) -> dict[str, Any]:
