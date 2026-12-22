@@ -31,7 +31,9 @@ Names in the console may differ a little.
 
 4. `NEON_AUTH_BASE_URL`: the address on the Auth page. It ends in `/auth`.
 5. `DATABASE_URL`: click **Connect**, turn connection pooling **off**, copy the address. It must not contain `-pooler`.
-6. Save. Type `resume` and say the Neon step is done. Paste neither value in the chat.
+6. The other three values from Neon and sign-in (`APP_DATABASE_URL`, `COOKIE_SECRET`, `SIGN_IN_SECRET`) are described in
+   `.env.example`; Claude filled them in.
+7. Save. Type `resume` and say the Neon step is done. Paste neither value in the chat.
 
 **Making the five accounts again** (only after `SIGN_IN_SECRET` changed, or an account was deleted in Neon):
 
@@ -56,9 +58,11 @@ Hobby plan, no card. Names on the pages may differ a little.
    ```
 
 3. In the project, open **Settings**, then **Environment Variables**. Click into the first name field and paste: all four
-   appear. Tick **Production** only. Save. Then copy any other text, so the secrets leave the clipboard.
+   appear. Leave the type on **Secret**, tick **Production** only, save. Then copy any other text, and clear the history
+   under Win+V if you use it, so the secrets leave the clipboard.
 4. Open **Deployments**, the newest one, **Redeploy**.
-5. Tell Claude the site's address.
+5. Tell Claude the site's address: the one under **Domains** on the project's front page. A single deployment's own address
+   asks for a Vercel login.
 
 ## 5. Keys (needed only when the pilot starts, after Tally's final test run)
 

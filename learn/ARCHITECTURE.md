@@ -1,8 +1,8 @@
 # Architecture
 
 Updated every slice. Built so far (22 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
-document, the visitor's sandbox, the audit log and signing in (not live yet).
-The rest is planned.
+document, the visitor's sandbox, the audit log, signing in and a plain page for two
+employees (not live yet). The rest is planned.
 
 ```mermaid
 flowchart LR

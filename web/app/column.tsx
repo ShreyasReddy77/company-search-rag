@@ -50,7 +50,8 @@ export function Column({ title, cast }: { title: string; cast: CastMember[] }) {
     void run(async () => {
       const { token } = await signInWithPassword(email, String(form.get("password")));
       const member = cast.find((candidate) => candidate.sign_in_address === email);
-      if (member) setSignedIn({ member, token });
+      if (!member) throw new ApiError("This page is out of date. Reload it and sign in again.", 0);
+      setSignedIn({ member, token });
     });
   }
 
