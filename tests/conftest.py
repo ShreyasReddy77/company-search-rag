@@ -9,7 +9,7 @@ import pytest
 SERVER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:54329")
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def database_url() -> Iterator[str]:
     """A new, empty database on the test server, dropped afterwards."""
     name = f"test_{uuid4().hex}"

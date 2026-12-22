@@ -5,14 +5,13 @@ Run: uv run python -m company_search.load_dataset
 
 import hashlib
 import logging
-import os
 from pathlib import Path
 
 import psycopg
 
 from company_search.access_rules import employee_id, load_rules
 from company_search.benchmark import DIRECTORY_FILE, DOCUMENTS_ZIP, QUESTIONS_FILE, Benchmark
-from company_search.database import migrate
+from company_search.database import migrate, owner_database_url
 from company_search.dataset import NO_ANSWER_TYPE, Dataset, Sizes, build_dataset
 
 log = logging.getLogger(__name__)
@@ -123,9 +122,7 @@ def _check_files(folder: Path) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
-        raise SystemExit("DATABASE_URL is not set.")
+    database_url = owner_database_url()
     _check_files(BENCHMARK_FOLDER)
     for name, count in load_dataset(BENCHMARK_FOLDER, database_url, Sizes()).items():
         log.info("%-50s %6d", name, count)

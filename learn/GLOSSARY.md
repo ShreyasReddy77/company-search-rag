@@ -10,6 +10,8 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Document** | One item from the company's tools. | An email, a Slack thread, a Confluence page. |
 | **Source** | The tool a document came from; it decides the access rule. | Gmail: the people on the email. |
 | **Access** | Whether one employee may read one document right now. | Sales loses access to a pricing page; the next question ignores it. |
+| **Lock 1** | The access rule in our code: one condition placed inside every query on documents. | Sales opens a salary page; our query finds nothing. |
+| **Lock 2** | The same rule enforced by Postgres (row level security) for the limited role the site connects as. | A query that forgot lock 1 still returns only readable documents. |
 | **Reader** | An employee who may read a given document. The build stores one row per document and reader. | The People managers are the readers of a salary page. |
 | **Restricted** | A People, Finance, Legal or Security document whose title has a word from a fixed list; only that team's managers may read it. | "Offer approval tiebreaker" in the people-ops channel. |
 | **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |

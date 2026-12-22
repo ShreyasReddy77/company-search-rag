@@ -1,6 +1,7 @@
 # Architecture
 
-Updated every slice. Built so far (22 Dec 2026): the dataset command and its tables. The rest is planned.
+Updated every slice. Built so far (22 Dec 2026): the dataset command and its tables, the token check, both locks and opening a document.
+The rest is planned.
 
 ```mermaid
 flowchart LR

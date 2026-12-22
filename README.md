@@ -1,7 +1,8 @@
 # Company Search
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
-read. Work in progress: so far the dataset, the access rules and the question sets are built. No model has run yet.
+read. Work in progress: so far the dataset, the access rules, the question sets and opening one document through the API are built. No model has
+run yet.
 
 ## The data
 
@@ -126,6 +127,23 @@ uv run python -m company_search.load_dataset
 ```
 
 Same files, same result: the slice and question sets come from a fixed seed.
+
+A database that already holds the dataset gets newer tables and rules with:
+
+```powershell
+uv run python -m company_search.database
+```
+
+## Who is asking, and the two locks
+
+The employee comes only from a signed sign-in token. Who may read a document is then checked twice, on every request:
+
+1. **In our query** ([`access.py`](src/company_search/access.py)): one condition, used by everything that reads documents.
+2. **By Postgres** ([`0002_locks.sql`](src/company_search/migrations/0002_locks.sql)): row level security, for a role that
+   can only read. The app refuses to start as a user that skips it.
+
+A document you may not read gets the same reply as one that does not exist. Both locks use the same list of readers, so the
+second catches a query that forgot the check, not a mistake in the list, and not someone who can run their own SQL.
 
 ## Tests
 

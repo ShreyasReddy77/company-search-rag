@@ -48,3 +48,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   out (80 nobody may fully read, 10 with no source named), so the sealed set is 360 allowed questions, not 450.
 - **Given up:** storing only the rules (fewer rows, but written twice: in code and in SQL).
 - **Interview:** "Both locks ask the same table the same question, so they can't disagree about the rule."
+
+## C7 - The same rule in our query and in Postgres (#3)
+- **Chosen:** lock 1 is a condition inside the query, so opening and searching share it. Lock 2 is row level security for a
+  read-only role; the employee is set for one transaction only. Every token problem gets one 401, and the app refuses to
+  start as a database user that skips lock 2.
+- **Given up:** a separate yes/no check before each read, and our own connection pool.
+- **Limit:** both locks read the same reader list, and lock 2 trusts the employee our code sets. It catches a forgotten
+  filter, not a wrong list or injected SQL.
+- **Interview:** "I tested each lock with the other one off, because with both on, one hides a bug in the other."
