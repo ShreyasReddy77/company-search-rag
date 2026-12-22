@@ -20,7 +20,7 @@ including right after access is removed, against the same system with the rules 
 | File | What's in it | Read when | Don't load unless |
 |---|---|---|---|
 | `PROGRESS.md` | Where the work is, open questions, next step (private, gitignored) | `resume`, every session start | - |
-| `SPEC.md` | What to build (his `/to-spec`; does not exist yet) | Planning or building any ticket | - |
+| `SPEC.md` | What to build (GitHub issue #1 mirrors it; edit here first) | Planning or building any ticket | - |
 | `CODING_STANDARDS.md` | How code is written and proven; permission rules in section P | Before writing or reviewing code | - |
 | `docs/RESEARCH.md` | Checked facts: dataset, permissions data, limits, Munito terms, Neon Auth tokens | `/to-spec`, data, login or model work | Otherwise |
 | `docs/DESIGN-REFS.md` | His two style references and the agreed direction | The design ticket | Not touching the UI |
