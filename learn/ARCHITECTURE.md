@@ -16,6 +16,6 @@ flowchart LR
     S --> RR["Rerank"]
     RR --> ANS["Answer with citations<br/>or refusal"]
     API -.-> LOG["Audit log"]
-    RR -.-> LLM["llm.py<br/>cache, pacing, Rs 0 cap"]
+    RR -.-> LLM["llm.py<br/>cache, pacing, spending cap"]
     ANS -.-> LLM
 ```

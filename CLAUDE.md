@@ -6,8 +6,9 @@ including right after access is removed, against the same system with the rules 
 
 ## Hard rules
 
-1. Rs 0. Free-tier keys only, from projects with no billing. Ask before anything costs money.
-2. No model runs until Tally's final test run is done (shared daily limits); then at most 75% of each limit.
+1. Money: only prepaid aicredits.in credit, for answers and grading (C11): Rs 100 first, under about Rs 500 in all, no card, no
+   auto top-up. Small models only: Claude Haiku 5.5 answers. Everything else stays Rs 0. Ask before anything else costs money.
+2. No real model call until he says the pilot may run. On Cloudflare's free plan, at most 75% of the daily limit.
 3. Real numbers only: every number comes from a saved run and the command that produced it. Wrongly blocked answers are
    published next to leaks. Never claim "unhackable".
 4. No feature outside `SPEC.md`. If the spec looks wrong, say so and wait.

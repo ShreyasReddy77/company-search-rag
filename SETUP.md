@@ -1,6 +1,6 @@
 # Setup: the steps only you can do
 
-All free; none should ask for a card. If a page asks for one or offers a paid plan, stop and tell Claude. Never paste a
+All free except the prepaid model credit in step 5; none should ask for a card. If a page asks for one or offers a paid plan, stop and tell Claude. Never paste a
 key into a chat, a commit or a screenshot.
 
 ## 1. GitHub repo
@@ -64,22 +64,22 @@ Hobby plan, no card. Names on the pages may differ a little.
 5. Tell Claude the site's address: the one under **Domains** on the project's front page. A single deployment's own address
    asks for a Vercel login.
 
-## 5. Keys (needed only when the pilot starts, after Tally's final test run)
+## 5. Keys (needed only when the pilot starts, #7)
 
 Add them to the same `.env` (`notepad .env`):
 
 - **Cloudflare:** free account at https://dash.cloudflare.com, no card. Copy the account ID, then create an API token
   that can only use Workers AI.
-- **Munito:** same account as Tally (never a second one). Create a second key named `company-search`.
-- **Gemini:** same no-billing `tally` project in https://aistudio.google.com. Create a second key there.
+- **aicredits.in:** same account as Tally. Top up Rs 100 by UPI; don't save a card or turn on automatic top-up. Create a second
+  key named `company-search` with a budget of Rs 100, and paste it after `AICREDITS_API_KEY=`. If your `.env` still has the
+  `MUNITO_API_KEY` and `GEMINI_API_KEY` lines, replace them with this one.
 
-Then add the same four values as repository secrets, for the eval workflow:
+Then add the same three values as repository secrets, for the eval workflow:
 
 ```powershell
 gh secret set CLOUDFLARE_ACCOUNT_ID
 gh secret set CLOUDFLARE_API_TOKEN
-gh secret set MUNITO_API_KEY
-gh secret set GEMINI_API_KEY
+gh secret set AICREDITS_API_KEY
 ```
 
 Langfuse is set up when it is needed.

@@ -121,5 +121,6 @@ and D5; mypy strict for R1 and D4; pytest for V1-V3. Python defaults: ruff line-
   access applies on the next request, old answers and saved starter answers included.
 - **P7.** Permission tests are generated from one table: every endpoint x every employee.
 - **P8.** No state in server memory: caps, sandboxes and login attempts live in the database, and caps are tested.
-- **P9.** Free tiers only: `llm.py` refuses any model not on its free list and stops at 75% of a daily limit.
+- **P9.** `llm.py` refuses any model not on its allowed list, any call that could pass the spending cap in rupees, and any
+  call past 75% of a free daily limit.
 - **P10.** Laptop runs stop at about 10 minutes; anything longer runs in GitHub Actions, resuming from the cache.

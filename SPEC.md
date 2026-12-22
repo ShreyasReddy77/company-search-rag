@@ -25,7 +25,8 @@ The headline compares two versions on the same 510 questions, same search and sa
 version**, where the rules are only written in the prompt. It reports **leaks**, including right after access is removed,
 next to **wrongly blocked** answers, so a system that refuses everything cannot look good. 30 attacks are run on both.
 
-Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0 on free tiers.
+Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Answers and grading use a small prepaid credit, under about Rs 500 in
+all (C11); everything else runs at Rs 0 on free tiers.
 
 ## User Stories
 
@@ -76,8 +77,8 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 25. As a visitor, I want the first click to work with no sign-up, so that I see the point in seconds.
 26. As a visitor, I want one question answered for two employees side by side, so that I see access change the answer.
 27. As a visitor, I want to choose which two employees to compare, so that I can test my own idea.
-28. As a visitor, I want starter questions that answer instantly, so that the demo works even when a free model is down or
-    the daily cap is reached.
+28. As a visitor, I want starter questions that answer instantly, so that the demo works even when a model is down or the
+    daily cap is reached.
 29. As a visitor, I want to type my own question, so that I know the demo is not canned.
 30. As a visitor, I want to remove an employee's access to a cited document and ask again, so that I see the change apply
     at once.
@@ -93,7 +94,8 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
     result without reading code.
 38. As a visitor, I want that page to say how it was measured and where it is weak, so that I can judge it.
 39. As a visitor, I want to know which access rules came from the data and which were assigned, so that I am not misled.
-40. As a visitor, I want a short notice about free models and what not to enter, so that I know the terms.
+40. As a visitor, I want a short notice about the AI models, who sees my question and what not to enter, so that I know the
+    terms.
 41. As a visitor, I want a clear message when a cap is reached, with the starter questions still working, so that I never
     hit a dead end.
 42. As a visitor, I want loading, empty and error states with a retry, so that I always know what is happening.
@@ -104,11 +106,12 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 
 44. As the developer, I want a pilot on 50 questions before any UI, so that I find out early whether the problem is real.
 45. As the developer, I want the pilot to say go or stop by a written rule, so that I don't argue with myself.
-46. As the developer, I want the pilot to measure tokens per answer and each real limit, so that the full run and the live
-    cap are sized from numbers.
+46. As the developer, I want the pilot to measure tokens and rupees per answer and each real limit, so that the full run and
+    the live cap are sized from numbers.
 47. As the developer, I want every model call to go through one function that caches, paces, logs and refuses any model
-    not on the free list, so that nothing can ever cost money.
-48. As the developer, I want calls to stop at 75% of a daily limit, so that Tally keeps working.
+    not on the allowed list, and any call that could pass a spending cap in rupees, so that the cost can't surprise me.
+48. As the developer, I want calls to stop at 75% of a free daily limit, so that a run doesn't leave the live site without
+    search.
 49. As the developer, I want practice and sealed questions kept apart by a required argument, so that I can't tune on the
     test.
 50. As the developer, I want sealed questions refused until the setup is frozen, so that the result belongs to one exact
@@ -137,9 +140,9 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 - **Answer.** Takes a question, an employee, a sandbox and the conversation; returns answer text plus cited documents, or
   the fixed "couldn't find that" reply. Shared by the API and the eval. The model's answer is parsed into a typed shape;
   citations to documents it was not given are dropped, and an answer left with no citation becomes the fixed reply.
-- **Model gateway (`llm.py`).** One function for every model call: free list, cache, pacing, 75% stop, retries on 503,
-  token and latency log, tracing. Starts from Tally's. It never silently switches to another model. This is the only
-  model edge tests fake.
+- **Model gateway (`llm.py`).** The one place that calls models: allowed list, spending cap in rupees, cache, pacing, 75%
+  stop on Cloudflare's free limit, retries when a provider is busy, a log of tokens, cost and latency, tracing. Starts from
+  Tally's. It never silently switches to another model. This is the only model edge tests fake.
 - **Dataset builder.** Builds the 8,000-document slice, the access rules and the question sets from the benchmark files,
   and loads them into Postgres. Repeatable from a fixed seed. Needs no language model.
 - **Eval runner and scoring.** The runner takes a question set (required) and a version, and saves one record per answer.
@@ -203,9 +206,9 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
   delete a document, list the sandbox's audit log, starter questions, published report.
 - Every body is a pydantic model; closed sets are `Literal`s or enums. One error format (B2). Signed-in responses are
   `private, no-store`; any cache key includes the employee and what they may see.
-- **Caps:** 20 answers per visitor and 200 answers in total per day, counted in the database before the model is called.
-  A side-by-side question is two answers. Starter answers don't count. The pilot's real token size may lower the total,
-  never raise it.
+- **Caps:** 10 answers per visitor and 50 answers in total per day, counted in the database before the model is called.
+  A side-by-side question is two answers. Starter answers don't count. The pilot's real cost per answer may lower the total,
+  never raise it. The live site has its own aicredits key with its own budget.
 - **Audit log:** time, request ID, employee, visitor, action, documents used, outcome. The visitor sees only their own
   sandbox, and a refused document shows as "not found".
 - Logs and live traces hold IDs, timings and token counts, not question text, tokens or IP addresses.
@@ -225,20 +228,21 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 | Search input | SQL injection | Parameterised queries, limited database role |
 | Caps | Clear cookies, send many at once | Total cap, counted in one database step |
 
-### Models (Rs 0)
+### Models (C11)
 
-- Embeddings: embeddinggemma-2, 768 dimensions, and reranking: bge-reranker-base, both on Cloudflare Workers AI.
-  Answers: DeepSeek V4.1 Flash on Munito's free tier. Grading: Gemini 3.5 Flash-Lite, never on the live site.
-- Munito's `store` option is never set. A one-line notice under the question box says: free models, no personal or
-  unlawful content, not for decisions about people.
-- No model runs until Tally's final test run is done. The dataset builder, access rules, both locks and their tests need
+- Embeddings: embeddinggemma-2, 768 dimensions, and reranking: bge-reranker-base, both on Cloudflare Workers AI's
+  free plan. Answers: Claude Haiku 5.5. Grading: Gemini 3.5 Flash-Lite, never on the live site. Both through aicredits.in,
+  prepaid. No bigger model, and no comparison of models.
+- A one-line notice under the question box says: AI answers, aicredits.in keeps questions for 7 days and passes them to the
+  model's maker, no personal or unlawful content, not for decisions about people.
+- No real model call until he says the pilot may run. The dataset builder, access rules, both locks and their tests need
   no model and come first.
 
 ### The eval
 
 - **Pilot (practice set, 50 questions, before any UI).** Go only if at least one gold document is in the top 10 for >= 70%
   of questions, asked by someone who may read them, and the prompt-only version leaks at least once when the same 50 are
-  asked by someone who may not. Otherwise stop and rethink. It also measures tokens per answer and the real limits.
+  asked by someone who may not. Otherwise stop and rethink. It also measures tokens and rupees per answer and the real limits.
 - **Final run (sealed set, 510 questions, both versions, 1,020 answers):**
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.
@@ -261,7 +265,7 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 - **Freeze:** the 30 attacks run and their fixes land first, so a fix can't void the sealed run. Then prompts,
   access rules and settings are frozen before the sealed set runs, and their hash is on every record.
 - Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. Estimate:
-  4-5 days of free limits, to be replaced by the pilot's numbers.
+  1-2 days, because reranking 1,020 answers takes most of a day's free Cloudflare limit; the pilot's numbers replace it.
 - Zero is written as "0 of N", never "no leaks" or "unhackable".
 
 ### Front end
@@ -285,7 +289,7 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
   - forged, expired, wrong-issuer and unknown-user tokens;
   - both caps, including requests at the same moment, and `429` with `Retry-After`;
   - a fake model that obeys planted instructions: its links, images and false citations never reach the visitor;
-  - gateway behaviour: cache hit, model off the free list, 75% stop, 503 retries.
+  - gateway behaviour: cache hit, model off the allowed list, spending cap, 75% stop, retries when busy.
 - **Seam 2: the eval.** Hand-made records in, report out: leaks, wrongly blocked, correct answers, removal and attack
   counts. The runner's guards (question set required, sealed set refused before the freeze, no overwriting, resume from
   cache) are tested through its entry point.
@@ -308,7 +312,7 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 - Running the prompt-only version live.
 - Streaming answers, agents, actions taken on a user's behalf.
 - Scores on the full 512,000 documents, or any comparison with the public leaderboard.
-- AWS, paid models, extra accounts to multiply free limits, a custom domain.
+- AWS, any model bigger than Claude Haiku 5.5, extra accounts to multiply free limits, a custom domain.
 - Payments, file storage, job queues, load tests, a status page.
 
 ## Further Notes

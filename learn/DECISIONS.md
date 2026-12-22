@@ -79,3 +79,10 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Chosen:** `prepare_site` runs the migrations before a push, so Vercel never holds the owner's address, which skips lock 2.
 - **Given up:** standard B1 in full. Nothing but the order of the steps stops a deploy after a failed migration.
 - **Interview:** "I kept the one address that skips the second lock off the live site, and paid for it with a manual step."
+
+## C11 - A small prepaid credit for answers and grading (22 Dec)
+- **Chosen:** Claude Haiku 5.5 answers and Gemini 3.5 Flash-Lite grades, both through aicredits.in as in Tally: prepaid by UPI, no
+  card, Rs 100 first, under about Rs 500 in all. Embeddings and reranking stay on Cloudflare's free plan. Live cap 50 answers a
+  day, 10 per visitor. Replaces the free models of C2, and C3's 200 a day, 20 per visitor and 75% rule for answers.
+- **Given up:** Rs 0 for models, a bigger model, and comparing models in the pilot. A reseller sees the questions.
+- **Interview:** "The free tiers stalled my other project's pilot, so I paid a little, with a prepaid credit that can't run over."
