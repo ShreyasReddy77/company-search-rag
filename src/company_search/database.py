@@ -3,10 +3,11 @@
 Run: uv run python -m company_search.database
 """
 
-import os
 from pathlib import Path
 
 import psycopg
+
+from company_search.settings import setting
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 
@@ -24,10 +25,7 @@ def migrate(connection: psycopg.Connection) -> None:
 
 def owner_database_url() -> str:
     """The address that owns the tables: for migrations and loading, never for the site."""
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
-        raise SystemExit("DATABASE_URL is not set.")
-    return database_url
+    return setting("DATABASE_URL")
 
 
 def main() -> None:

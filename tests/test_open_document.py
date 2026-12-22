@@ -13,6 +13,7 @@ from conftest import (
     EMPLOYEES,
     PROTECTED_TABLES,
     READERS,
+    SIGN_IN_SECRET,
     TEST_KEY,
     KeyServer,
     broken_documents,
@@ -34,6 +35,8 @@ PERMISSIONS = {
     "PUT /documents/{document_id}/access": READERS,
     "GET /audit-log": {"no document": EMPLOYEES},
 }
+# For visitors who are not signed in yet: tested in test_sign_in.py.
+BEFORE_SIGN_IN = {"GET /cast", "POST /sign-in", "POST /sign-in/{role}"}
 CASES = [
     (endpoint, employee, document, employee in readers)
     for endpoint, documents in PERMISSIONS.items()
@@ -47,7 +50,7 @@ OTHER_KEY = Ed25519PrivateKey.generate()
 
 def test_every_endpoint_is_in_the_permission_table(app: FastAPI) -> None:
     endpoints = {f"{method} {route.path}" for route in app.routes for method in route.methods}  # type: ignore[attr-defined]
-    assert endpoints == PERMISSIONS.keys()
+    assert endpoints == PERMISSIONS.keys() | BEFORE_SIGN_IN
 
 
 @pytest.mark.usefixtures("locks")
@@ -171,7 +174,7 @@ def test_app_role_cannot_bypass_or_change_access(app_database_url: str) -> None:
 @pytest.mark.usefixtures("owner")
 def test_app_refuses_to_start_as_the_owner(database_url: str, auth_origin: str) -> None:
     with pytest.raises(RuntimeError, match="row level security"):
-        create_app(database_url, auth_origin, COOKIE_SECRET)
+        create_app(database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET)
 
 
 @pytest.mark.parametrize("table", PROTECTED_TABLES)
@@ -181,7 +184,7 @@ def test_app_refuses_to_start_when_a_table_has_no_lock_2(
     owner.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
     try:
         with pytest.raises(RuntimeError, match="row level security"):
-            create_app(app_database_url, auth_origin, COOKIE_SECRET)
+            create_app(app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET)
     finally:
         owner.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
 
@@ -224,7 +227,7 @@ def test_sign_in_outage_is_503_not_401(app_database_url: str, keys: bytes | None
         else:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         origin = f"http://127.0.0.1:{server.server_port}"
-        client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth", COOKIE_SECRET))
+        client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET))
         reply = client.get("/documents/handbook", headers=signed_in(origin, "people"))
         if keys is not None:
             server.shutdown()

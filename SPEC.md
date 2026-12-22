@@ -171,6 +171,9 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 - One-click "sign in as" uses the same login path as email and password. The home screen needs two employees at once, so
   each column sends its own request with its own employee's token; there is no "answer as X" field anywhere.
 - One-click attempts are limited per IP (stored hashed), never by locking the shared accounts.
+- Neon Auth refuses more than a few sign-ins per 10 seconds, and all of ours come from our server. So the server checks the
+  password itself, keeps each cast member's current 15-minute token in the database, and hands it out until about 5
+  minutes are left. Only then does it sign in to Neon Auth again.
 - **A sandbox can only take away.** It holds removals and deletions on top of the base access; restoring undoes the
   visitor's own removal. No request can grant access the base rules don't give.
 - **Lock 1** is the access module. **Lock 2** is Postgres row level security with the same rule, for a limited role that

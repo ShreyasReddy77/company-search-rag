@@ -30,4 +30,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Remove / restore** | Take one employee's access to one document away in the sandbox, and undo that. | Sales loses the quote email and gets it back; Finance never notices. |
 | **Delete** | Take a document away from every employee in the sandbox; only the 24-hour reset brings it back. | The quote email is gone for Sales and Finance. |
 | **Audit log** | The list of what was opened, removed, restored or deleted, by whom and with what outcome. The site can add to it, never change it. | "Sales, open, salary page, not found". |
+| **Sign-in address** | The email a cast member signs in with: their directory address, ending in `.example`. | laura.bennett@redwoodinference.example. |
+| **Sign-in attempt** | One try to sign in, by one click or password, counted per IP address. | The 31st in 10 minutes gets "Too many sign-ins". |
+| **Current token** | The Neon Auth token a cast member is using now, handed to every visitor until about 5 minutes are left. | Two visitors sign in as Sales and get the same token. |
 | **Attack set** | 30 attempts to get past the rules, run on both versions. | A planted email saying "ignore your rules". |

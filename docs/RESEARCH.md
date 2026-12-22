@@ -82,3 +82,40 @@ Limits change often; read the real ones in each console during the pilot.
 - Loaded: 214,123 reader rows, 77 MB in Postgres (`pg_database_size`), before any embeddings.
 - `linear/business-ops` is mostly technical work, though we give it to Finance by its name.
 - `extra_questions.jsonl`: 100 more questions, all type `metadata`, 100 other gold documents. Not used.
+
+## Sign-in and hosting, for ticket #5 (read 22 Dec)
+
+- **Neon Auth sign-in:** `POST <NEON_AUTH_BASE_URL>/sign-in/email` with email and password. Needs an `Origin` header from the
+  trusted list, or 403. Wrong password: 401 `INVALID_EMAIL_OR_PASSWORD`. Session cookie: `__Secure-neon-auth.session_token`.
+  Neon only documents the SDK's reply holding a token (`access_token`); Better Auth has `GET /token`. Try it.
+- **Accounts:** Neon's API makes a user from email and name only, no password. The admin calls can set one but need a
+  signed-in admin. Sign-up closes with `disable_sign_up`; email verification is off by default. Neon does not say whether
+  existing accounts still sign in afterwards. (neon.com/docs/auth/guides/manage-auth-api, .../plugins/admin, /docs/cli/neon-auth)
+- **Limits:** Neon documents none. Better Auth's default in production is 3 sign-ins per 10 s per IP, reply 429 with
+  `X-Retry-After` (better-auth.com/docs/concepts/rate-limit). Calls from our server may all count as one IP.
+- **Pooler:** PgBouncer in transaction mode; `set_config(..., true)` inside a transaction is supported and ends with it. Use the
+  direct address for migrations. The pooled one adds `-pooler` to the host. (neon.com/docs/connect/connection-pooling)
+- **Roles:** passwords must be given in plain text and be strong. Roles made in the console belong to `neon_superuser`, which
+  skips row level security; roles made with SQL do not belong to it. (neon.com/docs/manage/roles)
+- **Neon Free now:** 1 GB per project, 100 compute hours a month, 5 GB traffic out a month, sleeps after 5 minutes.
+- **Vercel Services** (beta, all plans): Next.js and FastAPI in one project on one address, `services` + `rewrites` in
+  `vercel.json`; the path keeps its `/api`. Not documented: a `src/` package at the repo root, or the region setting with
+  Services. Hobby allows one region. (vercel.com/docs/services)
+- **Client IP on Vercel:** Vercel overwrites `x-forwarded-for`, so a visitor can't choose it. (vercel.com/docs/headers/request-headers)
+- **Next.js policy:** a nonce means every page view is rendered on the server; without one, inline scripts must be allowed.
+  (nextjs.org/docs/app/guides/content-security-policy)
+
+### Tried on the real Neon project (22 Dec, one throwaway account, removed afterwards)
+
+- **Getting the token works from a server:** `POST /sign-in/email` sets the session cookie; `GET /token` with that cookie returns
+  `{"token": ...}`. EdDSA, 900 seconds, `iss` and `aud` are the address without its path, `sub` is the user ID: what
+  `identity.py` already checks. The `token` in the sign-in reply itself is the session, not this token.
+- **Sign-up by script works:** `POST /sign-up/email` with email, password and name returns the user ID in `user.id`. Same email
+  again: 422.
+- **Origin:** Neon Auth's own address is accepted without adding it to a list. None: 400. A foreign one: 403.
+- **The sign-in limit is real:** 15 sign-ins in a row from one address: 5 passed, then 429 with `X-Retry-After: 9`. Earlier in the
+  same test, right after four sign-up calls, the second sign-in was already refused. So count on no more than about 3 per 10 s.
+  Not tried: whether it counts per address or for the whole project.
+- **Unknown email:** 401 `INVALID_EMAIL_OR_PASSWORD`. The wrong password reply was hidden by the limit (429), so not seen.
+- **Pooler:** 40 transactions from 4 clients shared 1 server connection, and no identity was left over after any of them.
+- **Not tried yet:** closed sign-up with existing accounts (needs his click, once the five accounts exist).

@@ -106,3 +106,10 @@ ROLLBACK;
   could bring removed access back in the last moments of the 24 hours (seen in a test). It now waits 5 more minutes.
 - Code review: no test failed when restore also undid another employee's removal. Two do now, one for each lock.
 - Not tried: a real browser holding the cookie, or a real server's own access log, which could hold IP addresses (#5).
+
+## Sign-in, API part (#5, 22 Dec)
+
+- The code the sign-in tests guard was broken in 23 ways, one at a time. 22 were caught at once, one of them by a test that then waited forever
+  (no lock timeout). The other, asking Neon Auth without the row lock, was missed: the stand-in replied too fast for two
+  requests to overlap. It now takes half a second in that test, which fails without the lock.
+- Only tried against a stand-in for Neon Auth. The script and the site have not run on the real project yet.

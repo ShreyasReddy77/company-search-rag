@@ -1,13 +1,13 @@
 # Architecture
 
 Updated every slice. Built so far (22 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
-document, the visitor's sandbox and the audit log.
+document, the visitor's sandbox, the audit log and signing in (not live yet).
 The rest is planned.
 
 ```mermaid
 flowchart LR
-    V["Visitor<br/>signs in as an employee"] --> AUTH["Neon Auth<br/>15-minute token"]
-    AUTH --> API["FastAPI<br/>verifies token"]
+    V["Visitor<br/>signs in as an employee"] --> API["FastAPI<br/>verifies token"]
+    API -->|"password stays on the server"| AUTH["Neon Auth<br/>15-minute token"]
     V -->|"signed cookie"| API
     API --> ACC["Access check and sandbox<br/>lock 1: app code"]
     ACC --> S["Hybrid search<br/>filters inside the query"]

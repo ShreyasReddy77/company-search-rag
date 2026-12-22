@@ -145,6 +145,15 @@ The employee comes only from a signed sign-in token. Who may read a document is 
 A document you may not read gets the same reply as one that does not exist. Both locks use the same list of readers, so the
 second catches a query that forgot the check, not a mistake in the list, and not someone who can run their own SQL.
 
+## Signing in
+
+One click and email + password use the same code ([`sign_in.py`](src/company_search/sign_in.py)). It checks the password on our
+server and returns a Neon Auth token that lives at most 15 minutes. A password never reaches the browser on one click.
+
+- **Tokens are reused** until about 5 minutes are left, because Neon Auth refuses more than a few sign-ins per 10 seconds.
+- **30 attempts per IP address in 10 minutes**, both ways together. The address is stored as a keyed hash.
+- Not live yet: the page and the site come with the second half of this ticket.
+
 ## The sandbox
 
 A visitor can take a document away from the employee they are signed in as, give it back, or delete it for every employee.

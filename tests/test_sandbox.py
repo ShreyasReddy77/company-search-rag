@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import psycopg
 import pytest
-from conftest import COOKIE_SECRET, broken_documents, new_visitor, signed_in
+from conftest import COOKIE_SECRET, SIGN_IN_SECRET, broken_documents, new_visitor, signed_in
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -129,9 +129,9 @@ def test_sandbox_is_ignored_after_24_hours_and_its_rows_go_on_the_next_change(
 ) -> None:
     # The clock starts in the past, because Postgres checks the end of a sandbox against its own real clock.
     now = datetime.now(UTC) - timedelta(hours=25)
-    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, clock=lambda: now)
+    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, clock=lambda: now)
     client = new_visitor(app)
-    live = new_visitor(create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET))
+    live = new_visitor(create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET))
 
     def saved(document: str) -> int:
         return len(owner.execute("SELECT 1 FROM sandbox_changes WHERE document_id = %s", (document,)).fetchall())
@@ -153,7 +153,7 @@ def test_removal_holds_until_the_cookie_ends_when_the_database_clock_is_ahead(
     app_database_url: str, auth_origin: str
 ) -> None:
     now = datetime.now(UTC) - timedelta(hours=24, minutes=1)
-    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, clock=lambda: now)
+    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, clock=lambda: now)
     client = new_visitor(app)
     # The sandbox is over by the database's clock, but the cookie is still good by ours.
     now += timedelta(hours=23, minutes=59)
@@ -202,7 +202,7 @@ def test_visitor_cookie_never_signs_anyone_in(client: TestClient, auth_origin: s
 
 def test_app_refuses_to_start_with_a_short_cookie_secret(app_database_url: str, auth_origin: str) -> None:
     with pytest.raises(ValueError, match="32 bytes"):
-        create_app(app_database_url, auth_origin, "")
+        create_app(app_database_url, auth_origin, "", SIGN_IN_SECRET)
 
 
 @pytest.mark.usefixtures("locks")

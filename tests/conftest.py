@@ -55,6 +55,7 @@ PROTECTED_TABLES = ["documents", "document_readers", "sandbox_changes", "audit_l
 
 TEST_KEY = Ed25519PrivateKey.generate()
 COOKIE_SECRET = "a secret used only by the tests, 32+ bytes"
+SIGN_IN_SECRET = "another secret used only by the tests, 32+ bytes"
 
 
 class KeyServer(BaseHTTPRequestHandler):
@@ -89,8 +90,9 @@ def owner(database_url: str) -> Iterator[psycopg.Connection]:
             server.execute(sql.SQL("ALTER ROLE company_search_app PASSWORD {}").format(APP_LOGIN["password"]))
         for name in EMPLOYEES:
             connection.execute(
-                "INSERT INTO employees (id, name, title, team, email, auth_user_id) VALUES (%s, %s, '', '', %s, %s)",
-                (name, name, name, f"user-{name}"),
+                "INSERT INTO employees (id, name, title, team, email, cast_role, auth_user_id)"
+                " VALUES (%s, %s, '', '', %s, %s, %s)",
+                (name, name, f"{name}@redwoodinference.com", name, f"user-{name}"),
             )
         for document, readers in READERS.items():
             connection.execute(
@@ -109,7 +111,7 @@ def app_database_url(owner: psycopg.Connection, database_url: str) -> str:
 
 @pytest.fixture(scope="module")
 def app(app_database_url: str, auth_origin: str) -> FastAPI:
-    return create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET)
+    return create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET)
 
 
 def new_visitor(app: FastAPI) -> TestClient:

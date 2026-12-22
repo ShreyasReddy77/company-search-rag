@@ -66,3 +66,11 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   hours per change: a late change lasts less.
 - **Limit:** nothing removes old audit entries, and nothing limits how many changes a visitor makes.
 - **Interview:** "A sandbox can't grant access, because there is no way to write a grant down."
+
+## C9 - Reuse each employee's sign-in token (#5)
+- **Chosen:** our server checks the password itself and hands out the cast member's current 15-minute token until about 5
+  minutes are left. Neon Auth then sees about one sign-in per employee every 10 minutes, however many visitors there are.
+- **Given up:** signing in to Neon Auth every time. It is simpler, but on the real project 5 of 15 sign-ins in a row passed and
+  the rest were refused, so two or three visitors would block each other.
+- **Limit:** a visitor may need to sign in again after 5 to 15 minutes, and live tokens sit in our database.
+- **Interview:** "I tried the provider's limit before building on it, and it changed the design."
