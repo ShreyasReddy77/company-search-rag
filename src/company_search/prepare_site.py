@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 
 ALREADY_EXISTS = 422
 TOO_MANY_REQUESTS = 429
-# Better Auth's own code. Not seen on the real project yet: a different reply stops the script and is shown.
+# Better Auth's own code, seen on the real project. A different reply stops the script and is shown.
 SIGN_UP_CLOSED = "EMAIL_PASSWORD_SIGN_UP_DISABLED"
 
 

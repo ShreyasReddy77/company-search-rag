@@ -118,4 +118,5 @@ Limits change often; read the real ones in each console during the pilot.
   Not tried: whether it counts per address or for the whole project.
 - **Unknown email:** 401 `INVALID_EMAIL_OR_PASSWORD`. The wrong password reply was hidden by the limit (429), so not seen.
 - **Pooler:** 40 transactions from 4 clients shared 1 server connection, and no identity was left over after any of them.
-- **Not tried yet:** closed sign-up with existing accounts (needs his click, once the five accounts exist).
+- **Closed sign-up works:** a new email gets 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`, and existing accounts still sign in (two of the
+  five tried).
