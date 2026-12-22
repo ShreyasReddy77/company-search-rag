@@ -1,0 +1,37 @@
+/* Layout only: the design comes with #10. */
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+  margin: 1rem;
+}
+
+.columns {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+/* Without this, a long word in a document makes its column wider than the screen. */
+.columns > * {
+  min-width: 0;
+}
+
+label,
+input {
+  display: block;
+}
+
+input {
+  box-sizing: border-box;
+  margin-bottom: 0.5rem;
+  max-width: 100%;
+  width: 24rem;
+}
+
+.content {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

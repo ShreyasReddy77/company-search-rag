@@ -23,3 +23,32 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run mypy src tests
       - run: uv run pytest -q
+      - run: uv audit --locked --preview-features audit-command
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The whole history, for the secret scan.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run lint
+        working-directory: web
+      - run: npm run typecheck
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm audit
+        working-directory: web
+      - name: Secrets in the git history, then in what the browser gets
+        run: |
+          gitleaks="docker run --rm -v $PWD:/repo -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1"
+          $gitleaks git . --redact --verbose
+          $gitleaks dir web/.next/static --config .gitleaks.toml --redact --verbose

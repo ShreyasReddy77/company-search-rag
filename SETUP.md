@@ -42,7 +42,25 @@ Names in the console may differ a little.
 
 Do not add Neon through Vercel's marketplace: that would give the live site the owner's address, which skips lock 2.
 
-## 4. Keys (needed only when the pilot starts, after Tally's final test run)
+## 4. Vercel: the live site (for #5, after Claude has pushed)
+
+Hobby plan, no card. Names on the pages may differ a little.
+
+1. At https://vercel.com/new, import `company-search-rag` from GitHub. Leave the root folder as it is. If it asks for a
+   framework preset, choose **Services**. Add no settings yet. Click **Deploy**. The page will show an error until step 4.
+2. This copies the four settings of the live site, and not the owner's `DATABASE_URL`:
+
+   ```powershell
+   cd C:\Company-Search
+   Get-Content .env | Where-Object { $_ -match '^(APP_DATABASE_URL|NEON_AUTH_BASE_URL|COOKIE_SECRET|SIGN_IN_SECRET)=' } | Set-Clipboard
+   ```
+
+3. In the project, open **Settings**, then **Environment Variables**. Click into the first name field and paste: all four
+   appear. Tick **Production** only. Save. Then copy any other text, so the secrets leave the clipboard.
+4. Open **Deployments**, the newest one, **Redeploy**.
+5. Tell Claude the site's address.
+
+## 5. Keys (needed only when the pilot starts, after Tally's final test run)
 
 Add them to the same `.env` (`notepad .env`):
 
@@ -60,4 +78,4 @@ gh secret set MUNITO_API_KEY
 gh secret set GEMINI_API_KEY
 ```
 
-Vercel (second half of #5) and Langfuse are set up when they are needed.
+Langfuse is set up when it is needed.

@@ -2,7 +2,7 @@
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Work in progress: so far the dataset, the access rules, the question sets, and an API to open a document and to
-remove, restore or delete it in a private sandbox. No model has run yet.
+remove, restore or delete it in a private sandbox, and a plain page to sign in and open one. No model has run yet.
 
 ## The data
 
@@ -152,7 +152,29 @@ server and returns a Neon Auth token that lives at most 15 minutes. A password n
 
 - **Tokens are reused** until about 5 minutes are left, because Neon Auth refuses more than a few sign-ins per 10 seconds.
 - **30 attempts per IP address in 10 minutes**, both ways together. The address is stored as a keyed hash.
-- Not live yet: the page and the site come with the second half of this ticket.
+- **Two employees at once:** each column of the page keeps its own token in memory, never in a cookie or browser storage. A
+  reload signs both out.
+- Not live yet.
+
+## The page
+
+`web/` is a plain Next.js page; the design comes later. [`vercel.json`](vercel.json) puts both parts on one address: `/api/*`
+goes to Python, the rest to Next.js. Each page view gets its own code for scripts ([`proxy.ts`](web/proxy.ts)), so a script
+that someone slips into the page does not run.
+
+To run it on your machine, fill in `.env` first ([`SETUP.md`](SETUP.md), step 3), then use two PowerShell windows:
+
+```powershell
+uv run --with uvicorn --env-file .env uvicorn company_search.main:app --no-access-log
+```
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+Then open http://localhost:3000.
 
 ## The sandbox
 
@@ -175,3 +197,6 @@ They use the Postgres above, in a new database that is dropped afterwards. They 
 ```powershell
 uv run pytest -q
 ```
+
+CI also checks and builds the page, audits the Python and npm packages, and scans the git history and what the browser gets
+for secrets ([gitleaks](https://github.com/gitleaks/gitleaks), with one rule of ours for database addresses).

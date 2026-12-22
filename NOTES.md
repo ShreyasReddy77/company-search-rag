@@ -118,3 +118,28 @@ ROLLBACK;
 - Code review: no test failed when everyone waited for Neon Auth while the old token still worked, or when Neon Auth was slow
   or sent something else than a token. Tests cover them now.
 - Only tried against a stand-in for Neon Auth. The script and the site have not run on the real project yet.
+
+## Sign-in, page and live database (#5, 22 Dec)
+
+- The dataset loaded to Neon in 4 minutes, with the same counts as the local one. `prepare_site` made the five accounts in one
+  run; Neon Auth did not limit five sign-ups in a row this time.
+- **Lock 2 alone, through Neon's pooler, as the limited role:** engineer 2,196, sales 1,163, Finance 907, People 727 and the
+  contractor 5 documents shown; 0 too many and 0 missing for each, and 0 documents with no employee set. For each employee, in one
+  transaction as `company_search_app`, compared with `SELECT document_id FROM document_readers WHERE employee_id = ...` as the owner:
+
+```sql
+SELECT set_config('app.employee_id', '<employee id>', true), set_config('app.visitor_id', 'check', true);
+SELECT id FROM documents;
+```
+
+- **Both locks, API on the laptop, database and sign-in on Neon:** each of the five opened 5 of 5 documents they may read and 0 of 5
+  they may not.
+- **The page, built, in Edge** (1280 px light, 360 px dark): two employees signed in at once, each opened a document the other
+  got "Document not found." for. The script policy blocked nothing of ours. Wrong password and unknown email show the same
+  message.
+- From the laptop each request takes 2 to 3 seconds, because each opens a new connection to Singapore. To measure on the live
+  site, where both are in Singapore.
+- Vercel's own build (CLI 69.7.0, in a Linux container, without an account) refused `company_search.main:app`: the entry point is
+  a path from the repo root, so `src.company_search.main:app`. It does not run on Windows without the right to make symlinks.
+- gitleaks with its own rules missed a password inside a Postgres address; `.gitleaks.toml` adds that. A planted fake key made the
+  history scan and the bundle scan fail. It still misses a random string with no telling name next to it.

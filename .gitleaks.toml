@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+# The default rules miss a password inside a database address.
+[[rules]]
+id = "postgres-address-with-password"
+description = "Postgres address with a password, other than the local test one"
+regex = '''postgres(?:ql)?://[^\s:/@"']+:([^\s:/@"']+)@[^\s"']+'''
+keywords = ["postgres"]
+  [[rules.allowlists]]
+  regexTarget = "match"
+  regexes = ['''@(localhost|127\.0\.0\.1)[:/]''']

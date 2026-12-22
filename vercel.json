@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "git": { "deploymentEnabled": { "*": false, "main": true } },
+  "services": {
+    "web": { "root": "web/", "framework": "nextjs" },
+    "api": { "root": "./", "framework": "fastapi", "entrypoint": "src.company_search.main:app" }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}
