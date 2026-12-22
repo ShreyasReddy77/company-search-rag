@@ -1,0 +1,43 @@
+# Decisions (Company Search)
+
+Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` has the full ones). Newest last.
+
+## C1 - Permissions follow the source (D68)
+- **Chosen:** a slice of EnterpriseRAG-Bench (MIT, synthetic) holding every gold document. Email is readable by the people
+  on it, Slack by channel members, the rest by team plus a restricted label. The parts we assign are named in the README.
+- **Given up:** scores comparable with the public leaderboard.
+- **Interview:** "Who can read an email is already written on the email, so I took permissions from the source instead of
+  inventing department labels."
+
+## C2 - Vercel + Neon, free models, 8,000 documents, pilot first (D69)
+- **Chosen:** Cloudflare embeds and reranks, DeepSeek V4.1 Flash (Munito) answers, Gemini 3.5 Flash-Lite grades. 8,000
+  documents: 722 gold, the rest half lookalikes, half random. Full run = 500 allowed + 150 blocked questions x 2 versions
+  (ours and rules-in-the-prompt), in GitHub Actions, cached. Pilot of 50 questions before any UI: right document in the
+  top 10 for >= 70%, and the prompt-only version leaks at least once, else rethink. Follow-up questions work, and old
+  answers' sources are checked again every turn.
+- **Given up:** AWS, and scores on the full 512k documents.
+- **Interview:** "Before building a screen I checked that the problem was real: does a prompt-only system actually leak?"
+
+## C3 - Two employees side by side; Tally's runs first (D70)
+- **Chosen:** home screen = one question, two employees. Cast: engineer, sales, People, Finance, and a contractor we add
+  who sees only what is shared. General channels + handbook = all employees. Nobody sees everything, not even the CTO.
+  A visitor can remove or restore access and delete a document, private to them, reset after 24 h. 30 attacks on both
+  versions; answers never show images or outside links. Live caps 20 per visitor and 200 in total per day; starter
+  answers saved. No model runs until Tally's final test run is done, then at most 75% of each daily limit.
+- **Given up:** a single chat box, visitor uploads.
+- **Interview:** "Nobody in my system can see everything, because an admin-sees-all account is how one stolen login
+  becomes a full leak."
+
+## C4 - Real login, two locks, red team (D71)
+- **Chosen:** Neon Auth; one-click "sign in as" uses the same login path as email + password; identity only from the
+  verified session; access checked in app code and again by Postgres row level security; audit log. Own attack suite on
+  every push + a free OWASP ZAP scan of our own site; found and fixed is published. Reranking stays (his call).
+- **Out:** real Gmail/Slack, uploads, several companies, a separate admin screen.
+- **Interview:** "Access is checked twice, in code and in the database, and I publish the attacks I ran instead of
+  claiming it can't be hacked."
+
+## C5 - 20 rules from a SaaS checklist (D72)
+- **Chosen:** the lasting ones are in `CODING_STANDARDS.md` (V, B, F6, P); the rest go in the spec and the ship gate.
+- **Given up:** the parts meant for products with paying customers.
+- **Interview:** "I took a 36-page SaaS checklist and kept 20 rules, the ones that would have caught a real failure in my
+  projects."

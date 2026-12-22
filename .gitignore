@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Private session state (D63)
+PROGRESS.md
+.claude/
+
+# Local data: model cache, call log, EnterpriseRAG-Bench files
+data/cache/
+data/bench/
+*.db
+*.sqlite
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Front end
+node_modules/
+.next/
+.vercel/

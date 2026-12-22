@@ -1,0 +1,62 @@
+# Company Search (project 04): research, 22 Dec 2026
+
+Limits change often; read the real ones in each console during the pilot.
+
+- **EnterpriseRAG-Bench** (github.com/onyx-dot-app/EnterpriseRAG-Bench, HF same name, arxiv 2605.05253): MIT, synthetic,
+  511,962 docs, fields `doc_id, source_type, title, content`, no permissions. Docs / mean chars: Slack 285,605/3,427;
+  Gmail 121,390/7,101; Linear 35,308/5,059; Drive 25,108/7,160; HubSpot 15,017/3,141; Fireflies 10,173/11,605;
+  GitHub 8,052/4,741; Jira 6,120/5,563; Confluence 5,189/9,852. 500 questions: basic 175, semantic 125, intra-doc 40,
+  project 40, constrained 30, conflicting 20, completeness 20, misc 20, not-found 20, high-level 10. 722 distinct gold
+  docs. Fields: question_id, question_type, source_types, question, expected_doc_ids, gold_answer, answer_facts.
+  Paper: BM25 68.8 correct vs vector 51.4 on the full set (a slice is NOT comparable).
+- **Embeddings:** Cloudflare Workers AI 10,000 neurons/day free, no card (marketing page), REST works from outside.
+  embeddinggemma-2 768-dim, 154 neurons/M tokens; check the live model page (older 300m has a page marked Deprecated).
+  Voyage 200M free tokens but 3 RPM/10K TPM without a card. Gemini embedding ~1,000/day (unconfirmed).
+- **Rerank:** Cloudflare bge-reranker-base ~6.4 neurons per 50 chunks (calc). Cohere trial: no production use.
+- **LLMs:** Munito DeepSeek V4.1 Flash 200 req/min, 2M tokens/day (docs.munito.ai via Tally, 21 Dec; low priority, 502s
+  seen; public-app + training terms NOT checked). Gemini 3.5 Flash-Lite 500/day, 15 RPM (AI Studio page, 21 Dec); free
+  terms: may train on input, apps offered to EEA/UK/Swiss users must use the paid service. Groq 100/day. GitHub Models retired.
+  Cerebras $5/30 days, needs a payment method.
+- **Neon Free:** 1 GB/project, sleeps after 5 min, pgvector halfvec + HNSW, RLS. Lakebase Search = BM25 with prefilter,
+  PG16+; free-plan price not confirmed; fallback Postgres full-text search. 40k chunks halfvec-768 ~275 MB (estimate).
+  Supabase Free 500 MB, pauses after 1 week.
+- **Vercel Hobby:** 300 s functions, Python 500 MB bundle, FastAPI streaming works, non-commercial use only.
+- **AWS Free plan:** $100-200 credits; closes at 6 months or when credits end, so the demo goes offline.
+- **Real products:** Glean and Microsoft 365 Copilot respect source permissions at query time; Onyx re-syncs
+  Confluence permissions every 30 min; Amazon Q Business only on re-sync. Incidents: EchoLeak (CVE-2025-32711, one email
+  could exfiltrate Copilot data), GeminiJack (Dec 2025), Slack AI (Aug 2024), Copilot CW1226324 (Jan 2026).
+
+## Permissions data (read from the repo files, 22 Dec)
+
+- `generated_data/employee_directory.yaml`: 167 employees with name, title, email, department, manager, bio. Engineering 56,
+  Infra & SRE 20, ML 14, DevEx 12, Product 10, Sales 10, Solutions 8, CS & Support 8, Marketing 6, Security 6, Design 5,
+  Finance 4, People 4, Legal 2, IT 2. So teams come from the dataset, not from us.
+- GitHub repo folders show ownership (`generated_data/source_tree.txt`): Gmail by mailbox owner; Slack by channel (finance,
+  people-ops, eng-security, general, ...); Confluence and Drive have finance-and-legal, people-ops, security-and-compliance.
+  The HF parquet may lack the path (check): the repo or release zips have it.
+- Questions per single source: Confluence 64, Jira 60, Slack 57, Linear 44, Gmail 42, Drive 42, GitHub 39, HubSpot 33,
+  Fireflies 21, none 30, rest mixed.
+- Good demo questions: qst_0165 (senior hire approved under the hiring freeze, Gmail), qst_0248 (who approves an offer
+  ~20% above the pay midpoint, Confluence), qst_0009 (counter-offer to a 50% competitor discount, Gmail).
+
+## Munito terms (legal.munito.ai/terms, updated 14 Dec 2026; read 22 Dec)
+
+- Free tier in a public app: neither banned nor clearly allowed. If our visitors use it, we "must bind them to the rules"
+  of section 5 (no unlawful content, no bypassing limits, no important decisions about people without review), so the
+  site needs a short usage notice.
+- Inputs and outputs are not used for training and not kept by default (`store: true` keeps them 30 days: never set it).
+- Free calls run on spare capacity and get 503s first: saved starter answers and retries are required, not optional.
+- 2M tokens/day per organisation, input + output, cache reads included; resets 00:00 UTC; then 429
+  `free_daily_limit_exceeded`.
+
+## Neon Auth: how FastAPI knows who is calling (Neon docs, 22 Dec)
+
+- The browser signs in with Neon Auth and gets a JWT (`authClient.getSession()` -> `data.session.token`), sent to FastAPI
+  as a bearer token. FastAPI checks it itself against `<NEON_AUTH_BASE_URL>/.well-known/jwks.json`.
+- Signed with EdDSA (Ed25519). Check signature, `exp`, `iss` and `aud` (both = the auth URL's origin, no path). `sub` is
+  the user id. No custom claims. PyJWT with `cryptography` handles this key type (tested locally); cache the keys.
+- A token lives 15 minutes. Neon does not document that signing out cancels one, so assume it works until it expires.
+  Document access is therefore never stored in the token; it is read from the database on every request.
+- Free plan: 60,000 monthly users. Does not work with IP Allow or private networking. AWS regions only.
+- Not confirmed: creating the five employees' accounts by script; the safe way to do one-click sign-in without showing a
+  password in the browser; setting identity per transaction through Neon's pooler. Settle these in the login ticket.
