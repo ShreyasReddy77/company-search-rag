@@ -162,3 +162,33 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
   found." for; wrong password and unknown email show the same message; the script policy blocked nothing. Sign-up is refused.
 - Both functions run in Singapore (`X-Vercel-Id` says `sin1`), so `regions` works together with Services.
 - Not tried on the live site: starting without a setting (a test covers it).
+
+## Search and the model gateway (#6, 22 Dec)
+
+- No model has run. Everything below is Postgres on the laptop, or fake models.
+- The full local dataset (`DATABASE_URL` as in README.md), 36,912 passages, nothing else running:
+
+```powershell
+uv run python -m company_search.measure_search
+```
+
+- Keyword search finds a gold document in the top 10 passages for 47 of 50 practice questions, in the top 50 for 48.
+- Time in ms, 10 searches each. The vectors are random, so they say nothing about how good vector search is:
+
+| Asked as | Documents | Keyword: median / slowest | Vector: median / slowest |
+|---|---|---|---|
+| Reads the most | 2,221 | 333 / 418 | 128 / 155 |
+| Engineer | 2,196 | 345 / 418 | 121 / 156 |
+| Sales | 1,163 | 158 / 201 | 61 / 75 |
+| Finance | 907 | 133 / 172 | 51 / 62 |
+| People | 727 | 89 / 115 | 38 / 46 |
+| Contractor | 5 | 1 / 2 | 1 / 2 |
+
+- So no index. Postgres can't use one on the words behind row level security anyway.
+- Each line the tests guard was broken once in a copy of the code: 91 breaks, 22 not caught at first. Among them:
+  lock 1 on the last read of the texts, the wait before a call, midnight UTC on a database in another time zone, how the two lists are
+  cut and added up, and saving vectors after every call. New or stricter tests catch 21 of them; no bug was behind any.
+- The last one needs no test: without the transaction around one batch of vectors, a stopped run would
+  at worst save part of a batch, and the next run fills the rest.
+- Not tried: the providers' real replies, 100 texts per embedding call, a real trace in Langfuse, search on Neon. The first three
+  belong to the pilot (#7).

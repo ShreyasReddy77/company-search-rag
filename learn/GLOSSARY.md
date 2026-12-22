@@ -8,12 +8,17 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Cast** | The five employees a visitor can sign in as: engineer, sales, People, Finance and the contractor. | Laura Bennett, Finance. |
 | **Contractor** | The employee we added, who reads only what is shared with them. | Sees one shared project page, not the handbook. |
 | **Document** | One item from the company's tools. | An email, a Slack thread, a Confluence page. |
+| **Passage** | A piece of a document, at most 1,500 characters; what search ranks and the model reads. | One section of the handbook. |
 | **Source** | The tool a document came from; it decides the access rule. | Gmail: the people on the email. |
 | **Access** | Whether one employee may read one document right now. | Sales loses access to a pricing page; the next question ignores it. |
 | **Lock 1** | The access rule in our code: one condition placed inside every query on documents. | Sales opens a salary page; our query finds nothing. |
 | **Lock 2** | The same rule enforced by Postgres (row level security) for the limited role the site connects as. | A query that forgot lock 1 still returns only readable documents. |
 | **Reader** | An employee who may read a given document. The build stores one row per document and reader. | The People managers are the readers of a salary page. |
 | **Restricted** | A People, Finance, Legal or Security document whose title has a word from a fixed list; only that team's managers may read it. | "Offer approval tiebreaker" in the people-ops channel. |
+| **Keyword search / vector search** | The two searches: by the question's own words, and by closeness in meaning. Their lists are merged by rank. | "ENG-4711" is found by its word, "time off" by its meaning. |
+| **Rerank** | A second model reads the question with each of the 50 best passages and picks the best 10. | A passage that only shares a word with the question drops out. |
+| **Gateway** | The one place in our code that calls a model (`llm.py`). It keeps the allowed list, the cache and the limits. | The same question twice calls the model once. |
+| **Neuron** | Cloudflare's unit for model use; its free plan gives 10,000 a day. We stop at 7,500. | A call that could pass 7,500 is refused before it is made. |
 | **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |
 | **Gold document** | A document the benchmark says is needed to answer a question. | The email approving a hire. |
 | **Lookalike** | A document that matches a question's words but is not gold; it makes search work for its answer. | Another email about a discount. |

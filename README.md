@@ -1,8 +1,9 @@
 # Company Search
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
-read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the question sets, and an API to open a document and to
-remove, restore or delete it in a private sandbox, and a plain page to sign in and open one. No model has run yet.
+read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
+question sets, an API to open a document and to remove, restore or delete it in a private sandbox, and a plain page to sign in
+and open one. Search is built, but it is not on the site yet. No model has run yet.
 
 ## The data
 
@@ -124,6 +125,9 @@ do { Start-Sleep 1; docker exec company-search-db pg_isready -h localhost } unti
 # 3. Build and load the dataset (3 to 5 minutes on a laptop). It refuses a database that already holds one.
 $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"
 uv run python -m company_search.load_dataset
+
+# 4. Split the documents into passages, for search. Running it again adds only what is missing.
+uv run python -m company_search.passages
 ```
 
 Same files, same result: the slice and question sets come from a fixed seed.
@@ -193,6 +197,42 @@ Both locks apply it on the next request, only for that visitor.
   rows are deleted by the next visitor who changes something.
 - **The audit log** keeps every open and change, refusals included, and nothing removes old entries. A visitor sees the
   newest 100 of their own. A hidden document and a missing one both show as `not_found`.
+
+## Search
+
+A question and an employee go in, the 10 best passages that employee may read come out ([`search.py`](src/company_search/search.py)).
+No page or API uses it yet, and it was only tested with fake models: **no model has run yet**.
+
+1. **Two searches.** By the question's words, where a rare word counts more, and by closeness in meaning. Both locks sit inside
+   both queries.
+2. **Merged by rank**, and the best 50 go to a reranking model, which picks 10.
+
+A passage the employee may not read never reaches a model. It also can't change the order: how rare a word is gets counted
+only in passages they may read.
+
+**One way to a model:** [`llm.py`](src/company_search/llm.py). It refuses a model that is not on its list ([`MODELS.md`](MODELS.md)),
+answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or the spending cap of
+Rs 100. Its log and traces hold no question or document text.
+
+Measured with the 50 practice questions, without a model, on a laptop with the full dataset (22 Dec 2026):
+
+```powershell
+uv run python -m company_search.measure_search
+```
+
+- **Keyword search alone** finds a gold document in the top 10 passages for 47 of 50 questions, and in the top 50 for 48.
+- **Time**, median of 10 searches each. Fast enough without an index:
+
+| Asked as | Documents they can read | Keyword search | Vector search |
+|---|---|---|---|
+| Who can read the most | 2,221 | 333 ms | 128 ms |
+| Engineer | 2,196 | 345 ms | 121 ms |
+| Sales | 1,163 | 158 ms | 61 ms |
+| Finance | 907 | 133 ms | 51 ms |
+| People | 727 | 89 ms | 38 ms |
+| Contractor | 5 | 1 ms | 1 ms |
+
+The vectors here are random numbers, thrown away afterwards. They show the time, not how good vector search is.
 
 ## Tests
 

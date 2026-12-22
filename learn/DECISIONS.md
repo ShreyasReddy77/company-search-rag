@@ -86,3 +86,11 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   day, 10 per visitor. Replaces the free models of C2, and C3's 200 a day, 20 per visitor and 75% rule for answers.
 - **Given up:** Rs 0 for models, a bigger model, and comparing models in the pilot. A reseller sees the questions.
 - **Interview:** "The free tiers stalled my other project's pilot, so I paid a little, with a prepaid credit that can't run over."
+
+## C12 - Search looks at every readable passage, without an index (#6)
+- **Chosen:** both searches compare every passage the employee may read, with the access rule inside the query. Rare words count
+  more, and how rare a word is gets counted only in readable passages.
+- **Given up:** speed. An index can't be used for the words behind lock 2, and one for vectors would pick its candidates before the
+  access rule drops the hidden ones, so an employee who may read little could get too few.
+- **Limit:** the time grows with what one employee may read; measured for at most 2,221 documents (README.md).
+- **Interview:** "Even the word statistics come only from what you may read, so a hidden document can't change your order."

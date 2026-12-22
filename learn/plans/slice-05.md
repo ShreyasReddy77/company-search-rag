@@ -98,6 +98,15 @@ New dependencies: none (`urllib`, as in `sign_in.py`; pgvector is already in the
 Migration and passages, then the gateway, then search, then the measurement. One session. Before the push, the new tables go to
 Neon with `prepare_site`; I look the address up through 1.1.1.1 for that one command, so Windows' DNS stays as it is.
 
+## Changed while building (22 Dec)
+
+- **The numbers now come from the saved command:** 36,912 passages, a gold document in the top 10 for 47 of 50 and in the top 50 for
+  48, keyword median 333 ms for the employee who reads the most (README.md, NOTES.md). Still no index.
+- **A third check of lock 1:** the texts are read again under both locks after the question was embedded, so access removed during
+  that call counts too.
+- **`test_a_stopped_embedding_run_carries_on`** checks the function; one more test runs the command itself.
+- **For #9:** the site's role can't use `model_calls`, so the live gateway needs a database role of its own.
+
 ## Build notes (22 Dec), so the next session need not read the sources again
 
 Step 1, done: migration 0005, `passages.py`, lock 2 on `passages`, `test_passages.py`.
@@ -118,7 +127,7 @@ Step 1, done: migration 0005, `passages.py`, lock 2 on `passages`, `test_passage
 - Most a paid call can cost: one token per byte sent, plus `max_tokens`, at a cautious rupee rate. Cloudflare: characters / 3.
 - A refusal (4xx, 503) sets the cost to 0. A timeout, 500, 502 or 504 keeps it, because the provider may have charged.
 - Passage vectors are not cached in `model_calls`: `passages.embedding` holds them, and the free Neon database is small.
-- Error messages and traces never hold request or reply text. Tracing uses `LANGFUSE_HOST` (Tally: `LANGFUSE_BASE_URL`).
+- Error messages and traces never hold request or reply text. Tracing uses `LANGFUSE_BASE_URL`.
 
 **Search:** `search(employee, gateway, question)`, using `access.MAY_READ` at call time so that tests can switch lock 1 off
 
