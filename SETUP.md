@@ -7,7 +7,7 @@ key into a chat, a commit or a screenshot.
 
 ```powershell
 cd C:\Company-Search
-gh repo create company-search --public --source . --push
+gh repo create company-search-rag --public --source . --push
 ```
 
 ## 2. Matt Pocock skills
