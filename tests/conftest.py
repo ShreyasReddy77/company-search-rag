@@ -6,6 +6,7 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 from uuid import uuid4
@@ -20,9 +21,10 @@ from jwt.algorithms import OKPAlgorithm
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from company_search import access
+from company_search import access, llm
 from company_search.api import create_app
 from company_search.database import migrate
+from company_search.llm import Gateway
 
 # The throwaway Postgres from README.md; CI sets its own.
 SERVER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:54329")
@@ -156,3 +158,122 @@ def claims(origin: str, employee: str) -> dict[str, Any]:
 def signed_in(origin: str, employee: str) -> dict[str, str]:
     token = jwt.encode(claims(origin, employee), TEST_KEY, algorithm="EdDSA", headers={"kid": "test"})
     return {"Authorization": f"Bearer {token}"}
+
+
+# Phrases the fake embedding model takes for the same thing.
+SAME_MEANING = ["vacation days", "time off"]
+
+
+def shared_words(question: str, text: str) -> int:
+    return len({word.strip("?.,") for word in question.lower().split()} & set(text.lower().split()))
+
+
+class FakeModels:
+    """Stands in for both model providers and for Langfuse. Keeps what it was sent."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, dict[str, Any]]] = []
+        self.traces: list[dict[str, Any]] = []
+        # What to do with the next requests: an HTTP status and body, "drop" the connection, or None to answer normally.
+        self.next: list[tuple[int, Any] | str | None] = []
+
+    def asked_of(self, model: str) -> list[dict[str, Any]]:
+        return [body for name, body in self.asked if name == model]
+
+    def reply(self, path: str, body: dict[str, Any]) -> tuple[int, Any] | str:
+        if path.endswith("/otel/v1/traces"):
+            self.traces.append(body)
+            return 200, {}
+        cloudflare = "/accounts/test-account/ai/run/"
+        self.asked.append((path.partition(cloudflare)[2] or body["model"], body))
+        planned = self.next.pop(0) if self.next else None
+        if planned is not None:
+            return planned
+        if path.endswith(llm.EMBEDDING_MODEL):
+            vectors = [self._vector(text) for text in body["input"]]
+            data = [{"index": index, "embedding": vector} for index, vector in enumerate(vectors)]
+            # Not in the order asked, because nothing promises that.
+            return 200, {"result": {"data": data[::-1], "usage": {"prompt_tokens": 1000}}}
+        if path.endswith(llm.RERANK_MODEL):
+            scores = [
+                # Of two equally good texts the later one wins, so that doing nothing is not a pass.
+                (
+                    shared_words(body["query"], text["text"]) + 10 * self._same_meaning(body["query"], text["text"]),
+                    place,
+                )
+                for place, text in enumerate(body["contexts"])
+            ]
+            best = sorted(scores, reverse=True)[: body["top_k"]]
+            return 200, {"result": {"response": [{"id": place, "score": score + place / 100} for score, place in best]}}
+        assert path == "/aicredits/chat/completions"
+        return 200, {
+            "choices": [{"message": {"content": "A secret answer."}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 120, "cost": 0.04},
+        }
+
+    @staticmethod
+    def _same_meaning(first: str, second: str) -> bool:
+        return all(any(phrase in text for phrase in SAME_MEANING) for text in (first, second))
+
+    def _vector(self, text: str) -> list[float]:
+        vector = [0.0] * llm.VECTOR_SIZE
+        vector[1 if any(phrase in text for phrase in SAME_MEANING) else 0] = 1.0
+        return vector
+
+
+class FakeTime:
+    """A clock that only moves when somebody sleeps."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 12, 22, 12, tzinfo=UTC)
+        self.sleeps: list[float] = []
+
+    def clock(self) -> datetime:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
+    fake = FakeModels()
+
+    class ModelServer(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            reply = fake.reply(self.path, body)
+            if isinstance(reply, str):
+                return  # Ends the connection without a reply.
+            status, content = reply
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(content if isinstance(content, bytes) else json.dumps(content).encode())
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Keeps test output clean."""
+
+    with HTTPServer(("127.0.0.1", 0), ModelServer) as server:
+        # Looks often whether it should stop: every test starts one.
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        address = f"http://127.0.0.1:{server.server_port}"
+        monkeypatch.setattr(llm, "CLOUDFLARE_URL", f"{address}/cloudflare")
+        monkeypatch.setattr(llm, "AICREDITS_URL", f"{address}/aicredits")
+        monkeypatch.setenv("LANGFUSE_HOST", address)
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "public")
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "secret")
+        yield fake
+        server.shutdown()
+
+
+@pytest.fixture
+def fake_time() -> FakeTime:
+    return FakeTime()
+
+
+@pytest.fixture
+def gateway(owner: psycopg.Connection, database_url: str, models: FakeModels, fake_time: FakeTime) -> Gateway:
+    """The real gateway, with no calls made yet, pointed at the fake providers."""
+    owner.execute("TRUNCATE model_calls")
+    return Gateway(database_url, "test-account", "cloudflare key", "aicredits key", fake_time.clock, fake_time.sleep)

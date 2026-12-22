@@ -1,0 +1,339 @@
+"""The model gateway, the only way to a model.
+
+Hides the allowed list, the cache, pacing, the spending cap in rupees, the stop at 75% of Cloudflare's free day, retries,
+the log and tracing. All of it is kept in the table `model_calls`, so it also holds on a server that forgets everything.
+The cache is keyed by the whole request, passages included: a reply is reused only for someone who was shown the same text.
+"""
+
+import hashlib
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
+from typing import Any, Literal
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+import psycopg
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from company_search.settings import setting
+from company_search.tracing import Tracer
+
+CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4"
+AICREDITS_URL = "https://api.aicredits.in/v1"
+
+Provider = Literal["cloudflare", "aicredits"]
+ChatModel = Literal["anthropic/claude-haiku-5.5", "google/gemini-3.5-flash-lite"]
+
+# The allowed list, with prices (MODELS.md). Dollars per 1M tokens, in and out:
+CHAT_PRICES: dict[ChatModel, tuple[float, float]] = {
+    "anthropic/claude-haiku-5.5": (0.10, 0.50),
+    "google/gemini-3.5-flash-lite": (0.30, 2.50),
+}
+EMBEDDING_MODEL = "@cf/google/embeddinggemma-2"
+EMBEDDING_NEURONS = 154 / 1_000_000  # per token
+RERANK_MODEL = "@cf/baai/bge-reranker-base"
+RERANK_NEURONS = 283 / 1_000_000
+
+VECTOR_SIZE = 768
+MAX_ANSWER_TOKENS = 2000
+
+SPENDING_CAP_RUPEES = 100.0
+# aicredits.in charged Tally Rs 106.83 per listed dollar (22 Dec 2026). Higher here, so that an estimate is never too low.
+RUPEES_PER_DOLLAR = 120
+MAX_NEURONS_A_DAY = 0.75 * 10_000
+# English text has more characters per token than this, so an estimate is rather too high.
+CHARACTERS_PER_TOKEN = 3
+
+# From each provider's limit per minute: 2,000 for Cloudflare's reranker, 60 for aicredits.in.
+TIME_BETWEEN_CALLS: dict[Provider, timedelta] = {
+    "cloudflare": timedelta(milliseconds=30),
+    "aicredits": timedelta(seconds=1),
+}
+REQUEST_TIMEOUT_SECONDS = 60
+RETRY_WAITS_SECONDS = (2, 8, 20)
+BUSY_STATUSES = {429, 502, 503, 504}
+# With these the provider may have done the work, and charged for it.
+MAYBE_CHARGED_STATUSES = {500, 502, 504}
+CLOUDFLARE_DAY_USED_UP = 3036
+
+# Any fixed number: whoever holds this lock may count the limits and add a call.
+MODEL_CALLS_LOCK = 6
+
+
+class LimitReachedError(Exception):
+    """The spending cap or the free daily limit is used up. Asking again soon does not help."""
+
+
+class ModelUnavailableError(Exception):
+    """The provider refused, failed or gave no usable reply."""
+
+
+class _FromProvider(BaseModel):
+    # Error messages must not hold reply text (B4).
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+
+class _Usage(_FromProvider):
+    prompt_tokens: int
+    # Hidden thinking is billed as output but shows only here.
+    total_tokens: int | None = None
+    cost: float | None = None
+
+
+class _Reply(_FromProvider):
+    # The reranker sends none.
+    usage: _Usage | None = None
+
+
+class _Embedding(_FromProvider):
+    index: int
+    embedding: list[float]
+
+
+class _EmbeddingReply(_Reply):
+    data: list[_Embedding]
+
+
+class _RankedText(_FromProvider):
+    id: int
+    score: float
+
+
+class _RerankReply(_Reply):
+    response: list[_RankedText]
+
+
+class _Message(_FromProvider):
+    content: str | None = None
+
+
+class _Choice(_FromProvider):
+    message: _Message
+    finish_reason: str | None = None
+
+
+class _ChatReply(_Reply):
+    choices: list[_Choice] = Field(min_length=1)
+
+
+@dataclass(frozen=True)
+class _Call:
+    provider: Provider
+    model: str
+    body: dict[str, Any]
+    # Neurons for Cloudflare, rupees for aicredits.
+    highest_cost: float
+    estimated_input_tokens: int
+    keep_reply: bool = True
+
+    @property
+    def request_hash(self) -> str:
+        return hashlib.sha256(json.dumps([self.model, self.body], sort_keys=True).encode()).hexdigest()
+
+
+class Gateway:
+    def __init__(
+        self,
+        database_url: str,
+        cloudflare_account_id: str,
+        cloudflare_api_token: str,
+        aicredits_api_key: str,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        """The database user must be able to change `model_calls`; the site's limited role is not."""
+        self._database_url = database_url
+        self._cloudflare_account_id = cloudflare_account_id
+        self._keys: dict[Provider, str] = {"cloudflare": cloudflare_api_token, "aicredits": aicredits_api_key}
+        self._clock = clock
+        self._sleep = sleep
+        self._tracer = Tracer()
+
+    def embed_passages(self, passages: list[tuple[str, str]]) -> list[list[float]]:
+        """One vector per (title, content). Not cached: the caller saves them, and twice would fill the database."""
+        return self._embed([f"title: {title} | text: {content}" for title, content in passages], keep_reply=False)
+
+    def embed_question(self, question: str) -> list[float]:
+        return self._embed([f"task: search result | query: {question}"], keep_reply=True)[0]
+
+    def rerank(self, question: str, texts: list[str], count: int) -> list[int]:
+        """Places in `texts` of the `count` that answer the question best, best first."""
+        # The model reads the question again with every text.
+        tokens = sum(len(question) + len(text) for text in texts) // CHARACTERS_PER_TOKEN
+        body = {"query": question, "contexts": [{"text": text} for text in texts], "top_k": count}
+        reply = self._ask(_Call("cloudflare", RERANK_MODEL, body, tokens * RERANK_NEURONS, tokens), _RerankReply)
+        ranked = sorted(reply.response, key=lambda text: text.score, reverse=True)
+        return [text.id for text in ranked[:count]]
+
+    def ask(self, model: ChatModel, messages: list[dict[str, str]]) -> str:
+        """A chat model's answer to `messages` (`role` and `content`)."""
+        if model not in CHAT_PRICES:
+            raise ValueError(f"{model} is not on the allowed list in llm.py.")
+        body = {"model": model, "max_tokens": MAX_ANSWER_TOKENS, "messages": messages}
+        # A token is at least one byte.
+        most_input_tokens = len(json.dumps(messages, ensure_ascii=False).encode())
+        price_in, price_out = CHAT_PRICES[model]
+        dollars = (most_input_tokens * price_in + MAX_ANSWER_TOKENS * price_out) / 1_000_000
+        call = _Call("aicredits", model, body, dollars * RUPEES_PER_DOLLAR, most_input_tokens)
+        answer = self._ask(call, _ChatReply).choices[0].message.content
+        if not answer:
+            raise ModelUnavailableError(f"{model} replied without an answer.")
+        return answer
+
+    def _embed(self, texts: list[str], keep_reply: bool) -> list[list[float]]:
+        tokens = sum(len(text) for text in texts) // CHARACTERS_PER_TOKEN
+        body = {"input": texts, "dimensions": VECTOR_SIZE}
+        call = _Call("cloudflare", EMBEDDING_MODEL, body, tokens * EMBEDDING_NEURONS, tokens, keep_reply)
+        embeddings = sorted(self._ask(call, _EmbeddingReply).data, key=lambda one: one.index)
+        if [one.index for one in embeddings] != list(range(len(texts))):
+            raise ModelUnavailableError(f"{EMBEDDING_MODEL} did not return one vector per text.")
+        return [one.embedding for one in embeddings]
+
+    def _ask[Reply: _Reply](self, call: _Call, shape: type[Reply]) -> Reply:
+        """The provider's reply, from the cache when the same request was answered before."""
+        with psycopg.connect(self._database_url) as connection:
+            cached = connection.execute(
+                "SELECT reply FROM model_calls WHERE request_hash = %s AND reply IS NOT NULL LIMIT 1",
+                (call.request_hash,),
+            ).fetchone()
+        if cached:
+            return shape.model_validate(cached[0])
+        for wait in (*RETRY_WAITS_SECONDS, None):
+            call_id, starts_at = self._book(call)
+            self._sleep(max(0.0, (starts_at - self._clock()).total_seconds()))
+            started = time.perf_counter()
+            try:
+                raw_reply = self._send(call)
+                reply = shape.model_validate(raw_reply)
+            except ValidationError as error:
+                # Not asked again: it answered, so a paid model would charge again.
+                raise ModelUnavailableError(f"{call.model} replied in an unknown form.") from error
+            except HTTPError as error:
+                if error.code not in MAYBE_CHARGED_STATUSES:
+                    self._not_charged(call_id)
+                if call.provider == "cloudflare" and _is_day_used_up(error):
+                    raise LimitReachedError("Cloudflare says today's free limit is used up.") from None
+                if error.code not in BUSY_STATUSES or wait is None:
+                    raise ModelUnavailableError(f"{call.model} answered HTTP {error.code}.") from None
+            except URLError as error:
+                # urllib's word for a request that was never sent completely.
+                self._not_charged(call_id)
+                if wait is None:
+                    raise ModelUnavailableError(f"{call.model} could not be reached.") from error
+            except (OSError, HTTPException, ValueError) as error:
+                # `from None`: a reply that is not JSON would show its text in the error.
+                if wait is None:
+                    raise ModelUnavailableError(f"{call.model} gave no reply: {type(error).__name__}.") from None
+            else:
+                self._save(call, call_id, starts_at, time.perf_counter() - started, raw_reply, reply)
+                return reply
+            self._sleep(wait)
+        raise AssertionError("The last try either returns or raises.")
+
+    def _book(self, call: _Call) -> tuple[int, datetime]:
+        """Count this call at the most it can cost, before it is made. Returns its row and when it may start."""
+        with psycopg.connect(self._database_url) as connection:
+            connection.execute("SELECT pg_advisory_xact_lock(%s)", (MODEL_CALLS_LOCK,))
+            starts_at = self._clock()
+            newest = connection.execute(
+                "SELECT max(started_at) FROM model_calls WHERE provider = %s", (call.provider,)
+            ).fetchall()[0][0]
+            if newest:
+                starts_at = max(starts_at, newest + TIME_BETWEEN_CALLS[call.provider])
+
+            if call.provider == "cloudflare":
+                counted_from = starts_at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+                limit, name = MAX_NEURONS_A_DAY, "75% of today's free Cloudflare limit"
+            else:
+                counted_from = datetime.min.replace(tzinfo=UTC)
+                limit, name = SPENDING_CAP_RUPEES, f"the spending cap of Rs {SPENDING_CAP_RUPEES:.0f}"
+            used = connection.execute(
+                "SELECT coalesce(sum(cost), 0) FROM model_calls WHERE provider = %s AND started_at >= %s",
+                (call.provider, counted_from),
+            ).fetchall()[0][0]
+            if used + call.highest_cost > limit:
+                raise LimitReachedError(f"This call could pass {name}.")
+
+            call_id = connection.execute(
+                "INSERT INTO model_calls (request_hash, provider, model, started_at, cost)"
+                " VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                (call.request_hash, call.provider, call.model, starts_at, call.highest_cost),
+            ).fetchall()[0][0]
+        return call_id, starts_at
+
+    def _send(self, call: _Call) -> Any:
+        if call.provider == "cloudflare":
+            url = f"{CLOUDFLARE_URL}/accounts/{self._cloudflare_account_id}/ai/run/{call.model}"
+        else:
+            url = f"{AICREDITS_URL}/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self._keys[call.provider]}",
+            # Some sites refuse urllib's own name.
+            "User-Agent": "model-gateway",
+        }
+        with urlopen(
+            Request(url, json.dumps(call.body).encode(), headers), timeout=REQUEST_TIMEOUT_SECONDS
+        ) as response:
+            reply = json.load(response)
+        return reply.get("result") if call.provider == "cloudflare" else reply
+
+    def _not_charged(self, call_id: int) -> None:
+        with psycopg.connect(self._database_url) as connection:
+            connection.execute("UPDATE model_calls SET cost = 0 WHERE id = %s", (call_id,))
+
+    def _save(
+        self, call: _Call, call_id: int, starts_at: datetime, latency_seconds: float, raw_reply: Any, reply: _Reply
+    ) -> None:
+        """Write down what the call really used, then trace it."""
+        input_tokens, output_tokens, cost = call.estimated_input_tokens, 0, call.highest_cost
+        if reply.usage:
+            input_tokens = reply.usage.prompt_tokens
+            output_tokens = (reply.usage.total_tokens or input_tokens) - input_tokens
+            if call.model == EMBEDDING_MODEL:
+                cost = input_tokens * EMBEDDING_NEURONS
+            elif reply.usage.cost is not None:
+                cost = reply.usage.cost
+        finish_reason = reply.choices[0].finish_reason if isinstance(reply, _ChatReply) else None
+        with psycopg.connect(self._database_url) as connection:
+            connection.execute(
+                "UPDATE model_calls SET cost = %s, input_tokens = %s, output_tokens = %s, latency_seconds = %s,"
+                " finish_reason = %s, reply = %s WHERE id = %s",
+                (
+                    cost,
+                    input_tokens,
+                    output_tokens,
+                    latency_seconds,
+                    finish_reason,
+                    Jsonb(raw_reply) if call.keep_reply else None,
+                    call_id,
+                ),
+            )
+        self._tracer.trace(
+            model=call.model,
+            request_hash=call.request_hash,
+            started_at=starts_at,
+            latency_seconds=latency_seconds,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost=f"{cost:.4f} {'neurons' if call.provider == 'cloudflare' else 'rupees'}",
+        )
+
+
+def gateway_from_settings(database_url: str) -> Gateway:
+    return Gateway(
+        database_url, setting("CLOUDFLARE_ACCOUNT_ID"), setting("CLOUDFLARE_API_TOKEN"), setting("AICREDITS_API_KEY")
+    )
+
+
+def _is_day_used_up(error: HTTPError) -> bool:
+    try:
+        return any(problem["code"] == CLOUDFLARE_DAY_USED_UP for problem in json.load(error)["errors"])
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        # An error page in another form: its HTTP status decides instead.
+        return False

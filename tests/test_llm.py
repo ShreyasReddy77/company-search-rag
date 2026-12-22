@@ -1,0 +1,225 @@
+"""The model gateway on a real Postgres, with both providers faked: what it refuses, repeats, counts and writes down."""
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from itertools import pairwise
+from typing import Any, cast
+
+import psycopg
+import pytest
+from conftest import FakeModels, FakeTime
+
+from company_search import llm
+from company_search.llm import ChatModel, Gateway, LimitReachedError, ModelUnavailableError
+
+HAIKU: ChatModel = "anthropic/claude-haiku-5.5"
+MESSAGES = [{"role": "user", "content": "A secret question?"}]
+
+
+def add_past_call(
+    owner: psycopg.Connection, provider: str, cost: float, fake_time: FakeTime, days_ago: int = 0
+) -> None:
+    owner.execute(
+        "INSERT INTO model_calls (request_hash, provider, model, started_at, cost) VALUES ('past', %s, '', %s, %s)",
+        (provider, fake_time.now - timedelta(days=days_ago), cost),
+    )
+
+
+def costs(owner: psycopg.Connection) -> list[float]:
+    return [cost for (cost,) in owner.execute("SELECT cost FROM model_calls ORDER BY id")]
+
+
+def test_same_question_twice_calls_the_model_once(gateway: Gateway, models: FakeModels) -> None:
+    assert gateway.ask(HAIKU, MESSAGES) == gateway.ask(HAIKU, MESSAGES) == "A secret answer."
+    assert gateway.embed_question("Why?") == gateway.embed_question("Why?")
+    assert gateway.rerank("Why?", ["a", "b"], 1) == gateway.rerank("Why?", ["a", "b"], 1)
+    assert [model for model, _ in models.asked] == [HAIKU, llm.EMBEDDING_MODEL, llm.RERANK_MODEL]
+
+
+def test_another_passage_is_another_question(gateway: Gateway, models: FakeModels) -> None:
+    gateway.rerank("Why?", ["a", "b"], 1)
+    gateway.rerank("Why?", ["a", "c"], 1)
+    assert len(models.asked) == 2
+
+
+@pytest.mark.parametrize("model", ["anthropic/claude-opus-5.6", llm.EMBEDDING_MODEL])
+def test_a_model_off_the_allowed_list_is_refused(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, model: str
+) -> None:
+    with pytest.raises(ValueError, match="not on the allowed list"):
+        gateway.ask(cast(ChatModel, model), MESSAGES)
+    assert (models.asked, costs(owner)) == ([], [])
+
+
+def test_calls_stop_at_75_percent_of_the_daily_limit(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    gateway.embed_question("Asked before?")
+    add_past_call(owner, "cloudflare", 9000, fake_time, days_ago=1)
+    add_past_call(owner, "cloudflare", 7499, fake_time)
+    long_text = "x" * 30_000  # 10,000 tokens, 1.54 neurons
+    with pytest.raises(LimitReachedError):
+        gateway.embed_question(long_text)
+    assert len(models.asked) == 1
+    gateway.embed_question("Asked before?")
+
+    fake_time.now = fake_time.now.replace(hour=23, minute=59)
+    with pytest.raises(LimitReachedError):
+        gateway.embed_question(long_text)
+    fake_time.now += timedelta(minutes=1)
+    gateway.embed_question(long_text)
+    assert len(models.asked) == 2
+
+
+def test_a_call_that_could_pass_the_spending_cap_is_refused(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    # The longest answer from Haiku is 2,000 tokens: Rs 0.12 at our cautious rate.
+    add_past_call(owner, "aicredits", 99.87, fake_time, days_ago=300)
+    with pytest.raises(LimitReachedError):
+        gateway.ask(HAIKU, [{"role": "user", "content": "x" * 10_000}])
+    assert models.asked == []
+    gateway.ask(HAIKU, MESSAGES)
+    with pytest.raises(LimitReachedError):
+        gateway.ask(HAIKU, [*MESSAGES, *MESSAGES])
+    assert len(models.asked) == 1
+
+
+def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    add_past_call(owner, "aicredits", 99.75, fake_time)
+    models.next = [(504, {})] * 40
+
+    def ask(number: int) -> None:
+        with pytest.raises((LimitReachedError, ModelUnavailableError)):
+            gateway.ask(HAIKU, [{"role": "user", "content": str(number)}])
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(ask, range(8)))
+    assert len(models.asked) == 2
+    assert sum(costs(owner)) <= llm.SPENDING_CAP_RUPEES
+
+
+@pytest.mark.parametrize("failure", [(429, {}), (502, {}), (503, b"<html>"), (504, {}), "drop", (200, b"not JSON")])
+def test_a_busy_provider_is_retried(gateway: Gateway, models: FakeModels, fake_time: FakeTime, failure: Any) -> None:
+    models.next = [failure] * 3
+    assert gateway.ask(HAIKU, MESSAGES) == "A secret answer."
+    # The same request each time: never another model.
+    assert models.asked == [models.asked[0]] * 4
+    assert [wait for wait in fake_time.sleeps if wait > 0] == [2, 8, 20]
+
+
+def test_a_provider_that_stays_busy_is_given_up(gateway: Gateway, models: FakeModels) -> None:
+    models.next = [(503, {})] * 9
+    with pytest.raises(ModelUnavailableError, match="503"):
+        gateway.ask(HAIKU, MESSAGES)
+    assert len(models.asked) == 4
+
+
+def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeModels) -> None:
+    models.next = [(429, {"errors": [{"code": 3036, "message": "..."}]})]
+    with pytest.raises(LimitReachedError):
+        gateway.embed_question("Why?")
+    assert len(models.asked) == 1
+    models.next = [(429, {"errors": [{"code": 3040, "message": "..."}]})]
+    gateway.embed_question("Why?")
+    assert len(models.asked) == 3
+
+
+@pytest.mark.parametrize(
+    ("failure", "may_be_charged"),
+    [((400, {}), False), ((402, {}), False), ((500, {}), True), ((200, {"error": "secret"}), True)],
+)
+def test_other_failures_are_not_retried(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, failure: Any, may_be_charged: bool
+) -> None:
+    models.next = [failure]
+    with pytest.raises(ModelUnavailableError) as raised:
+        gateway.ask(HAIKU, MESSAGES)
+    assert "secret" not in f"{raised.value} {raised.value.__cause__}"
+    assert len(models.asked) == 1
+    assert [cost > 0 for cost in costs(owner)] == [may_be_charged]
+
+
+@pytest.mark.parametrize(
+    ("failure", "may_be_charged"), [((429, {}), False), ((503, {}), False), ((504, {}), True), ("drop", True)]
+)
+def test_a_try_that_may_be_charged_stays_counted(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, failure: Any, may_be_charged: bool
+) -> None:
+    models.next = [failure]
+    gateway.ask(HAIKU, MESSAGES)
+    first, second = costs(owner)
+    assert ((first > 0), second) == (may_be_charged, 0.04)
+
+
+def test_an_unreachable_provider_costs_nothing(
+    gateway: Gateway, owner: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(llm, "AICREDITS_URL", "http://127.0.0.1:1")
+    with pytest.raises(ModelUnavailableError, match="could not be reached"):
+        gateway.ask(HAIKU, MESSAGES)
+    assert costs(owner) == [0] * 4
+
+
+def test_an_empty_answer_is_an_error_and_is_not_paid_twice(gateway: Gateway, models: FakeModels) -> None:
+    usage = {"prompt_tokens": 1, "total_tokens": 2001, "cost": 0.1}
+    models.next = [(200, {"choices": [{"message": {"content": None}, "finish_reason": "length"}], "usage": usage})]
+    for _ in range(2):
+        with pytest.raises(ModelUnavailableError, match="without an answer"):
+            gateway.ask(HAIKU, MESSAGES)
+    assert len(models.asked) == 1
+
+
+def test_calls_are_paced(gateway: Gateway, owner: psycopg.Connection) -> None:
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda number: gateway.ask(HAIKU, [{"role": "user", "content": str(number)}]), range(8)))
+    starts = [start for (start,) in owner.execute("SELECT started_at FROM model_calls ORDER BY started_at")]
+    assert min(later - earlier for earlier, later in pairwise(starts)) >= timedelta(seconds=1)
+
+
+def test_each_call_is_logged_and_traced_without_text(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    gateway.ask(HAIKU, MESSAGES)
+    gateway.embed_question("A secret question?")
+    gateway.rerank("A secret question?", ["A secret text."] * 3, 1)
+    log = owner.execute(
+        "SELECT provider, model, cost, input_tokens, output_tokens, finish_reason FROM model_calls ORDER BY id"
+    ).fetchall()
+    assert log == [
+        ("aicredits", HAIKU, 0.04, 100, 20, "stop"),
+        ("cloudflare", llm.EMBEDDING_MODEL, pytest.approx(0.154), 1000, 0, None),
+        ("cloudflare", llm.RERANK_MODEL, pytest.approx(32 * 283 / 1e6), 32, 0, None),
+    ]
+    without_reply = owner.execute("SELECT to_jsonb(model_calls) - 'reply' FROM model_calls").fetchall()
+    assert owner.execute("SELECT min(latency_seconds) > 0 FROM model_calls").fetchone() == (True,)
+    assert len(models.traces) == 3
+    assert "0.0400 rupees" in json.dumps(models.traces[0])
+    assert "secret" not in json.dumps([without_reply, models.traces])
+
+
+def test_vectors_come_back_in_the_order_asked_and_are_not_kept_twice(
+    gateway: Gateway, owner: psycopg.Connection
+) -> None:
+    first, second = gateway.embed_passages([("Leave", "25 vacation days."), ("Offices", "Two.")])
+    assert (first[1], second[1]) == (1, 0)
+    assert owner.execute("SELECT count(*) FROM model_calls WHERE reply IS NULL").fetchone() == (1,)
+
+
+def test_a_lost_trace_does_not_lose_the_answer(
+    database_url: str, gateway: Gateway, fake_time: FakeTime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LANGFUSE_HOST", "http://127.0.0.1:1")
+    untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep)
+    assert untraced.ask(HAIKU, MESSAGES) == "A secret answer."
+
+
+def test_half_set_tracing_keys_stop_the_start(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "public")
+    monkeypatch.setenv("LANGFUSE_HOST", "http://127.0.0.1:1")
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+    with pytest.raises(SystemExit, match="LANGFUSE_SECRET_KEY"):
+        Gateway(database_url, "", "", "")

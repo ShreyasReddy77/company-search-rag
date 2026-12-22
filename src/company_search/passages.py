@@ -1,18 +1,23 @@
 """Splits documents into passages, the pieces that search ranks and the model reads.
 
 Run: uv run python -m company_search.passages
+With --embed it also asks the embedding model for each passage's vector, which uses Cloudflare's free daily limit.
 """
 
+import argparse
 import logging
 import re
 
 import psycopg
 
 from company_search.database import migrate, owner_database_url
+from company_search.llm import Gateway, gateway_from_settings
 
 log = logging.getLogger(__name__)
 
 MAX_PASSAGE_LENGTH = 1500
+# Cloudflare does not say how many texts one call may hold.
+PASSAGES_PER_CALL = 100
 
 
 def split_document(content: str) -> list[str]:
@@ -50,11 +55,42 @@ def fill_passages(connection: psycopg.Connection) -> int:
     return len(rows)
 
 
+def embed_passages(connection: psycopg.Connection, gateway: Gateway) -> int:
+    """Fill the empty vectors, saving after every call, so a stopped run carries on. Returns how many were filled."""
+    filled = 0
+    while True:
+        rows = connection.execute(
+            "SELECT document_id, position, title, passages.content"
+            " FROM passages JOIN documents ON documents.id = document_id"
+            " WHERE embedding IS NULL ORDER BY document_id, position LIMIT %s",
+            (PASSAGES_PER_CALL,),
+        ).fetchall()
+        if not rows:
+            return filled
+        vectors = gateway.embed_passages([(title, content) for _, _, title, content in rows])
+        with connection.transaction(), connection.cursor() as cursor:
+            cursor.executemany(
+                "UPDATE passages SET embedding = %s::vector WHERE document_id = %s AND position = %s",
+                [
+                    (str(vector), document_id, position)
+                    for vector, (document_id, position, _, _) in zip(vectors, rows, strict=True)
+                ],
+            )
+        filled += len(rows)
+        log.info("Vectors filled: %d", filled)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--embed", action="store_true", help="also fill the empty vectors, with real model calls")
+    embed = parser.parse_args().embed
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    with psycopg.connect(owner_database_url()) as connection:
+    # Autocommit, so that each call's vectors are saved before the next call.
+    with psycopg.connect(owner_database_url(), autocommit=True) as connection:
         migrate(connection)
         log.info("Passages added: %d", fill_passages(connection))
+        if embed:
+            embed_passages(connection, gateway_from_settings(owner_database_url()))
 
 
 if __name__ == "__main__":
