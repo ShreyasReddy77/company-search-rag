@@ -57,3 +57,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** both locks read the same reader list, and lock 2 trusts the employee our code sets. It catches a forgotten
   filter, not a wrong list or injected SQL.
 - **Interview:** "I tested each lock with the other one off, because with both on, one hides a bug in the other."
+
+## C8 - The sandbox is a list of what is taken away (#4)
+- **Chosen:** one row per removal or deletion, checked by both locks. The 24 hours sit in the visitor's signed cookie: after
+  that you are a new visitor with an empty sandbox, so the locks need no clock. You can change access only for the employee
+  you are signed in as. The site can add to the audit log and read it, never edit it.
+- **Given up:** a private copy of the reader list per visitor (up to 214,123 rows each, and it could grant access), and 24
+  hours per change: a late change lasts less.
+- **Limit:** nothing removes old audit entries, and nothing limits how many changes a visitor makes.
+- **Interview:** "A sandbox can't grant access, because there is no way to write a grant down."

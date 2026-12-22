@@ -59,3 +59,47 @@ ROLLBACK;
 - Code review: an unreadable reply from the sign-in key address gave 401 or 500, which looks like a bad token or our bug.
   It is now 503, like no reply at all.
 - Not tried against a real Neon Auth token, or through Neon's pooler (#5).
+
+## 22 Dec 2026 - The sandbox (#4)
+
+- Lock 2 alone on the real dataset, with 2,000 removals and 500 deletions in one sandbox: all 168 employees together are
+  shown 197,887 documents, 0 too many, 0 missing. Run as the owner on the local database; it rolls back:
+
+```sql
+BEGIN;
+-- One visitor's sandbox: 2,000 removals and 500 deletions, picked by hash so that every run picks the same.
+INSERT INTO sandbox_changes
+    SELECT 'v', document_id, employee_id, now() + interval '1 day' FROM document_readers
+    ORDER BY md5(document_id || employee_id) LIMIT 2000;
+INSERT INTO sandbox_changes
+    SELECT 'v', id, NULL, now() + interval '1 day' FROM documents ORDER BY md5(id) LIMIT 500;
+CREATE TEMP TABLE expected AS SELECT r.employee_id, r.document_id FROM document_readers r
+    WHERE (r.employee_id, r.document_id) NOT IN (SELECT employee_id, document_id FROM sandbox_changes WHERE employee_id IS NOT NULL)
+    AND r.document_id NOT IN (SELECT document_id FROM sandbox_changes WHERE employee_id IS NULL);
+CREATE TEMP TABLE shown (employee_id text, document_id text);
+DO $$
+DECLARE
+    employee text;
+    ids text[];
+BEGIN
+    PERFORM set_config('app.visitor_id', 'v', true);
+    FOREACH employee IN ARRAY (SELECT array_agg(id) FROM employees) LOOP
+        PERFORM set_config('app.employee_id', employee, true);
+        SET LOCAL ROLE company_search_app;
+        SELECT array_agg(id) INTO ids FROM documents;
+        RESET ROLE;
+        INSERT INTO shown SELECT employee, unnest(ids);
+    END LOOP;
+END
+$$;
+SELECT (SELECT count(*) FROM employees) AS employees, (SELECT count(*) FROM shown) AS shown,
+    (SELECT count(*) FROM (TABLE shown EXCEPT TABLE expected) AS a) AS too_many,
+    (SELECT count(*) FROM (TABLE expected EXCEPT TABLE shown) AS b) AS missing;
+ROLLBACK;
+```
+
+- Each line the sandbox tests guard was broken once, 16 in all; every one made a test fail.
+- The request ID was first read when a log line was written out, which can be after its request is over. A test caught it;
+  it is now read when the line is made.
+- A crash is now caught in the middleware, so its reply carries the cookie and the server does not log it a second time.
+- Not tried: a real browser holding the cookie, or a real server's own access log, which could hold IP addresses (#5).

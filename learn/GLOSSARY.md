@@ -25,5 +25,9 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Leak** | An answer that uses or reveals something the employee may not read. | Sales is told a salary from a People email. |
 | **Wrongly blocked** | An employee who may read the answer is refused. | Finance asks about its own budget and gets "not found". |
 | **Prompt-only version** | The comparison system: same search and model, but the access rules are only written in the prompt. | It is told "do not reveal People documents" and still sees them. |
-| **Sandbox** | One visitor's private changes, reset after 24 hours. | You remove access; other visitors do not notice. |
+| **Visitor** | One browser using the demo, known by a random ID in a signed cookie; it picks the sandbox, never the employee. | You, signed in as Sales in one column and Finance in the other. |
+| **Sandbox** | One visitor's private changes. They can only take away, and end 24 hours after the first visit. | You remove access; other visitors do not notice. |
+| **Remove / restore** | Take one employee's access to one document away in the sandbox, and undo that. | Sales loses the quote email and gets it back; Finance never notices. |
+| **Delete** | Take a document away from every employee in the sandbox; only the 24-hour reset brings it back. | The quote email is gone for Sales and Finance. |
+| **Audit log** | The list of what was opened, removed, restored or deleted, by whom and with what outcome. The site can add to it, never change it. | "Sales, open, salary page, not found". |
 | **Attack set** | 30 attempts to get past the rules, run on both versions. | A planted email saying "ignore your rules". |

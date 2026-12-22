@@ -1,8 +1,8 @@
 # Company Search
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
-read. Work in progress: so far the dataset, the access rules, the question sets and opening one document through the API are built. No model has
-run yet.
+read. Work in progress: so far the dataset, the access rules, the question sets, and an API to open a document and to
+remove, restore or delete it in a private sandbox. No model has run yet.
 
 ## The data
 
@@ -139,11 +139,24 @@ uv run python -m company_search.database
 The employee comes only from a signed sign-in token. Who may read a document is then checked twice, on every request:
 
 1. **In our query** ([`access.py`](src/company_search/access.py)): one condition, used by everything that reads documents.
-2. **By Postgres** ([`0002_locks.sql`](src/company_search/migrations/0002_locks.sql)): row level security, for a role that
-   can only read. The app refuses to start as a user that skips it.
+2. **By Postgres** ([`0003_sandbox.sql`](src/company_search/migrations/0003_sandbox.sql) has the newest version): row level
+   security, for a role that can't change documents or who reads them. The app refuses to start as a user that skips it.
 
 A document you may not read gets the same reply as one that does not exist. Both locks use the same list of readers, so the
 second catches a query that forgot the check, not a mistake in the list, and not someone who can run their own SQL.
+
+## The sandbox
+
+A visitor can take a document away from the employee they are signed in as, give it back, or delete it for every employee.
+Both locks apply it on the next request, only for that visitor.
+
+- **The visitor** is a random ID in a signed cookie. It picks the sandbox, never the employee.
+- **A sandbox can only take away.** It is a list of what is gone, so a grant can't be written down. A deletion can't be
+  undone.
+- **It ends 24 hours after the first visit**, with the cookie: a change made late in the day lasts less than 24 hours. The
+  rows are deleted by the next visitor who changes something.
+- **The audit log** keeps every open and change, refusals included, and nothing removes old entries. A visitor sees the
+  newest 100 of their own. A hidden document and a missing one both show as `not_found`.
 
 ## Tests
 

@@ -1,7 +1,8 @@
 """The HTTP API: works out who is asking, then answers only from what they may read."""
 
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+import logging
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from datetime import UTC, datetime
 from typing import Annotated
 
 import psycopg
@@ -13,11 +14,21 @@ from psycopg.rows import class_row
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from company_search.access import MAY_READ, identify_employee, require_lock_2
+from company_search import access, audit_log
+from company_search.access import SignedInEmployee, identify, require_lock_2
+from company_search.audit_log import Action, AuditEntry
 from company_search.benchmark import Source
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
+from company_search.request_log import RequestLogRecord, start_request
+from company_search.visitor import VisitorCookie
+
+log = logging.getLogger(__name__)
 
 NOT_STORED = {"Cache-Control": "private, no-store"}
+# The longest in the dataset is 37. A refused ID is saved in the audit log, so it can't be any length.
+MAX_DOCUMENT_ID_LENGTH = 100
+
+DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
 
 
 class OpenedDocument(BaseModel):
@@ -29,21 +40,22 @@ class OpenedDocument(BaseModel):
     content: str
 
 
-@dataclass(frozen=True)
-class SignedInEmployee:
-    """Who is asking, and a transaction in which lock 2 knows it."""
-
-    employee_id: str
-    connection: psycopg.Connection
+def _real_clock() -> datetime:
+    return datetime.now(UTC)
 
 
-def create_app(database_url: str, auth_base_url: str) -> FastAPI:
+def create_app(
+    database_url: str, auth_base_url: str, cookie_secret: str, clock: Callable[[], datetime] = _real_clock
+) -> FastAPI:
     """`database_url` must log in as the limited role; the app refuses to start otherwise."""
     with psycopg.connect(database_url) as connection:
         require_lock_2(connection)
     tokens = TokenVerifier(auth_base_url)
+    cookie = VisitorCookie(cookie_secret, clock)
+    logging.setLogRecordFactory(RequestLogRecord)
 
     def signed_in_employee(
+        request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
     ) -> Iterator[SignedInEmployee]:
         # Every refusal is the same, unknown users included, so nobody learns which accounts exist.
@@ -57,10 +69,13 @@ def create_app(database_url: str, auth_base_url: str) -> FastAPI:
         except SignInUnavailableError as error:
             raise HTTPException(503, "Sign-in is unavailable. Try again.") from error
         with psycopg.connect(database_url) as connection:
-            employee_id = identify_employee(connection, user_id)
+            employee_id = identify(connection, user_id, request.state.visitor.id)
             if employee_id is None:
                 raise refused
-            yield SignedInEmployee(employee_id, connection)
+            yield SignedInEmployee(employee_id, request.state.visitor, connection)
+
+    # "function": the transaction ends before the reply is sent, not after.
+    Employee = Annotated[SignedInEmployee, Depends(signed_in_employee, scope="function")]
 
     app = FastAPI(
         # No automatic docs pages: fewer public endpoints to protect.
@@ -71,22 +86,62 @@ def create_app(database_url: str, auth_base_url: str) -> FastAPI:
     )
     app.exception_handler(StarletteHTTPException)(_http_error)
     app.exception_handler(RequestValidationError)(_invalid_request)
-    app.exception_handler(Exception)(_unexpected_error)
+
+    @app.middleware("http")
+    async def with_request_id_and_visitor(
+        request: Request, answer: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request.state.request_id = start_request()
+        returning_visitor = cookie.read(request)
+        request.state.visitor = returning_visitor or cookie.new_visitor()
+        try:
+            response = await answer(request)
+        except Exception:
+            # Caught here, not in an exception handler: the server would log it again, outside our reply and its cookie.
+            log.exception("The request failed.")
+            response = _error(500, "Something went wrong.")
+        if returning_visitor is None:
+            cookie.give(response, request.state.visitor)
+        return response
+
+    def finish(request: Request, employee: SignedInEmployee, action: Action, document_id: str, *, found: bool) -> None:
+        """Save the change with its audit entry, then refuse what was not found."""
+        audit_log.record(employee, request.state.request_id, action, document_id, found=found)
+        # Now, because the refusal below undoes whatever is not saved yet.
+        employee.connection.commit()
+        if not found:
+            raise HTTPException(404, "Document not found.")
 
     @app.get("/documents/{document_id}")
-    def open_document(
-        document_id: Annotated[str, Path(pattern=r"^\w+$")],
-        # "function": the transaction ends before the reply is sent, not after.
-        employee: Annotated[SignedInEmployee, Depends(signed_in_employee, scope="function")],
-    ) -> OpenedDocument:
+    def open_document(request: Request, document_id: DocumentId, employee: Employee) -> OpenedDocument | None:
         with employee.connection.cursor(row_factory=class_row(OpenedDocument)) as cursor:
             document = cursor.execute(
-                f"SELECT id, source, title, content FROM documents WHERE id = %(document_id)s AND {MAY_READ}",
-                {"document_id": document_id, "employee_id": employee.employee_id},
+                f"SELECT id, source, title, content FROM documents WHERE id = %(document_id)s AND {access.MAY_READ}",
+                {
+                    "document_id": document_id,
+                    "employee_id": employee.employee_id,
+                    "visitor_id": employee.visitor.id,
+                },
             ).fetchone()
-        if document is None:
-            raise HTTPException(404, "Document not found.")
+        finish(request, employee, "open", document_id, found=document is not None)
+        # Never None here: `finish` has refused it.
         return document
+
+    @app.delete("/documents/{document_id}", status_code=204)
+    def delete_document(request: Request, document_id: DocumentId, employee: Employee) -> None:
+        finish(request, employee, "delete", document_id, found=access.delete_document(employee, document_id))
+
+    @app.delete("/documents/{document_id}/access", status_code=204)
+    def remove_access(request: Request, document_id: DocumentId, employee: Employee) -> None:
+        finish(request, employee, "remove", document_id, found=access.remove_access(employee, document_id))
+
+    @app.put("/documents/{document_id}/access", status_code=204)
+    def restore_access(request: Request, document_id: DocumentId, employee: Employee) -> None:
+        finish(request, employee, "restore", document_id, found=access.restore_access(employee, document_id))
+
+    @app.get("/audit-log")
+    def list_audit_log(employee: Employee) -> list[AuditEntry]:
+        return audit_log.newest_entries(employee)
 
     return app
 
@@ -105,8 +160,3 @@ def _http_error(_: Request, error: StarletteHTTPException) -> JSONResponse:
 
 def _invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
     return _error(400, "; ".join(f"{problem['loc'][-1]}: {problem['msg']}" for problem in error.errors()))
-
-
-def _unexpected_error(_: Request, error: Exception) -> JSONResponse:
-    """The server still logs the error itself: Starlette raises it again after this reply."""
-    return _error(500, "Something went wrong.")

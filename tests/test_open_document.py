@@ -1,41 +1,29 @@
-"""Opening a document as an employee: the API on a real Postgres, and lock 2 on its own."""
+"""Opening a document as an employee, and what every endpoint gives each employee: the API on a real Postgres, and
+lock 2 on its own."""
 
-import json
 import threading
 import time
-from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any
+from http.server import HTTPServer
 
 import jwt
 import psycopg
 import pytest
+from conftest import COOKIE_SECRET, EMPLOYEES, PROTECTED_TABLES, READERS, TEST_KEY, KeyServer, claims, signed_in
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jwt.algorithms import OKPAlgorithm
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
 
-from company_search.access import identify_employee
+from company_search.access import identify
 from company_search.api import create_app
-from company_search.database import migrate
 
-# The role is shared by every database on the test server, so this always sets the same throwaway password.
-APP_LOGIN = {"user": "company_search_app", "password": "postgres"}
-
-# Hand-written: who may read each document. One line per document, one name per reader.
-EMPLOYEES = ["engineer", "sales", "people", "finance", "contractor"]
-READERS = {
-    "handbook": ["engineer", "sales", "people", "finance"],
-    "engineering_page": ["engineer"],
-    "quote_email": ["sales", "finance"],
-    "salary_page": ["people"],
-    "shared_page": ["engineer", "contractor"],
-    "personal_note": [],
+# Every endpoint, with the documents it works on for each employee. An endpoint missing here fails the first test.
+PERMISSIONS = {
+    "GET /documents/{document_id}": READERS,
+    "DELETE /documents/{document_id}": READERS,
+    "DELETE /documents/{document_id}/access": READERS,
+    "PUT /documents/{document_id}/access": READERS,
+    "GET /audit-log": {"no document": EMPLOYEES},
 }
-# Every endpoint, with the documents each employee gets a 200 for. An endpoint missing here fails the first test.
-PERMISSIONS = {"GET /documents/{document_id}": READERS}
 CASES = [
     (endpoint, employee, document, employee in readers)
     for endpoint, documents in PERMISSIONS.items()
@@ -43,84 +31,8 @@ CASES = [
     for employee in EMPLOYEES
 ]
 
-TEST_KEY, OTHER_KEY = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
 
-
-class KeyServer(BaseHTTPRequestHandler):
-    """Stands in for Neon Auth: serves the public half of the test key."""
-
-    def do_GET(self) -> None:
-        found = self.path == "/neondb/auth/.well-known/jwks.json"
-        public_key = OKPAlgorithm.to_jwk(TEST_KEY.public_key(), as_dict=True)
-        self.send_response(200 if found else 404)
-        self.end_headers()
-        self.wfile.write(json.dumps({"keys": [{**public_key, "kid": "test", "alg": "EdDSA"}]}).encode())
-
-    def log_message(self, format: str, *args: object) -> None:
-        """Keeps test output clean."""
-
-
-@pytest.fixture(scope="module")
-def auth_origin() -> Iterator[str]:
-    with HTTPServer(("127.0.0.1", 0), KeyServer) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        yield f"http://127.0.0.1:{server.server_port}"
-        server.shutdown()
-
-
-@pytest.fixture(scope="module")
-def owner(database_url: str) -> Iterator[psycopg.Connection]:
-    with psycopg.connect(database_url, autocommit=True) as connection:
-        migrate(connection)
-        connection.execute(sql.SQL("ALTER ROLE company_search_app PASSWORD {}").format(APP_LOGIN["password"]))
-        for name in EMPLOYEES:
-            connection.execute(
-                "INSERT INTO employees (id, name, title, team, email, auth_user_id) VALUES (%s, %s, '', '', %s, %s)",
-                (name, name, name, f"user-{name}"),
-            )
-        for document, readers in READERS.items():
-            connection.execute(
-                "INSERT INTO documents VALUES (%s, 'confluence', 'folder/file', %s, 'Text.', false, 'random')",
-                (document, f"Title of {document}"),
-            )
-            for reader in readers:
-                connection.execute("INSERT INTO document_readers VALUES (%s, %s)", (document, reader))
-        yield connection
-
-
-@pytest.fixture(scope="module")
-def app_database_url(owner: psycopg.Connection, database_url: str) -> str:
-    return make_conninfo(database_url, **APP_LOGIN)
-
-
-@pytest.fixture(scope="module")
-def app(app_database_url: str, auth_origin: str) -> FastAPI:
-    return create_app(app_database_url, f"{auth_origin}/neondb/auth")
-
-
-@pytest.fixture(scope="module")
-def client(app: FastAPI) -> TestClient:
-    return TestClient(app, raise_server_exceptions=False)
-
-
-def claims(origin: str, employee: str) -> dict[str, Any]:
-    return {"sub": f"user-{employee}", "iss": origin, "aud": origin, "exp": int(time.time()) + 900}
-
-
-def signed_in(origin: str, employee: str) -> dict[str, str]:
-    token = jwt.encode(claims(origin, employee), TEST_KEY, algorithm="EdDSA", headers={"kid": "test"})
-    return {"Authorization": f"Bearer {token}"}
-
-
-@pytest.fixture(params=["both locks", "lock 1 alone"])
-def locks(request: pytest.FixtureRequest, owner: psycopg.Connection) -> Iterator[None]:
-    """With both locks on, one would hide a bug in the other."""
-    tables = ["documents", "document_readers"] if request.param == "lock 1 alone" else []
-    for table in tables:
-        owner.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
-    yield
-    for table in tables:
-        owner.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+OTHER_KEY = Ed25519PrivateKey.generate()
 
 
 def test_every_endpoint_is_in_the_permission_table(app: FastAPI) -> None:
@@ -135,20 +47,20 @@ def test_every_endpoint_and_employee_gets_what_the_table_says(
 ) -> None:
     method, path = endpoint.split(" ")
     reply = client.request(method, path.format(document_id=document), headers=signed_in(auth_origin, employee))
-    assert reply.status_code == (200 if allowed else 404)
-    assert (f"Title of {document}" in reply.text) == allowed
+    assert reply.status_code == ((200 if method == "GET" else 204) if allowed else 404)
+    assert ("Title of" in reply.text) == (allowed and endpoint == "GET /documents/{document_id}")
     assert reply.headers["Cache-Control"] == "private, no-store"
 
 
 @pytest.mark.parametrize("employee", EMPLOYEES)
 def test_lock_2_alone_shows_only_readable_documents(app_database_url: str, employee: str) -> None:
     with psycopg.connect(app_database_url) as connection:
-        assert identify_employee(connection, f"user-{employee}") == employee
+        assert identify(connection, f"user-{employee}", "a visitor") == employee
         shown = {document for (document,) in connection.execute("SELECT id FROM documents")}
     assert shown == {document for document, readers in READERS.items() if employee in readers}
 
 
-def test_no_employee_set_means_no_documents(app_database_url: str) -> None:
+def test_nobody_set_means_no_documents(app_database_url: str) -> None:
     def count(connection: psycopg.Connection) -> list[tuple[int]]:
         return connection.execute(
             "SELECT count(*) FROM documents UNION ALL SELECT count(*) FROM document_readers"
@@ -157,8 +69,12 @@ def test_no_employee_set_means_no_documents(app_database_url: str) -> None:
     with psycopg.connect(app_database_url, autocommit=True) as connection:
         assert count(connection) == [(0,), (0,)]
         with connection.transaction():
-            identify_employee(connection, "user-engineer")
+            identify(connection, "user-engineer", "a visitor")
             assert count(connection) == [(3,), (3,)]
+        with connection.transaction():
+            # A forgotten visitor hides everything, instead of ignoring what the visitor took away.
+            connection.execute("SELECT set_config('app.employee_id', 'engineer', true)")
+            assert count(connection)[0] == (0,)
         # A pooled connection goes to the next request with nothing left on it.
         assert count(connection) == [(0,), (0,)]
 
@@ -233,6 +149,10 @@ def test_app_role_cannot_bypass_or_change_access(app_database_url: str) -> None:
             "DELETE FROM documents",
             "ALTER TABLE documents DISABLE ROW LEVEL SECURITY",
             "SELECT gold_answer FROM questions",
+            "UPDATE sandbox_changes SET visitor_id = 'x'",
+            "UPDATE audit_log SET outcome = 'done'",
+            "DELETE FROM audit_log",
+            "INSERT INTO audit_log (at) VALUES ('2020-01-01')",
         ):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 connection.execute(refused)
@@ -241,7 +161,19 @@ def test_app_role_cannot_bypass_or_change_access(app_database_url: str) -> None:
 @pytest.mark.usefixtures("owner")
 def test_app_refuses_to_start_as_the_owner(database_url: str, auth_origin: str) -> None:
     with pytest.raises(RuntimeError, match="row level security"):
-        create_app(database_url, auth_origin)
+        create_app(database_url, auth_origin, COOKIE_SECRET)
+
+
+@pytest.mark.parametrize("table", PROTECTED_TABLES)
+def test_app_refuses_to_start_when_a_table_has_no_lock_2(
+    app_database_url: str, auth_origin: str, owner: psycopg.Connection, table: str
+) -> None:
+    owner.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
+    try:
+        with pytest.raises(RuntimeError, match="row level security"):
+            create_app(app_database_url, auth_origin, COOKIE_SECRET)
+    finally:
+        owner.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
 
 
 def test_errors_share_one_format(client: TestClient, auth_origin: str, owner: psycopg.Connection) -> None:
@@ -253,13 +185,14 @@ def test_errors_share_one_format(client: TestClient, auth_origin: str, owner: ps
         client.get("/no-such-address"),
         client.get("/documents/salary_page/"),
         client.post("/documents/salary_page"),
+        client.get(f"/documents/{'a' * 101}", headers=headers),
     ]
     owner.execute("REVOKE SELECT ON documents FROM company_search_app")
     try:
         replies.append(client.get("/documents/salary_page", headers=headers))
     finally:
         owner.execute("GRANT SELECT ON documents TO company_search_app")
-    assert [reply.status_code for reply in replies] == [400, 401, 404, 404, 404, 405, 500]
+    assert [reply.status_code for reply in replies] == [400, 401, 404, 404, 404, 405, 400, 500]
     for reply in replies:
         assert reply.json().keys() == {"error"}
         assert isinstance(reply.json()["error"], str)
@@ -284,7 +217,7 @@ def test_sign_in_outage_is_503_not_401(app_database_url: str, keys: bytes | None
         else:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         origin = f"http://127.0.0.1:{server.server_port}"
-        client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth"), raise_server_exceptions=False)
+        client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth", COOKIE_SECRET))
         reply = client.get("/documents/handbook", headers=signed_in(origin, "people"))
         if keys is not None:
             server.shutdown()
