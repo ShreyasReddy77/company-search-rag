@@ -34,3 +34,17 @@ including right after access is removed, against the same system with the rules 
 | `learn/LEARNING.md`, `INTERVIEW.md` | Quiz answers; likely interview questions | Ship gate, `drill` | Building |
 | `C:\My-Portfolio\CLAUDE.md` | Portfolio-wide rules: learning loop, ship gate, data ethics, schedule | Slice steps, ship gate | Routine coding |
 | `C:\My-Portfolio\DECISIONS.md` D68-D72 | Full grill decisions | A short form in `learn/DECISIONS.md` is unclear | Otherwise |
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `ShreyasReddy77/company-search-rag`, via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context, living in `learn/GLOSSARY.md` and `learn/DECISIONS.md` (no root `GLOSSARY.md` or `docs/adr/`). See `docs/agents/domain.md`.
