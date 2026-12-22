@@ -51,7 +51,7 @@ READERS = {
     "shared_page": ["engineer", "contractor"],
     "personal_note": [],
 }
-PROTECTED_TABLES = ["documents", "document_readers", "sandbox_changes", "audit_log"]
+PROTECTED_TABLES = ["documents", "document_readers", "sandbox_changes", "audit_log", "passages"]
 
 TEST_KEY = Ed25519PrivateKey.generate()
 COOKIE_SECRET = "a secret used only by the tests, 32+ bytes"
