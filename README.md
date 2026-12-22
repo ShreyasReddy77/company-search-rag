@@ -1,7 +1,7 @@
 # Company Search
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
-read. Work in progress: so far the dataset, the access rules, the question sets, and an API to open a document and to
+read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the question sets, and an API to open a document and to
 remove, restore or delete it in a private sandbox, and a plain page to sign in and open one. No model has run yet.
 
 ## The data
@@ -154,7 +154,12 @@ server and returns a Neon Auth token that lives at most 15 minutes. A password n
 - **30 attempts per IP address in 10 minutes**, both ways together. The address is stored as a keyed hash.
 - **Two employees at once:** each column of the page keeps its own token in memory, never in a cookie or browser storage. A
   reload signs both out.
-- Not live yet.
+- Live at https://company-search-rag.vercel.app. To check it from outside, with the database owner's `.env` (it uses up your
+  network's sign-ins for 10 minutes):
+
+```powershell
+uv run --env-file .env python -m company_search.check_live_site https://company-search-rag.vercel.app
+```
 
 ## The page
 

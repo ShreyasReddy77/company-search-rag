@@ -133,7 +133,7 @@ SELECT id FROM documents;
 ```
 
 - **Both locks, API on the laptop, database and sign-in on Neon:** a small sample per employee: each of the five could
-  open the documents they may read and none of the others that were tried. The script was not kept; the live site gets this check again, with its command.
+  open the documents they may read and none of the others that were tried. The script was not kept; the live site got this check again, below.
 - **The page, built, in Edge** (1280 px light, 360 px dark): two employees signed in at once, each opened a document the other
   got "Document not found." for. The script policy blocked nothing of ours. Wrong password and unknown email show the same
   message.
@@ -145,3 +145,20 @@ SELECT id FROM documents;
   history scan and the bundle scan fail. It still misses a random string with no telling name next to it.
 - Code review: `"*": false` in `vercel.json` did not cover branch names with a slash, so those would have deployed. Now `"**"`.
 - Known: the 404 page is built ahead, so its scripts carry no code (nonce) and the script policy blocks them. Its text shows.
+
+## The live site (#5, 22 Dec)
+
+```powershell
+uv run --env-file .env python -m company_search.check_live_site https://company-search-rag.vercel.app
+```
+
+- Lock 2 alone, through the pooler: the same five counts as above, 0 too many and 0 missing for each.
+- Both locks, all five employees: 5 of 5 documents they may read opened, 5 of 5 they may not gave 404.
+- Opening a document from India: median 0.27 s, slowest 0.41 s, of 50.
+- No setting of ours in the page or its 7 scripts.
+- 35 wrong sign-ins, each with another forged `X-Forwarded-For`: 16 refused. The other 19, the script's own 5 and 6 from the browser
+  check just before make 30, the limit. So a forged address does not dodge it.
+- By hand, in Edge (1280 px light, 360 px dark): two employees signed in at once, each opened a document the other got "Document not
+  found." for; wrong password and unknown email show the same message; the script policy blocked nothing. Sign-up is refused.
+- Both functions run in Singapore (`X-Vercel-Id` says `sin1`), so `regions` works together with Services.
+- Not tried on the live site: starting without a setting (a test covers it).
