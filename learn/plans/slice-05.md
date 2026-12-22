@@ -101,7 +101,7 @@ Neon with `prepare_site`; I look the address up through 1.1.1.1 for that one com
 ## Changed while building (22 Dec)
 
 - **The numbers now come from the saved command:** 36,912 passages, a gold document in the top 10 for 47 of 50 and in the top 50 for
-  48, keyword median 333 ms for the employee who reads the most (README.md, NOTES.md). Still no index.
+  48, keyword median 407 ms for the employee who reads the most (README.md, NOTES.md). Still no index.
 - **A third check of lock 1:** the texts are read again under both locks after the question was embedded, so access removed during
   that call counts too.
 - **`test_a_stopped_embedding_run_carries_on`** checks the function; one more test runs the command itself.
@@ -125,7 +125,7 @@ Step 1, done: migration 0005, `passages.py`, lock 2 on `passages`, `test_passage
 - Each attempt first saves a `model_calls` row at the most it can cost, under one advisory lock that also counts both limits and
   picks the pacing slot. The reply then replaces that cost.
 - Most a paid call can cost: one token per byte sent, plus `max_tokens`, at a cautious rupee rate. Cloudflare: characters / 3.
-- A refusal (4xx, 503) sets the cost to 0. A timeout, 500, 502 or 504 keeps it, because the provider may have charged.
+- A refusal (4xx, 503) sets the cost to 0. A time-out (408 too) or any other error keeps it, because the provider may have charged.
 - Passage vectors are not cached in `model_calls`: `passages.embedding` holds them, and the free Neon database is small.
 - Error messages and traces never hold request or reply text. Tracing uses `LANGFUSE_BASE_URL`.
 

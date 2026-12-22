@@ -166,7 +166,7 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
 ## Search and the model gateway (#6, 22 Dec)
 
 - No model has run. Everything below is Postgres on the laptop, or fake models.
-- The full local dataset (`DATABASE_URL` as in README.md), 36,912 passages, nothing else running:
+- The full local dataset (`DATABASE_URL` as in README.md), 36,912 passages, no tests running at the same time:
 
 ```powershell
 uv run python -m company_search.measure_search
@@ -177,18 +177,25 @@ uv run python -m company_search.measure_search
 
 | Asked as | Documents | Keyword: median / slowest | Vector: median / slowest |
 |---|---|---|---|
-| Reads the most | 2,221 | 333 / 418 | 128 / 155 |
-| Engineer | 2,196 | 345 / 418 | 121 / 156 |
-| Sales | 1,163 | 158 / 201 | 61 / 75 |
-| Finance | 907 | 133 / 172 | 51 / 62 |
-| People | 727 | 89 / 115 | 38 / 46 |
-| Contractor | 5 | 1 / 2 | 1 / 2 |
+| Reads the most | 2,221 | 407 / 465 | 145 / 180 |
+| Engineer | 2,196 | 418 / 493 | 148 / 191 |
+| Sales | 1,163 | 198 / 242 | 72 / 80 |
+| Finance | 907 | 165 / 212 | 63 / 70 |
+| People | 727 | 112 / 126 | 45 / 70 |
+| Contractor | 5 | 3 / 4 | 3 / 6 |
 
+- One search does both, one after the other, so it takes the two times added: about 0.55 seconds for who reads the most. The
+  model calls come on top.
+- An earlier run that day was faster (333 and 128 ms for who reads the most). The laptop's speed changes, so read these as rough.
 - So no index. Postgres can't use one on the words behind row level security anyway.
-- Each line the tests guard was broken once in a copy of the code: 91 breaks, 22 not caught at first. Among them:
+- Each line the tests guard was broken once in a copy of the code. Some breaks were not caught at first, among them:
   lock 1 on the last read of the texts, the wait before a call, midnight UTC on a database in another time zone, how the two lists are
-  cut and added up, and saving vectors after every call. New or stricter tests catch 21 of them; no bug was behind any.
-- The last one needs no test: without the transaction around one batch of vectors, a stopped run would
+  cut and added up, and saving vectors after every call. New or stricter tests catch them now; no bug was behind any.
+- One break needs no test: without the transaction around one batch of vectors, a stopped run would
   at worst save part of a batch, and the next run fills the rest.
+- Code review: a reply was saved before its content was checked, so one bad reply broke that question for ever. It is now checked
+  first: a bad one stays counted, is not saved, and the next request asks again.
+- Code review: `jsonb` refuses a NUL character and half an emoji, and its error quotes the reply, also in Postgres' own log. The
+  column is now `json`, which keeps both. It still refuses NaN and Infinity, so the gateway refuses those before saving.
 - Not tried: the providers' real replies, 100 texts per embedding call, a real trace in Langfuse, search on Neon. The first three
   belong to the pilot (#7).

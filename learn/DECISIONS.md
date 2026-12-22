@@ -90,7 +90,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 ## C12 - Search looks at every readable passage, without an index (#6)
 - **Chosen:** both searches compare every passage the employee may read, with the access rule inside the query. Rare words count
   more, and how rare a word is gets counted only in readable passages.
-- **Given up:** speed. An index can't be used for the words behind lock 2, and one for vectors would pick its candidates before the
-  access rule drops the hidden ones, so an employee who may read little could get too few.
+- **Given up:** speed. An index can't be used for the words behind lock 2. One for vectors picks its candidates before the access rule
+  drops the hidden ones. pgvector can go on looking until it has enough (iterative scans), but it stops at a limit, so an
+  employee who may read little could still get too few.
 - **Limit:** the time grows with what one employee may read; measured for at most 2,221 documents (README.md).
 - **Interview:** "Even the word statistics come only from what you may read, so a hidden document can't change your order."

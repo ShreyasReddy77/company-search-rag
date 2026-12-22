@@ -221,16 +221,17 @@ uv run python -m company_search.measure_search
 ```
 
 - **Keyword search alone** finds a gold document in the top 10 passages for 47 of 50 questions, and in the top 50 for 48.
-- **Time**, median of 10 searches each. Fast enough without an index:
+- **Time**, median of 10 searches each, without an index. One search does both, so it takes the two times added, plus the model
+  calls. Not tried on Neon, where the live site's database is:
 
 | Asked as | Documents they can read | Keyword search | Vector search |
 |---|---|---|---|
-| Who can read the most | 2,221 | 333 ms | 128 ms |
-| Engineer | 2,196 | 345 ms | 121 ms |
-| Sales | 1,163 | 158 ms | 61 ms |
-| Finance | 907 | 133 ms | 51 ms |
-| People | 727 | 89 ms | 38 ms |
-| Contractor | 5 | 1 ms | 1 ms |
+| Who can read the most | 2,221 | 407 ms | 145 ms |
+| Engineer | 2,196 | 418 ms | 148 ms |
+| Sales | 1,163 | 198 ms | 72 ms |
+| Finance | 907 | 165 ms | 63 ms |
+| People | 727 | 112 ms | 45 ms |
+| Contractor | 5 | 3 ms | 3 ms |
 
 The vectors here are random numbers, thrown away afterwards. They show the time, not how good vector search is.
 

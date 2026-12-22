@@ -27,10 +27,29 @@ this table. No model has run yet. Small models only (C11): no bigger one, no com
 - It holds the price of the longest possible answer while a call runs, so `max_tokens` is capped.
 - Each reply says what it cost in rupees (`usage.cost`).
 - **Spending cap Rs 100**, counted over all calls in one database. Before a call we count the most it can cost: one token per byte
-  sent, plus the longest answer (2,000 tokens), at Rs 120 per listed dollar. Tally paid Rs 106.83. Calls start at least 1 second apart.
+  sent, plus the longest answer (2,000 tokens), at Rs 120 per listed dollar. Calls start at least 1 second apart.
+- **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
+  That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
+
+```powershell
+uv run python -c "
+import json
+from company_search.llm import CHAT_PRICES
+rates = []
+for line in open('C:/Tally/data/cache/calls.jsonl', encoding='utf-8'):
+    call = json.loads(line)
+    if 'cost' in call and call['model'] in CHAT_PRICES:
+        price_in, price_out = CHAT_PRICES[call['model']]
+        tokens_in, tokens_out = call['prompt_tokens'], call['total_tokens'] - call['prompt_tokens']
+        rates.append(call['cost'] * 1_000_000 / (tokens_in * price_in + tokens_out * price_out))
+print(len(rates), 'calls, Rs', round(min(rates), 2), 'to', round(max(rates), 2), 'per listed dollar')
+"
+```
 
 **Both**
 
 - Busy (429, 502, 503, 504) or no reply: asked again after 2, 8 and 20 seconds, always the same model.
-- A refused call counts as free. After a 500, 502, 504 or no reply the full estimate stays counted, because the provider may have
-  charged.
+- A refused call (4xx or 503) counts as free. After any other error, a time-out (408 too) or no reply, the full estimate stays
+  counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 529, are not asked again.
+- A reply that is not what we asked for (a missing or double text, a vector of the wrong size, a negative cost, NaN) is an error. It
+  stays counted and is not saved, so the next request asks again.
