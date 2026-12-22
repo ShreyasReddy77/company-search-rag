@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 import jwt
 
-# PyJWT's default is 30 s, and every request waits while the keys are fetched.
+# PyJWT's default is 30 s, and a request waits while the keys are fetched.
 KEY_FETCH_TIMEOUT_SECONDS = 5
 
 
@@ -13,7 +13,7 @@ class TokenRefusedError(Exception):
 
 
 class SignInUnavailableError(Exception):
-    """The keys could not be fetched, so no token can be checked."""
+    """The keys could not be fetched or read, so no token can be checked."""
 
 
 class TokenVerifier:
@@ -24,6 +24,11 @@ class TokenVerifier:
         self._keys = jwt.PyJWKClient(f"{auth_base_url}/.well-known/jwks.json", timeout=KEY_FETCH_TIMEOUT_SECONDS)
 
     def user_id(self, token: str) -> str:
+        try:
+            # On its own, so that keys we can't get or read are never mistaken for a bad token.
+            self._keys.get_signing_keys()
+        except (jwt.PyJWTError, ValueError, OSError) as error:
+            raise SignInUnavailableError from error
         try:
             claims = jwt.decode(
                 token,

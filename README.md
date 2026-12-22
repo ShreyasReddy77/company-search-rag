@@ -147,7 +147,8 @@ second catches a query that forgot the check, not a mistake in the list, and not
 
 ## Tests
 
-They use the Postgres above, in a new database that is dropped afterwards.
+They use the Postgres above, in a new database that is dropped afterwards. They also set the password of that server's
+`company_search_app` role to `postgres`, so never point them at a server that matters.
 
 ```powershell
 uv run pytest -q

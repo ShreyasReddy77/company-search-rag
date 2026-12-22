@@ -9,12 +9,11 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from psycopg import sql
 from psycopg.rows import class_row
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from company_search.access import may_read, require_lock_2, set_employee
+from company_search.access import MAY_READ, identify_employee, require_lock_2
 from company_search.benchmark import Source
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
 
@@ -31,8 +30,8 @@ class OpenedDocument(BaseModel):
 
 
 @dataclass(frozen=True)
-class Caller:
-    """The employee asking, and a transaction in which lock 2 knows it."""
+class SignedInEmployee:
+    """Who is asking, and a transaction in which lock 2 knows it."""
 
     employee_id: str
     connection: psycopg.Connection
@@ -44,9 +43,9 @@ def create_app(database_url: str, auth_base_url: str) -> FastAPI:
         require_lock_2(connection)
     tokens = TokenVerifier(auth_base_url)
 
-    def caller(
+    def signed_in_employee(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
-    ) -> Iterator[Caller]:
+    ) -> Iterator[SignedInEmployee]:
         # Every refusal is the same, unknown users included, so nobody learns which accounts exist.
         refused = HTTPException(401, "Sign in again.", {"WWW-Authenticate": "Bearer"})
         if credentials is None:
@@ -58,10 +57,10 @@ def create_app(database_url: str, auth_base_url: str) -> FastAPI:
         except SignInUnavailableError as error:
             raise HTTPException(503, "Sign-in is unavailable. Try again.") from error
         with psycopg.connect(database_url) as connection:
-            employee_id = set_employee(connection, user_id)
+            employee_id = identify_employee(connection, user_id)
             if employee_id is None:
                 raise refused
-            yield Caller(employee_id, connection)
+            yield SignedInEmployee(employee_id, connection)
 
     app = FastAPI(
         # No automatic docs pages: fewer public endpoints to protect.
@@ -78,11 +77,13 @@ def create_app(database_url: str, auth_base_url: str) -> FastAPI:
     def open_document(
         document_id: Annotated[str, Path(pattern=r"^\w+$")],
         # "function": the transaction ends before the reply is sent, not after.
-        caller: Annotated[Caller, Depends(caller, scope="function")],
+        employee: Annotated[SignedInEmployee, Depends(signed_in_employee, scope="function")],
     ) -> OpenedDocument:
-        query = sql.SQL("SELECT id, source, title, content FROM documents WHERE id = {} AND {}")
-        with caller.connection.cursor(row_factory=class_row(OpenedDocument)) as cursor:
-            document = cursor.execute(query.format(document_id, may_read(caller.employee_id))).fetchone()
+        with employee.connection.cursor(row_factory=class_row(OpenedDocument)) as cursor:
+            document = cursor.execute(
+                f"SELECT id, source, title, content FROM documents WHERE id = %(document_id)s AND {MAY_READ}",
+                {"document_id": document_id, "employee_id": employee.employee_id},
+            ).fetchone()
         if document is None:
             raise HTTPException(404, "Document not found.")
         return document

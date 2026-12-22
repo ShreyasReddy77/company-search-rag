@@ -27,8 +27,35 @@ Running log: what was tried, what worked, what did not.
 
 ## 22 Dec 2026 - Both locks (#3)
 
-- On the real dataset, for each of the 168 employees, lock 1 alone and lock 2 alone returned exactly the documents in the
-  reader list (one-off script, in a transaction that was rolled back).
-- Breaking 17 lines one at a time: the tests caught 16. The other is the employee check inside the `documents` policy: the
-  policy on `document_readers` already hides other employees' rows. Kept, so `documents` does not depend on it.
+- Lock 2 alone on the real dataset, as every employee, against the reader list. Result: 168 employees, 0 documents too many,
+  0 missing. Run in `psql` as the owner; it rolls itself back:
+
+```sql
+BEGIN;
+CREATE TEMP TABLE shown (employee_id text, document_id text);
+DO $$
+DECLARE
+    employee text;
+    ids text[];
+BEGIN
+    FOREACH employee IN ARRAY (SELECT array_agg(id) FROM employees) LOOP
+        PERFORM set_config('app.employee_id', employee, true);
+        SET LOCAL ROLE company_search_app;
+        SELECT array_agg(id) INTO ids FROM documents;
+        RESET ROLE;
+        INSERT INTO shown SELECT employee, unnest(ids);
+    END LOOP;
+END
+$$;
+SELECT (SELECT count(*) FROM employees) AS employees, (SELECT count(*) FROM shown) AS shown,
+    (SELECT count(*) FROM (TABLE shown EXCEPT SELECT employee_id, document_id FROM document_readers) AS a) AS too_many,
+    (SELECT count(*) FROM (SELECT employee_id, document_id FROM document_readers EXCEPT TABLE shown) AS b) AS missing;
+ROLLBACK;
+```
+
+- Each line the tests guard was broken once to see a test fail. One was not caught: the employee check inside the
+  `documents` policy, because the policy on `document_readers` already hides other employees' rows. Kept, so `documents`
+  does not depend on it.
+- Code review: an unreadable reply from the sign-in key address gave 401 or 500, which looks like a bad token or our bug.
+  It is now 503, like no reply at all.
 - Not tried against a real Neon Auth token, or through Neon's pooler (#5).

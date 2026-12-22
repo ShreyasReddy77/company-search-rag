@@ -17,7 +17,7 @@ from jwt.algorithms import OKPAlgorithm
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from company_search.access import set_employee
+from company_search.access import identify_employee
 from company_search.api import create_app
 from company_search.database import migrate
 
@@ -137,12 +137,13 @@ def test_every_endpoint_and_employee_gets_what_the_table_says(
     reply = client.request(method, path.format(document_id=document), headers=signed_in(auth_origin, employee))
     assert reply.status_code == (200 if allowed else 404)
     assert (f"Title of {document}" in reply.text) == allowed
+    assert reply.headers["Cache-Control"] == "private, no-store"
 
 
 @pytest.mark.parametrize("employee", EMPLOYEES)
 def test_lock_2_alone_shows_only_readable_documents(app_database_url: str, employee: str) -> None:
     with psycopg.connect(app_database_url) as connection:
-        assert set_employee(connection, f"user-{employee}") == employee
+        assert identify_employee(connection, f"user-{employee}") == employee
         shown = {document for (document,) in connection.execute("SELECT id FROM documents")}
     assert shown == {document for document, readers in READERS.items() if employee in readers}
 
@@ -156,7 +157,7 @@ def test_no_employee_set_means_no_documents(app_database_url: str) -> None:
     with psycopg.connect(app_database_url, autocommit=True) as connection:
         assert count(connection) == [(0,), (0,)]
         with connection.transaction():
-            set_employee(connection, "user-engineer")
+            identify_employee(connection, "user-engineer")
             assert count(connection) == [(3,), (3,)]
         # A pooled connection goes to the next request with nothing left on it.
         assert count(connection) == [(0,), (0,)]
@@ -262,20 +263,31 @@ def test_errors_share_one_format(client: TestClient, auth_origin: str, owner: ps
     for reply in replies:
         assert reply.json().keys() == {"error"}
         assert isinstance(reply.json()["error"], str)
+        assert reply.headers["Cache-Control"] == "private, no-store"
     assert "document_id" in replies[0].json()["error"]
     assert replies[-1].json() == {"error": "Something went wrong."}
 
 
-def test_every_reply_is_private_and_not_stored(client: TestClient, auth_origin: str) -> None:
-    headers = signed_in(auth_origin, "people")
-    for path in ("/documents/salary_page", "/documents/no_such_page", "/documents/a%00b", "/no-such-address"):
-        assert client.get(path, headers=headers).headers["Cache-Control"] == "private, no-store"
+@pytest.mark.parametrize("keys", [None, b"<html>Down</html>", b"null", b'{"keys": []}'])
+def test_sign_in_outage_is_503_not_401(app_database_url: str, keys: bytes | None) -> None:
+    """`None` = nothing answers; the rest are answers that hold no key."""
 
+    class BrokenKeyServer(KeyServer):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(keys or b"")
 
-def test_sign_in_keys_unreachable_is_503_not_401(app_database_url: str) -> None:
-    with HTTPServer(("127.0.0.1", 0), KeyServer) as closed:
-        origin = f"http://127.0.0.1:{closed.server_port}"
-    client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth"))
-    reply = client.get("/documents/handbook", headers=signed_in(origin, "people"))
+    with HTTPServer(("127.0.0.1", 0), BrokenKeyServer) as server:
+        if keys is None:
+            server.server_close()
+        else:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth"), raise_server_exceptions=False)
+        reply = client.get("/documents/handbook", headers=signed_in(origin, "people"))
+        if keys is not None:
+            server.shutdown()
     assert reply.status_code == 503
     assert reply.json() == {"error": "Sign-in is unavailable. Try again."}
+    assert reply.headers["Cache-Control"] == "private, no-store"
