@@ -44,7 +44,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 
 ## C6 - Who may read each document is stored, one row per reader (#2)
 - **Chosen:** the build works out every reader once and saves a row per document and employee. Restricted words were chosen
-  by reading the slice's titles, before any model run. 80 questions nobody may fully read are left out, so the sealed set
-  is 360 allowed questions, not 450.
+  by reading the slice's titles, before any model run. Of the 500 questions, 50 are for practice and 90 are left
+  out (80 nobody may fully read, 10 with no source named), so the sealed set is 360 allowed questions, not 450.
 - **Given up:** storing only the rules (fewer rows, but written twice: in code and in SQL).
 - **Interview:** "Both locks ask the same table the same question, so they can't disagree about the rule."

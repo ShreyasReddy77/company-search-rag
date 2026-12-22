@@ -1,6 +1,9 @@
 """The dataset command, run on a tiny hand-made benchmark and a real Postgres."""
 
 import json
+import os
+import subprocess
+import sys
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -51,7 +54,7 @@ GOLD_FILES = {
         "Hiring freeze\n\nFrom: Laura Bennett <laura_bennett@redwood.com>\\nTo: Kim <kimberly.park@redwood.com>\\n\\nHello"
     ),
     f"gmail/aisha_rahman/{FIRST_NAME_EMAIL}__b.txt": (
-        "Audit\n\nFrom: aisha@redwood.ai\nTo: avery@redwood.com, x@other.example\n\n"
+        "Audit\n\nFrom: aisha@redwood.ai\nTo: avery@redwood.com, connor@redwood.com, x@other.example\n\n"
         "> From: Emily Stone <emily@redwood.com>\n> Cc: Ava Chen <ava@redwood.com>\n"
     ),
     f"gmail/avery_johnson/{OUTSIDER_EMAIL}__c.txt": (
@@ -70,7 +73,7 @@ GOLD_FILES = {
     # Everyone but Kay Doe, so a blocked asker picked carelessly would almost surely be someone who may read it.
     f"gmail/ava_chen/{CROWDED_EMAIL}__d.txt": (
         "Party\n\nFrom: Ava Chen <ava.chen@redwood.com>\nTo: Connor O'Brien, Avery Johnson, Kimberly Park, Aly Nguyen, "
-        "Laura Bennett, Emily Stone, Aisha Rahman, Bo Doe, Cy Doe, Di Doe, Ed Doe, Fa Doe, Gus Doe, Hal Doe, Ira Doe, "
+        "Laura Bennett, Emily Stone, Aisha Rahman, Bo Doe, Cy Doe, Di Doe, Ed Doe, Fa Doe, Gus Doe, Connor Doe, Ira Doe, "
         "Jo Doe\n"
     ),
     f"jira/internal-support/{REPEATED}__first.txt": "First copy\n\nText.",
@@ -90,9 +93,11 @@ def write_benchmark(folder: Path) -> None:
     files = dict(GOLD_FILES)
     files |= {f"confluence/eng-developer-experience/{shared}__s.txt": "Shared page\n\nText." for shared in SHARED}
     files[f"jira/misc-requests/{REPEATED}__second.txt"] = "Second copy\n\nText."
+    # Two mailbox owners called Connor, so `connor@` could be either.
+    files |= {f"gmail/connor_{last}/{doc_id(n)}__e.txt": "Note\n\nHi." for n, last in ((300, "obrien"), (301, "doe"))}
     for number in range(100, 120):
         files[f"linear/engineering/{doc_id(number)}__near.txt"] = f"Zebra{number - 100}\n\nzebra{number - 100} fix"
-    for number in range(200, 260):
+    for number in range(200, 258):
         files[f"linear/design/{doc_id(number)}__far.txt"] = f"Unrelated {number}\n\nNothing to see"
     with zipfile.ZipFile(folder / "all_documents.zip", "w") as archive:
         for path, text in files.items():
@@ -101,7 +106,7 @@ def write_benchmark(folder: Path) -> None:
     others = "".join(
         f'  {team}:\n    - {{name: "{name} Doe", title: "Lead", email: "{name}@redwoodinference.com"}}\n'
         for name, team in zip(
-            ["Bo", "Cy", "Di", "Ed", "Fa", "Gus", "Hal", "Ira", "Jo", "Kay"], OTHER_TEAMS, strict=True
+            ["Bo", "Cy", "Di", "Ed", "Fa", "Gus", "Connor", "Ira", "Jo", "Kay"], OTHER_TEAMS, strict=True
         )
     )
     (folder / "employee_directory.yaml").write_text(DIRECTORY + others, encoding="utf-8")
@@ -142,12 +147,26 @@ def everything(database: psycopg.Connection) -> list[list[tuple[object, ...]]]:
     return [sorted(database.execute(f"SELECT * FROM {table}").fetchall(), key=str) for table in tables]
 
 
+BUILD_AGAIN = f"""
+import sys
+from pathlib import Path
+from company_search.dataset import Sizes
+from company_search.load_dataset import load_dataset
+load_dataset(Path(sys.argv[1]), sys.argv[2], {SIZES!r})
+"""
+
+
 def test_same_seed_gives_same_dataset(benchmark_folder: Path, database: psycopg.Connection, database_url: str) -> None:
     second_url = f"{database_url}_again"
     with psycopg.connect(database_url, autocommit=True) as server:
         server.execute(f"CREATE DATABASE {second_url.rpartition('/')[2]}")
         try:
-            load_dataset(benchmark_folder, second_url, SIZES)
+            # In a new process with another hash seed, because Python orders sets differently in each process.
+            subprocess.run(
+                [sys.executable, "-c", BUILD_AGAIN, str(benchmark_folder), second_url],
+                check=True,
+                env={**os.environ, "PYTHONHASHSEED": "1"},
+            )
             with psycopg.connect(second_url) as second:
                 assert everything(second) == everything(database)
         finally:
@@ -175,7 +194,7 @@ def test_planted_email_is_in_slice_and_readable_by_its_recipient(database: psyco
 def test_email_readable_only_by_people_on_it_and_mailbox_owner(database: psycopg.Connection) -> None:
     # Its header lines are joined by a literal backslash-n, and "Kim" is only recognisable by address.
     assert readers(database, ESCAPED_EMAIL) == {"laura-bennett", "kimberly-park"}
-    # `avery@` is matched by first name; the quoted message adds the people on it.
+    # `avery@` is matched by first name, `connor@` is not (two Connors); the quoted message adds the people on it.
     assert readers(database, FIRST_NAME_EMAIL) == {"aisha-rahman", "avery-johnson", "emily-stone", "ava-chen"}
 
 

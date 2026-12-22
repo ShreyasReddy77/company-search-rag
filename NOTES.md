@@ -16,6 +16,11 @@ Running log: what was tried, what worked, what did not.
 - That ID belongs to two versions of one ticket that contradict each other. The first pick was the version that makes the
   benchmark's own answer wrong; reading both texts showed it.
 - First restricted word list: `contract` and `investigation` caught API contracts and debugging threads, and `headcount`
-  missed titles that say "HC". Fixed after reading the titles: 28 restricted documents became 37.
+  missed titles that say "HC". Fixed after reading the titles.
 - Breaking one line at a time: "blocked asker drawn from everyone" got past the tests, because in tiny data almost nobody
   can read a given document. An email to everyone but one person now catches it.
+- Code review: the "same seed, same dataset" test built twice in one process, so it missed set ordering, which changes per
+  process. The second build now runs in a new process.
+- Only 2 of the 37 restricted documents are gold (`SELECT picked_as, count(*) FROM documents WHERE restricted GROUP BY 1`),
+  so the eval says little about leaks of restricted documents. Say so next
+  to the results.

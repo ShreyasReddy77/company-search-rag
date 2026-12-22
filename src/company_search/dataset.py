@@ -69,8 +69,10 @@ class Dataset:
     questions: QuestionSets
 
 
-def build_dataset(benchmark: Benchmark, rules: Rules, sizes: Sizes, seed: int = SEED) -> Dataset:
-    rng = random.Random(seed)
+def build_dataset(benchmark: Benchmark, rules: Rules, sizes: Sizes) -> Dataset:
+    if unknown := set(rules.cast.values()) - {entry.name for entry in benchmark.directory}:
+        raise ValueError(f"Cast members who are not in the directory: {sorted(unknown)}")
+    rng = random.Random(SEED)
     access = AccessRules(rules, benchmark.directory, benchmark.mailboxes)
     picks = _pick_documents(benchmark, sizes.documents, rng)
     documents = [

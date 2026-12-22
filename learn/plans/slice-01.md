@@ -17,11 +17,11 @@ flowchart LR
     Q --> DB
 ```
 
-## The three checks (trial scripts, 22 Dec; the build recomputes them)
+## The three checks (22 Dec; numbers and queries in `docs/RESEARCH.md`)
 
 | Check | Result |
 |---|---|
-| Emails list From, To, Cc | Yes: From and To on 58 of 58 gold emails and 4,990 of 5,000 random ones, once literal `\n` text is turned into line breaks (without that, 22% look like they have no To). Addresses vary, so people are matched by name |
+| Emails list From, To, Cc | Yes: From and To on 1,522 of the slice's 1,524, all 58 gold ones included, once literal `\n` text is turned into line breaks. Addresses vary, so people are matched by name |
 | Folder paths | Yes, in the release zip. Exception: personal Drive notes (`users/`) do not say whose they are |
 | Questions nobody may fully read | 80 of 500: 61 need documents from several teams, 19 need a single document, a personal Drive note |
 

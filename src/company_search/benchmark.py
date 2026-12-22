@@ -6,7 +6,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import AfterValidator, BaseModel, Field
@@ -60,8 +60,6 @@ class Document(BaseModel):
 
 def make_document(document_id: str, path: str, text: str) -> Document:
     source = path.partition("/")[0]
-    if source not in get_args(Source):
-        raise ValueError(f"Unknown source: {path}")
     if source == "gmail":
         # Some emails hold a literal backslash-n instead of line breaks, which hides their From and To lines.
         text = text.replace("\\n", "\n")

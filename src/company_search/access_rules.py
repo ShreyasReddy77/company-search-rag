@@ -14,7 +14,7 @@ from company_search.benchmark import DirectoryEntry, Document
 RULES_FILE = Path(__file__).parent / "access_rules.yaml"
 COMPANY_DOMAIN_WORD = "redwood"
 
-Owner = list[str] | Literal["all_employees"]
+OwningTeams = list[str] | Literal["all_employees"]
 CastRole = Literal["engineer", "sales", "people", "finance"]
 
 # Replies quote older messages, so a header line may start with "> " or "**".
@@ -43,8 +43,8 @@ class Contractor(StrictModel):
 class Rules(StrictModel):
     """The shape of access_rules.yaml, which explains each part."""
 
-    folders: dict[str, Owner]
-    unfiled: dict[str, Owner]
+    folders: dict[str, OwningTeams]
+    unfiled: dict[str, OwningTeams]
     restricted: RestrictedRule
     cast: dict[CastRole, str]
     contractor: Contractor
@@ -74,27 +74,30 @@ class AccessRules:
         self._everyone = {employee_id(entry.name) for entry in directory}
         self._id_by_name = {_plain(entry.name): employee_id(entry.name) for entry in directory}
 
-        self._team: defaultdict[str, set[str]] = defaultdict(set)
+        self._members_by_team: defaultdict[str, set[str]] = defaultdict(set)
         for entry in directory:
-            self._team[entry.team].add(employee_id(entry.name))
+            self._members_by_team[entry.team].add(employee_id(entry.name))
         self._managers = {employee_id(entry.manager) for entry in directory if entry.manager}
 
-        used_teams = {team for owner in (*rules.folders.values(), *rules.unfiled.values()) for team in owner
-                      if owner != "all_employees"}  # fmt: skip
-        if unknown := (used_teams | set(rules.restricted.teams)) - set(self._team):
+        used_teams = set(rules.restricted.teams)
+        for teams in (*rules.folders.values(), *rules.unfiled.values()):
+            if teams != "all_employees":
+                used_teams.update(teams)
+        if unknown := used_teams - set(self._members_by_team):
             raise ValueError(f"Teams in {RULES_FILE.name} that are not in the directory: {sorted(unknown)}")
 
         # `aisha@` names nobody by itself, so a first name counts only when one mailbox owner has it.
-        owners = [_plain(mailbox) for mailbox in mailboxes if _plain(mailbox) in self._id_by_name]
-        first_names = Counter(owner.split()[0] for owner in owners)
+        # shortcut: an initial (`k.iyer@`, one thread in the slice) matches nobody, match it if a gold email needs it.
+        mailbox_owners = [_plain(mailbox) for mailbox in mailboxes if _plain(mailbox) in self._id_by_name]
+        first_names = Counter(owner.split()[0] for owner in mailbox_owners)
         self._id_by_first_name = {
-            owner.split()[0]: self._id_by_name[owner] for owner in owners if first_names[owner.split()[0]] == 1
+            owner.split()[0]: self._id_by_name[owner] for owner in mailbox_owners if first_names[owner.split()[0]] == 1
         }
 
     def is_restricted(self, document: Document) -> bool:
         if document.source == "gmail":
             return False
-        teams = self._owner(document)
+        teams = self._owning_teams(document)
         if teams == "all_employees" or not teams or not set(teams) <= set(self._rules.restricted.teams):
             return False
         return not set(re.findall(r"[a-z]+", document.title.lower())).isdisjoint(self._rules.restricted.title_words)
@@ -104,18 +107,18 @@ class AccessRules:
         if document.source == "gmail":
             readers = self._people_on(document)
         else:
-            owner = self._owner(document)
-            if owner == "all_employees":
+            teams = self._owning_teams(document)
+            if teams == "all_employees":
                 readers = set(self._everyone)
             else:
-                readers = {member for team in owner for member in self._team[team]}
+                readers = {member for team in teams for member in self._members_by_team[team]}
             if self.is_restricted(document):
                 readers &= self._managers
         if document.id in self._rules.contractor.shared_documents:
             readers.add(employee_id(self._rules.contractor.name))
         return readers
 
-    def _owner(self, document: Document) -> Owner:
+    def _owning_teams(self, document: Document) -> OwningTeams:
         folder = document.folder
         if folder == "slack":
             # A few Slack files sit in no channel folder but name the channel on their first line.

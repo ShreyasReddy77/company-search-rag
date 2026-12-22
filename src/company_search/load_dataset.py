@@ -29,6 +29,9 @@ COUNTS = """
     SELECT 'documents: ' || picked_as, count(*) FROM documents GROUP BY picked_as
     UNION ALL SELECT 'documents: total', count(*) FROM documents
     UNION ALL SELECT 'documents: restricted', count(*) FROM documents WHERE restricted
+    UNION ALL SELECT 'emails: total', count(*) FROM documents WHERE source = 'gmail'
+    UNION ALL SELECT 'emails: with a From and a To line', count(*) FROM documents
+        WHERE source = 'gmail' AND content ~* '(?n)^[ >*]*From:' AND content ~* '(?n)^[ >*]*To:'
     UNION ALL SELECT 'documents: readable by nobody', count(*) FROM documents
         WHERE id NOT IN (SELECT document_id FROM document_readers)
     UNION ALL SELECT 'documents: most readable by one employee', max(readable)
@@ -61,8 +64,6 @@ def load_dataset(benchmark_folder: Path, database_url: str, sizes: Sizes) -> dic
 
 def _save(connection: psycopg.Connection, dataset: Dataset) -> None:
     role_by_name = {name: role for role, name in dataset.rules.cast.items()}
-    if unknown := set(role_by_name) - {entry.name for entry in dataset.directory}:
-        raise ValueError(f"Cast members who are not in the directory: {sorted(unknown)}")
     contractor = dataset.rules.contractor
     sets = dataset.questions
     all_questions = [(question, "practice", None) for question in sets.practice]

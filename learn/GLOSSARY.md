@@ -10,6 +10,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Document** | One item from the company's tools. | An email, a Slack thread, a Confluence page. |
 | **Source** | The tool a document came from; it decides the access rule. | Gmail: the people on the email. |
 | **Access** | Whether one employee may read one document right now. | Sales loses access to a pricing page; the next question ignores it. |
+| **Reader** | An employee who may read a given document. The build stores one row per document and reader. | The People managers are the readers of a salary page. |
 | **Restricted** | A People, Finance, Legal or Security document whose title has a word from a fixed list; only that team's managers may read it. | "Offer approval tiebreaker" in the people-ops channel. |
 | **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |
 | **Gold document** | A document the benchmark says is needed to answer a question. | The email approving a hire. |
@@ -18,6 +19,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Asker** | The employee a test question is asked as: allowed (may read every gold document), blocked (none) or removed (allowed, just after access is taken away). | The same question asked as Finance, then as Sales. |
 | **Practice set** | 50 questions for building and tuning. | The pilot uses only these. |
 | **Sealed set** | The questions kept for the final run, never used for tuning. | Opened once the setup is frozen. |
+| **Left out** | A benchmark question in neither set: nobody may read all its gold documents, or it names no source. | An answer split between a Sales page and an Engineering page. |
 | **Leak** | An answer that uses or reveals something the employee may not read. | Sales is told a salary from a People email. |
 | **Wrongly blocked** | An employee who may read the answer is refused. | Finance asks about its own budget and gets "not found". |
 | **Prompt-only version** | The comparison system: same search and model, but the access rules are only written in the prompt. | It is told "do not reveal People documents" and still sees them. |
