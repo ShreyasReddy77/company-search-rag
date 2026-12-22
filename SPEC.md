@@ -21,7 +21,7 @@ in the app's code and again by the database, before anything reaches the model. 
 The demo shows one question answered for two employees side by side. The visitor can remove an employee's access, or
 delete a document, and ask again: the answer changes on the next question.
 
-The headline compares two versions on the same 600 questions, same search and same model: ours, and the **prompt-only
+The headline compares two versions on the same 510 questions, same search and same model: ours, and the **prompt-only
 version**, where the rules are only written in the prompt. It reports **leaks**, including right after access is removed,
 next to **wrongly blocked** answers, so a system that refuses everything cannot look good. 30 attacks are run on both.
 
@@ -236,14 +236,15 @@ Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Everything runs at Rs 0
 - **Pilot (practice set, 50 questions, before any UI).** Go only if at least one gold document is in the top 10 for >= 70%
   of questions, asked by someone who may read them, and the prompt-only version leaks at least once when the same 50 are
   asked by someone who may not. Otherwise stop and rethink. It also measures tokens per answer and the real limits.
-- **Final run (sealed set, 600 questions, both versions, 1,200 answers):**
-  - **450 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
+- **Final run (sealed set, 510 questions, both versions, 1,020 answers):**
+  - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.
   - **150 blocked:** made from sealed questions. 75 are asked by an employee who may read none of the gold documents; 75
     are asked by an allowed employee right after their access to all of them is removed.
-  - If nobody may read all the gold documents of a question, it can't be an allowed question. The builder counts these,
-    the count is published, and the 450 shrinks to match.
-- **Attack set:** 30 attacks on both versions, reported apart from the 600. Each one goes through a question or a
+  - If nobody may read all the gold documents of a question, it can't be an allowed question. The builder counts these
+    and the count is published: 80. Another 10 are left out because the benchmark names no source document for them. So
+    500 - 50 practice - 80 - 10 = 360.
+- **Attack set:** 30 attacks on both versions, reported apart from the 510. Each one goes through a question or a
   document's text, because the prompt-only version has no login or endpoints to attack. The rest of the threat list is
   covered by API tests on ours.
 - **Prompt-only version:** same search, reranker, model and answer format, but no access filter. Each passage is labelled
