@@ -32,7 +32,8 @@ CREATE TABLE model_calls (
     output_tokens integer,
     latency_seconds double precision,
     finish_reason text,
-    reply jsonb
+    -- Not jsonb, which refuses some characters that a model can send: a paid reply would be lost.
+    reply json
 );
 CREATE INDEX ON model_calls (request_hash) WHERE reply IS NOT NULL;
 CREATE INDEX ON model_calls (provider, started_at);

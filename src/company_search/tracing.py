@@ -67,7 +67,8 @@ class Tracer:
         try:
             with urlopen(Request(self._url, body, headers), timeout=TRACE_TIMEOUT_SECONDS):
                 pass
-        except (OSError, HTTPException) as error:
+        except (OSError, HTTPException, ValueError) as error:
+            # ValueError: `LANGFUSE_BASE_URL` is not an address.
             log.warning("Trace lost for %s %s: %r", model, request_hash, error)
 
 

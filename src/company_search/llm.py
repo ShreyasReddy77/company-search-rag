@@ -12,13 +12,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import psycopg
-from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from psycopg.types.json import Json
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from company_search.settings import setting
 from company_search.tracing import Tracer
@@ -40,10 +40,12 @@ RERANK_MODEL = "@cf/baai/bge-reranker-base"
 RERANK_NEURONS = 283 / 1_000_000
 
 VECTOR_SIZE = 768
+# Far more than a real vector holds, and still small enough for Postgres to store and to square.
+LARGEST_VECTOR_NUMBER = 1_000_000
 MAX_ANSWER_TOKENS = 2000
 
 SPENDING_CAP_RUPEES = 100.0
-# aicredits.in charged Tally Rs 106.83 per listed dollar (22 Dec 2026). Higher here, so that an estimate is never too low.
+# aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
 RUPEES_PER_DOLLAR = 120
 MAX_NEURONS_A_DAY = 0.75 * 10_000
 # English text has more characters per token than this, so an estimate is rather too high.
@@ -57,8 +59,6 @@ TIME_BETWEEN_CALLS: dict[Provider, timedelta] = {
 REQUEST_TIMEOUT_SECONDS = 60
 RETRY_WAITS_SECONDS = (2, 8, 20)
 BUSY_STATUSES = {429, 502, 503, 504}
-# With these the provider may have done the work, and charged for it.
-MAYBE_CHARGED_STATUSES = {500, 502, 504}
 CLOUDFLARE_DAY_USED_UP = 3036
 
 # Any fixed number: whoever holds this lock may count the limits and add a call.
@@ -75,28 +75,48 @@ class ModelUnavailableError(Exception):
 
 class _FromProvider(BaseModel):
     # Error messages must not hold reply text (B4).
-    model_config = ConfigDict(hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True, allow_inf_nan=False)
+
+
+# What a Postgres integer holds.
+_TokenCount = Annotated[int, Field(ge=0, lt=2**31)]
 
 
 class _Usage(_FromProvider):
-    prompt_tokens: int
+    prompt_tokens: _TokenCount
     # Hidden thinking is billed as output but shows only here.
-    total_tokens: int | None = None
-    cost: float | None = None
+    total_tokens: _TokenCount | None = None
+    cost: float | None = Field(default=None, ge=0)
 
 
 class _Reply(_FromProvider):
     # The reranker sends none.
     usage: _Usage | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _is_real_json(cls, reply: Any) -> Any:
+        """Python reads NaN and Infinity, also in fields we don't use, but Postgres refuses them and logs the text around."""
+        json.dumps(reply, allow_nan=False)
+        return reply
+
+    def answers(self, request: dict[str, Any]) -> bool:
+        """Whether it holds what was asked for, and not only the right fields."""
+        return True
+
 
 class _Embedding(_FromProvider):
     index: int
-    embedding: list[float]
+    embedding: list[Annotated[float, Field(ge=-LARGEST_VECTOR_NUMBER, le=LARGEST_VECTOR_NUMBER)]] = Field(
+        min_length=VECTOR_SIZE, max_length=VECTOR_SIZE
+    )
 
 
 class _EmbeddingReply(_Reply):
     data: list[_Embedding]
+
+    def answers(self, request: dict[str, Any]) -> bool:
+        return sorted(one.index for one in self.data) == list(range(len(request["input"])))
 
 
 class _RankedText(_FromProvider):
@@ -107,6 +127,11 @@ class _RankedText(_FromProvider):
 class _RerankReply(_Reply):
     response: list[_RankedText]
 
+    def answers(self, request: dict[str, Any]) -> bool:
+        places = {text.id for text in self.response}
+        asked_for = min(request["top_k"], len(request["contexts"]))
+        return len(self.response) == len(places) == asked_for and places <= set(range(len(request["contexts"])))
+
 
 class _Message(_FromProvider):
     content: str | None = None
@@ -114,7 +139,8 @@ class _Message(_FromProvider):
 
 class _Choice(_FromProvider):
     message: _Message
-    finish_reason: str | None = None
+    # Postgres can't keep a NUL character in a text column.
+    finish_reason: str | None = Field(default=None, pattern=r"^[^\x00]*$")
 
 
 class _ChatReply(_Reply):
@@ -168,7 +194,7 @@ class Gateway:
         body = {"query": question, "contexts": [{"text": text} for text in texts], "top_k": count}
         reply = self._ask(_Call("cloudflare", RERANK_MODEL, body, tokens * RERANK_NEURONS, tokens), _RerankReply)
         ranked = sorted(reply.response, key=lambda text: text.score, reverse=True)
-        return [text.id for text in ranked[:count]]
+        return [text.id for text in ranked]
 
     def ask(self, model: ChatModel, messages: list[dict[str, str]]) -> str:
         """A chat model's answer to `messages` (`role` and `content`)."""
@@ -190,8 +216,6 @@ class Gateway:
         body = {"input": texts, "dimensions": VECTOR_SIZE}
         call = _Call("cloudflare", EMBEDDING_MODEL, body, tokens * EMBEDDING_NEURONS, tokens, keep_reply)
         embeddings = sorted(self._ask(call, _EmbeddingReply).data, key=lambda one: one.index)
-        if [one.index for one in embeddings] != list(range(len(texts))):
-            raise ModelUnavailableError(f"{EMBEDDING_MODEL} did not return one vector per text.")
         return [one.embedding for one in embeddings]
 
     def _ask[Reply: _Reply](self, call: _Call, shape: type[Reply]) -> Reply:
@@ -210,11 +234,13 @@ class Gateway:
             try:
                 raw_reply = self._send(call)
                 reply = shape.model_validate(raw_reply)
+                if not reply.answers(call.body):
+                    raise ModelUnavailableError(f"{call.model} did not return what was asked for.")
             except ValidationError as error:
                 # Not asked again: it answered, so a paid model would charge again.
                 raise ModelUnavailableError(f"{call.model} replied in an unknown form.") from error
             except HTTPError as error:
-                if error.code not in MAYBE_CHARGED_STATUSES:
+                if _is_refused(error.code):
                     self._not_charged(call_id)
                 if call.provider == "cloudflare" and _is_day_used_up(error):
                     raise LimitReachedError("Cloudflare says today's free limit is used up.") from None
@@ -281,7 +307,8 @@ class Gateway:
             Request(url, json.dumps(call.body).encode(), headers), timeout=REQUEST_TIMEOUT_SECONDS
         ) as response:
             reply = json.load(response)
-        return reply.get("result") if call.provider == "cloudflare" else reply
+        # A reply that is no object goes on as it is: the check of its form refuses it.
+        return reply.get("result") if call.provider == "cloudflare" and isinstance(reply, dict) else reply
 
     def _not_charged(self, call_id: int) -> None:
         with psycopg.connect(self._database_url) as connection:
@@ -310,7 +337,7 @@ class Gateway:
                     output_tokens,
                     latency_seconds,
                     finish_reason,
-                    Jsonb(raw_reply) if call.keep_reply else None,
+                    Json(raw_reply) if call.keep_reply else None,
                     call_id,
                 ),
             )
@@ -329,6 +356,11 @@ def gateway_from_settings(database_url: str) -> Gateway:
     return Gateway(
         database_url, setting("CLOUDFLARE_ACCOUNT_ID"), setting("CLOUDFLARE_API_TOKEN"), setting("AICREDITS_API_KEY")
     )
+
+
+def _is_refused(status: int) -> bool:
+    """Turned away before any work, so not charged. After any other error the model may have run: also after 408, a time-out."""
+    return status == 503 or (400 <= status < 500 and status != 408)
 
 
 def _is_day_used_up(error: HTTPError) -> bool:

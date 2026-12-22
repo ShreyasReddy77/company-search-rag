@@ -2,6 +2,7 @@
 
 import json
 import traceback
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from itertools import pairwise
@@ -161,7 +162,16 @@ def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeMode
 
 @pytest.mark.parametrize(
     ("failure", "may_be_charged"),
-    [((400, {"error": "secret"}), False), ((402, {}), False), ((500, {}), True), ((200, {"error": "secret"}), True)],
+    [
+        *(
+            ((400, {"error": "secret"}), False),
+            ((402, {}), False),
+            ((500, {}), True),
+            ((200, {"error": "secret"}), True),
+        ),
+        # A time-out, and Cloudflare's own errors in front of a provider: the model may have done the work.
+        *(((status, {}), True) for status in (408, 520, 522, 524, 529)),
+    ],
 )
 def test_other_failures_are_not_retried(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, failure: Any, may_be_charged: bool
@@ -250,10 +260,67 @@ def test_vectors_come_back_in_the_order_asked_and_are_not_kept_twice(
     assert owner.execute("SELECT count(*) FROM model_calls WHERE reply IS NULL").fetchone() == (1,)
 
 
+def vectors(*found: list[float]) -> dict[str, Any]:
+    return {"result": {"data": [{"index": index, "embedding": vector} for index, vector in enumerate(found)]}}
+
+
+def ranked(*places: int) -> dict[str, Any]:
+    return {"result": {"response": [{"id": place, "score": 0.5} for place in places]}}
+
+
+def answered(message: str = "secret", finish_reason: str = "stop", **usage: Any) -> dict[str, Any]:
+    choice = {"message": {"content": message}, "finish_reason": finish_reason}
+    return {"choices": [choice], "usage": {"prompt_tokens": 1, **usage}}
+
+
+GOOD_VECTOR = [0.5] * llm.VECTOR_SIZE
+
+
+@pytest.mark.parametrize(
+    ("kind", "reply"),
+    [
+        *(("rerank", ranked(*places)) for places in [(0, 3), (0, -1), (1, 1), (0, 1, 1), (0, 1, 2), (0,), ()]),
+        ("rerank", {"result": {"response": [{"id": 0, "score": "NaN"}, {"id": 1, "score": 1}]}}),
+        ("rerank", ["secret"]),
+        *(("embed", vectors([0.5] * size)) for size in (0, 1, llm.VECTOR_SIZE - 1, llm.VECTOR_SIZE + 1)),
+        *(("embed", vectors([number, *GOOD_VECTOR[1:]])) for number in (1e300, -1e300)),
+        *(("embed", vectors(*found)) for found in ([], [GOOD_VECTOR, GOOD_VECTOR])),
+        ("embed", {"result": {"data": [{"index": 1, "embedding": GOOD_VECTOR}]}}),
+        *(("ask", answered(cost=cost)) for cost in (-1, "NaN")),
+        *(("ask", answered(prompt_tokens=tokens)) for tokens in (-1, 2**31)),
+        *(("ask", answered(total_tokens=tokens)) for tokens in (-1, 2**31)),
+        ("ask", answered(finish_reason="secret\0")),
+        *(("ask", json.dumps(answered(extra=0)).replace("0", odd).encode()) for odd in ("NaN", "-Infinity", "1e999")),
+    ],
+)
+def test_an_unusable_reply_is_counted_but_not_kept(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, kind: str, reply: Any
+) -> None:
+    ask: Callable[[], object] = {
+        "rerank": lambda: gateway.rerank("Why?", ["a", "b", "c"], 2),
+        "embed": lambda: gateway.embed_question("Why?"),
+        "ask": lambda: gateway.ask(HAIKU, MESSAGES),
+    }[kind]
+    models.next = [(200, reply)]
+    with pytest.raises(ModelUnavailableError) as raised:
+        ask()
+    assert "secret" not in "".join(traceback.format_exception(raised.value))
+    [cost] = costs(owner)
+    assert (len(models.asked), cost > 0) == (1, True)
+    ask()
+    assert len(models.asked) == 2
+
+
 def test_a_missing_vector_is_an_error(gateway: Gateway, models: FakeModels) -> None:
-    models.next = [(200, {"result": {"data": [{"index": 1, "embedding": [1]}]}})]
-    with pytest.raises(ModelUnavailableError, match="one vector per text"):
+    models.next = [(200, vectors(GOOD_VECTOR))]
+    with pytest.raises(ModelUnavailableError, match="what was asked for"):
         gateway.embed_passages([("Leave", "25 vacation days."), ("Offices", "Two.")])
+
+
+def test_text_that_postgres_finds_odd_is_kept(gateway: Gateway, models: FakeModels) -> None:
+    models.next = [(200, {**answered("A NUL \0."), "thinking": "Half an emoji \ud83d"})]
+    assert gateway.ask(HAIKU, MESSAGES) == gateway.ask(HAIKU, MESSAGES) == "A NUL \0."
+    assert len(models.asked) == 1
 
 
 def test_the_highest_score_comes_first(gateway: Gateway, models: FakeModels) -> None:
@@ -261,14 +328,16 @@ def test_the_highest_score_comes_first(gateway: Gateway, models: FakeModels) -> 
     assert gateway.rerank("Why?", ["a", "b"], 2) == [1, 0]
 
 
+@pytest.mark.parametrize("address", ["http://127.0.0.1:1", "langfuse.example"])
 def test_a_lost_trace_does_not_lose_the_answer(
     database_url: str,
     gateway: Gateway,
     fake_time: FakeTime,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    address: str,
 ) -> None:
-    monkeypatch.setenv("LANGFUSE_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("LANGFUSE_BASE_URL", address)
     untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep)
     assert untraced.ask(HAIKU, MESSAGES) == "A secret answer."
     assert "Trace lost" in caplog.text

@@ -44,6 +44,8 @@ def seconds(search: Callable[[], list[PassageKey]]) -> float:
 
 
 def measure(connection: psycopg.Connection) -> None:
+    [(passages,)] = connection.execute("SELECT count(*) FROM passages").fetchall()
+    log.info("%d passages", passages)
     connection.execute(
         # The condition on `position` makes Postgres draw new numbers for every row.
         "UPDATE passages SET embedding = (SELECT array_agg(random() - 0.5) FROM generate_series(1, %s)"
