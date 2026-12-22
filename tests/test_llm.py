@@ -163,12 +163,10 @@ def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeMode
 @pytest.mark.parametrize(
     ("failure", "may_be_charged"),
     [
-        *(
-            ((400, {"error": "secret"}), False),
-            ((402, {}), False),
-            ((500, {}), True),
-            ((200, {"error": "secret"}), True),
-        ),
+        ((400, {"error": "secret"}), False),
+        ((402, {}), False),
+        ((500, {}), True),
+        ((200, {"error": "secret"}), True),
         # A time-out, and Cloudflare's own errors in front of a provider: the model may have done the work.
         *(((status, {}), True) for status in (408, 520, 522, 524, 529)),
     ],

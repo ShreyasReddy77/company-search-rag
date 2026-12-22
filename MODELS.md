@@ -49,7 +49,8 @@ print(len(rates), 'calls, Rs', round(min(rates), 2), 'to', round(max(rates), 2),
 **Both**
 
 - Busy (429, 502, 503, 504) or no reply: asked again after 2, 8 and 20 seconds, always the same model.
-- A refused call (4xx or 503) counts as free. After any other error, a time-out (408 too) or no reply, the full estimate stays
-  counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 529, are not asked again.
+- A refused call (4xx or 503), or one that never got through, counts as free. After any other error, a time-out (408 too) or no
+  reply, the full estimate stays counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 529, are not asked again.
 - A reply that is not what we asked for (a missing or double text, a vector of the wrong size, a negative cost, NaN) is an error. It
-  stays counted and is not saved, so the next request asks again.
+  stays counted and is not saved, so the next request asks again. An empty chat answer is an error too, but it is saved, so that
+  it is not paid for twice.
