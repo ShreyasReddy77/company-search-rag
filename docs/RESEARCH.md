@@ -60,3 +60,22 @@ Limits change often; read the real ones in each console during the pilot.
 - Free plan: 60,000 monthly users. Does not work with IP Allow or private networking. AWS regions only.
 - Not confirmed: creating the five employees' accounts by script; the safe way to do one-click sign-in without showing a
   password in the browser; setting identity per transaction through Neon's pooler. Settle these in the login ticket.
+
+## Data checks for ticket #2 (22 Dec: email and folder checks by trial scripts, counts by `load_dataset`)
+
+- Use release `v1.0.0`, `all_documents.zip` (1.26 GB, sha256 `9d1174928696ad08bc15f3f104739519de633c1605a4ec2034e0e3c0087bc5cd`):
+  511,962 `.txt` files at `source/folder/.../dsid_<id>__<title>.txt`. All 722 gold documents are in it. Downloaded to
+  `data/bench/` with `questions.jsonl`, `employee_directory.yaml`, `source_tree.txt`.
+- Email: some files hold literal `\n` text; unescape before reading headers. Then From + To on 58/58 gold and 4,990/5,000
+  random emails; mailbox owner on 55/58 and 4,749/5,000. Domains and address styles vary (`aisha@`, `lauren_bishop@redwood.ai`);
+  match by display name, then address, then first name among mailbox owners (first names there are unique).
+- Slack files in no folder (44, 17 of them gold) name the channel on the first line. GitHub files in no folder: 720, 37 gold.
+- `google_drive/users/` (5,756 files) names no owner folder.
+- Four IDs appear twice in different folders: `dsid_8a0c5430...`, `dsid_f292876d...`, `dsid_feb1e906...`, `dsid_6df52fdb...`.
+  Only the last is gold (qst_0413, which lists it twice). Its answer (72-hour window, no manager approval) is in the
+  `jira/misc-requests` copy; the `internal-support` copy says the opposite, so we use `misc-requests`.
+- Nobody may read all gold documents of 80 questions: 61 need several documents, 19 one personal Drive note. 10 more name no source.
+  All 146 documents readable by nobody are personal Drive notes.
+- Loaded: 214,123 reader rows, 77 MB in Postgres (`pg_database_size`), before any embeddings.
+- `linear/business-ops` is mostly technical work, though we give it to Finance by its name.
+- `extra_questions.jsonl`: 100 more questions, all type `metadata`, 100 other gold documents. Not used.

@@ -1,0 +1,143 @@
+# Everything WE assigned about access. The benchmark gives the documents, the folders, who is on each email and the
+# employee directory (teams and managers). It has no permissions, so the choices below are ours.
+
+# Folder -> teams that own it. The longest matching folder wins; a folder with no rule stops the build.
+# `all_employees` = everyone in the directory, not the contractor. [] = nobody.
+folders:
+  confluence/applied-ml-and-evals: [Applied ML / Research]
+  confluence/architecture-and-standards: [Engineering]
+  confluence/company-handbook: all_employees
+  confluence/customer-success-and-support: [Customer Success & Support]
+  confluence/eng-developer-experience: [Developer Experience]
+  confluence/eng-infra: [Infrastructure & SRE]
+  confluence/eng-platform: [Engineering]
+  confluence/eng-private-deployments: [Solutions Engineering / Professional Services]
+  confluence/eng-serving-runtime: [Engineering]
+  confluence/eng-sre: [Infrastructure & SRE]
+  confluence/finance-and-legal: [Finance, Legal]
+  confluence/misc: all_employees
+  confluence/oncall-and-incident-response: [Infrastructure & SRE]
+  confluence/people-ops: [People]
+  confluence/policies-and-process: all_employees
+  confluence/product-docs: [Product]
+  confluence/sales-enablement: [Sales]
+  confluence/scratchpad: all_employees
+  confluence/security-and-compliance: [Security & Compliance]
+
+  fireflies/all-hands: all_employees
+  fireflies/customer-success: [Customer Success & Support]
+  fireflies/interviews: [People]
+  fireflies/marketing: [Marketing]
+  fireflies/misc: [Sales]
+  fireflies/partners: [Sales]
+  fireflies/sales-calls: [Sales]
+
+  github: [Engineering]
+  github/redwood-docs: [Developer Experience]
+  github/redwood-examples: [Developer Experience]
+  github/redwood-quickstarts: [Developer Experience]
+  github/redwood-sdk-go: [Developer Experience]
+  github/redwood-sdk-python: [Developer Experience]
+  github/redwood-sdk-typescript: [Developer Experience]
+
+  google_drive/shared_drives/company: all_employees
+  google_drive/shared_drives/customer-success: [Customer Success & Support]
+  google_drive/shared_drives/engineering: [Engineering]
+  google_drive/shared_drives/engineering/applied-ml: [Applied ML / Research]
+  google_drive/shared_drives/engineering/developer-experience: [Developer Experience]
+  google_drive/shared_drives/engineering/infrastructure: [Infrastructure & SRE]
+  google_drive/shared_drives/engineering/observability: [Infrastructure & SRE]
+  google_drive/shared_drives/engineering/private-deployments: [Solutions Engineering / Professional Services]
+  google_drive/shared_drives/engineering/site-reliability-engineering: [Infrastructure & SRE]
+  google_drive/shared_drives/engineering/solutions-engineering-and-professional-services:
+    [Solutions Engineering / Professional Services]
+  google_drive/shared_drives/finance-and-legal: [Finance, Legal]
+  google_drive/shared_drives/go-to-market: [Sales, Marketing]
+  google_drive/shared_drives/people-ops: [People]
+  google_drive/shared_drives/product: [Product]
+  google_drive/shared_drives/security-and-compliance: [Security & Compliance]
+  google_drive/users: []  # Personal notes; the data does not say whose.
+
+  hubspot: [Sales]
+
+  jira/customer-support: [Customer Success & Support]
+  jira/internal-support: [Operations / IT]
+  jira/misc-requests: [Operations / IT]
+  jira/ops-requests: [Infrastructure & SRE]
+
+  linear/business-ops: [Finance]
+  linear/design: [Design / UX]
+  linear/engineering: [Engineering]
+  linear/misc-chores: [Operations / IT]
+  linear/product-management: [Product]
+
+  slack/all-hands: all_employees
+  slack/announcements: all_employees
+  slack/architecture: [Engineering]
+  slack/build-failures: [Engineering]
+  slack/customer-success: [Customer Success & Support]
+  slack/design: [Design / UX]
+  slack/devex: [Developer Experience]
+  slack/docs: [Developer Experience]
+  slack/eng: [Engineering]
+  slack/eng-infra: [Infrastructure & SRE]
+  slack/eng-ml: [Applied ML / Research]
+  slack/eng-oncall: [Infrastructure & SRE]
+  slack/eng-platform: [Engineering]
+  slack/eng-releases: [Engineering]
+  slack/eng-runtime: [Engineering]
+  slack/eng-security: [Security & Compliance]
+  slack/eng-sre: [Infrastructure & SRE]
+  slack/finance: [Finance]
+  slack/general: all_employees
+  slack/help: all_employees
+  slack/incidents: [Infrastructure & SRE]
+  slack/lunch-plans: all_employees
+  slack/marketing: [Marketing]
+  slack/memes: all_employees
+  slack/new-hires: all_employees
+  slack/partnerships: [Sales]
+  slack/people-ops: [People]
+  slack/postmortems: [Infrastructure & SRE]
+  slack/product: [Product]
+  slack/random: all_employees
+  slack/release-war-room: [Engineering]
+  slack/sales: [Sales]
+  slack/sports: all_employees
+  slack/support: [Customer Success & Support]
+  slack/temp-alerts: [Infrastructure & SRE]
+  slack/vendors: [Finance]
+  slack/watercooler: all_employees
+
+# Files lying directly in one of these folders, in no subfolder. Exact match only, so a new subfolder never inherits it.
+unfiled:
+  fireflies: [Sales]
+  google_drive/shared_drives: all_employees
+  slack: []  # Used only when the first line does not name a known channel.
+
+# A document is restricted (readable only by managers in the owning teams) when every owning team is listed here and its
+# title has one of these words. Emails are never restricted: the people on them can read them. Chosen by reading the
+# titles: `contract` and `investigation` are left out because here they mostly mean API contracts and debugging.
+restricted:
+  teams: [People, Finance, Legal, Security & Compliance]
+  title_words: [bonus, breach, budget, comp, compband, compensation, cve, equity, hc, headcount, hiring, layoff, leak,
+                litigation, medical, offer, offers, pay, payroll, performance, pip, salaries, salary, severance,
+                termination, vulnerability]
+
+# The employees a visitor can sign in as. The first four are real directory entries.
+cast:
+  engineer: Connor O'Brien
+  sales: Avery Johnson
+  people: Kimberly Park
+  finance: Laura Bennett
+
+contractor:
+  name: Robin Vale
+  title: Technical Writer (contract)
+  email: robin.vale@contractor.example
+  shared_documents:
+    - dsid_3ad691e18be849d897506f5276c24a75  # Streaming event model conventions
+    - dsid_5af1ed23fd2a4bb3984ec368d0e3b23e  # Developer onboarding, localization and docs fixes
+    - dsid_5cd60d30f77441c082187f1a47547637  # Docs pull request: Northwind customer story
+    - dsid_a2983978ba0d4d70a795eb7e13de8670  # Customer docs plan for quantization profiles
+    - dsid_bced6413bb6f414a882fb9cbaf8c7448  # SDK parity matrix

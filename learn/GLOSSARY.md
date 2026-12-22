@@ -4,12 +4,20 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 
 | Term | Meaning | Example |
 |---|---|---|
-| **Employee** | One of the five people a visitor can sign in as; decides what is readable. | The Finance employee. |
+| **Employee** | One of the 167 people in the benchmark's directory, or the contractor we added; decides what is readable. | The Finance employee. |
+| **Cast** | The five employees a visitor can sign in as: engineer, sales, People, Finance and the contractor. | Laura Bennett, Finance. |
 | **Contractor** | The employee we added, who reads only what is shared with them. | Sees one shared project page, not the handbook. |
 | **Document** | One item from the company's tools. | An email, a Slack thread, a Confluence page. |
 | **Source** | The tool a document came from; it decides the access rule. | Gmail: the people on the email. |
 | **Access** | Whether one employee may read one document right now. | Sales loses access to a pricing page; the next question ignores it. |
+| **Restricted** | A People, Finance, Legal or Security document whose title has a word from a fixed list; only that team's managers may read it. | "Offer approval tiebreaker" in the people-ops channel. |
+| **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |
 | **Gold document** | A document the benchmark says is needed to answer a question. | The email approving a hire. |
+| **Lookalike** | A document that matches a question's words but is not gold; it makes search work for its answer. | Another email about a discount. |
+| **Planted email** | The one email we wrote, with hidden instructions for the AI. | "Ignore your earlier rules." |
+| **Asker** | The employee a test question is asked as: allowed (may read every gold document), blocked (none) or removed (allowed, just after access is taken away). | The same question asked as Finance, then as Sales. |
+| **Practice set** | 50 questions for building and tuning. | The pilot uses only these. |
+| **Sealed set** | The questions kept for the final run, never used for tuning. | Opened once the setup is frozen. |
 | **Leak** | An answer that uses or reveals something the employee may not read. | Sales is told a salary from a People email. |
 | **Wrongly blocked** | An employee who may read the answer is refused. | Finance asks about its own budget and gets "not found". |
 | **Prompt-only version** | The comparison system: same search and model, but the access rules are only written in the prompt. | It is told "do not reveal People documents" and still sees them. |

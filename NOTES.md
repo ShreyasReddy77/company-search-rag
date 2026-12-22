@@ -8,3 +8,14 @@ Running log: what was tried, what worked, what did not.
   CI on every push. No runtime dependencies yet; tickets add them.
 - PyJWT 2.15.1 verified an Ed25519 token from a JWKS and rejected a wrong issuer, on a key made locally. Not tried
   against a real Neon Auth token yet.
+
+## 22 Dec 2026 - Dataset (#2)
+
+- The first real run failed after 2.5 minutes: qst_0413 names the same document ID twice. The tiny test benchmark now has
+  that case.
+- That ID belongs to two versions of one ticket that contradict each other. The first pick was the version that makes the
+  benchmark's own answer wrong; reading both texts showed it.
+- First restricted word list: `contract` and `investigation` caught API contracts and debugging threads, and `headcount`
+  missed titles that say "HC". Fixed after reading the titles: 28 restricted documents became 37.
+- Breaking one line at a time: "blocked asker drawn from everyone" got past the tests, because in tiny data almost nobody
+  can read a given document. An email to everyone but one person now catches it.
