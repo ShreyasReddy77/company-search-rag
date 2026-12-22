@@ -13,14 +13,19 @@ class TokenRefusedError(Exception):
 
 
 class SignInUnavailableError(Exception):
-    """The keys could not be fetched or read, so no token can be checked."""
+    """Neon Auth did not give us what we need: its keys to check a token, or a new token in time."""
+
+
+def origin_of(auth_base_url: str) -> str:
+    """Neon Auth's address without the path."""
+    address = urlsplit(auth_base_url)
+    return f"{address.scheme}://{address.netloc}"
 
 
 class TokenVerifier:
     def __init__(self, auth_base_url: str) -> None:
-        address = urlsplit(auth_base_url)
-        # Neon Auth uses its address without the path as both issuer and audience.
-        self._origin = f"{address.scheme}://{address.netloc}"
+        # Neon Auth uses it as both issuer and audience.
+        self._origin = origin_of(auth_base_url)
         self._keys = jwt.PyJWKClient(f"{auth_base_url}/.well-known/jwks.json", timeout=KEY_FETCH_TIMEOUT_SECONDS)
 
     def user_id(self, token: str) -> str:

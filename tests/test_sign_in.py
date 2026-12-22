@@ -17,6 +17,7 @@ import pytest
 from conftest import (
     COOKIE_SECRET,
     EMPLOYEES,
+    READERS,
     SERVER_URL,
     SIGN_IN_SECRET,
     TEST_KEY,
@@ -31,15 +32,6 @@ from company_search.api import create_app
 from company_search.prepare_site import prepare_site
 
 SESSION_COOKIE = "__Secure-neon-auth.session_token"
-# What each employee may read, and one document they may not.
-MAY_READ = {
-    "engineer": "engineering_page", "sales": "quote_email", "people": "salary_page", "finance": "quote_email",
-    "contractor": "shared_page",
-}  # fmt: skip
-MAY_NOT_READ = {
-    "engineer": "salary_page", "sales": "engineering_page", "people": "quote_email", "finance": "salary_page",
-    "contractor": "handbook",
-}  # fmt: skip
 
 
 class NeonAuthHandler(KeyServer):
@@ -58,6 +50,8 @@ class NeonAuthHandler(KeyServer):
         email = self.headers.get("Cookie", "").removeprefix(f"{SESSION_COOKIE}=session-of-")
         if email not in self.server.passwords:
             return self.reply(401, {})
+        if self.server.token_reply is not None:
+            return self.reply(200, self.server.token_reply)
         claims = {
             "sub": f"id-of-{email}", "iss": self.server.origin, "aud": self.server.origin,
             "exp": time.time() + self.server.token_seconds, "number": len(self.server.sign_ins),
@@ -70,6 +64,8 @@ class NeonAuthHandler(KeyServer):
         if self.headers.get("Origin") != self.server.origin:
             return self.reply(403, {"code": "INVALID_ORIGIN"})
         if self.path == "/neondb/auth/sign-up/email":
+            if self.server.sign_up_reply:
+                return self.reply(*self.server.sign_up_reply)
             if not self.server.sign_up_open:
                 return self.reply(400, {"code": "EMAIL_PASSWORD_SIGN_UP_DISABLED"})
             if email in self.server.passwords:
@@ -96,7 +92,11 @@ class FakeNeonAuth(HTTPServer):
         self.passwords: dict[str, str] = {}
         self.sign_ins: list[str] = []
         self.sign_up_open = True
+        # Sent for every sign-up instead of the usual one.
+        self.sign_up_reply: tuple[int, object] | None = None
         self.refuses = False
+        # Sent instead of a token.
+        self.token_reply: object = None
         self.token_seconds = 900
         self.sign_in_seconds = 0.0
 
@@ -109,17 +109,21 @@ def running_neon() -> Iterator[FakeNeonAuth]:
         server.shutdown()
 
 
+def run_script(neon: FakeNeonAuth, database_url: str, app_database_url: str) -> None:
+    with psycopg.connect(f"{SERVER_URL}/postgres") as server:
+        # The script sets the shared role's password; see `owner` in conftest.
+        server.execute("SELECT pg_advisory_xact_lock(1)")
+        prepare_site(database_url, app_database_url, neon.url, SIGN_IN_SECRET)
+
+
 @pytest.fixture(scope="module")
 def prepared_app(
     running_neon: FakeNeonAuth, owner: psycopg.Connection, database_url: str, app_database_url: str
 ) -> FastAPI:
     """The app after the script has made the five accounts."""
     owner.execute("UPDATE employees SET auth_user_id = NULL")
-    with psycopg.connect(f"{SERVER_URL}/postgres") as server:
-        # The script sets the shared role's password; see `owner` in conftest.
-        server.execute("SELECT pg_advisory_xact_lock(1)")
-        with pytest.raises(SystemExit, match="sign-up is still open"):
-            prepare_site(database_url, app_database_url, running_neon.url, SIGN_IN_SECRET)
+    with pytest.raises(SystemExit, match="sign-up is still open"):
+        run_script(running_neon, database_url, app_database_url)
     return create_app(app_database_url, running_neon.url, COOKIE_SECRET, SIGN_IN_SECRET)
 
 
@@ -129,6 +133,8 @@ def neon(running_neon: FakeNeonAuth, prepared_app: FastAPI, owner: psycopg.Conne
     running_neon.sign_ins.clear()
     running_neon.refuses = False
     running_neon.sign_up_open = True
+    running_neon.sign_up_reply = None
+    running_neon.token_reply = None
     running_neon.token_seconds = 900
     running_neon.sign_in_seconds = 0
     owner.execute("DELETE FROM sign_in_attempts")
@@ -157,17 +163,20 @@ def test_one_click_and_password_sign_in_open_a_document(client: TestClient, neon
     one_click = client.post(f"/sign-in/{employee}")
     assert one_click.status_code == 200
     assert neon.passwords[sign_in_address(employee)] not in one_click.text
+    readable = next(document for document, readers in READERS.items() if employee in readers)
+    hidden = next(document for document, readers in READERS.items() if employee not in readers)
     for token in (one_click.json()["token"], with_password(client, neon, employee)):
         headers = {"Authorization": f"Bearer {token}"}
-        assert client.get(f"/documents/{MAY_READ[employee]}", headers=headers).status_code == 200
-        assert client.get(f"/documents/{MAY_NOT_READ[employee]}", headers=headers).status_code == 404
+        assert client.get(f"/documents/{readable}", headers=headers).status_code == 200
+        assert client.get(f"/documents/{hidden}", headers=headers).status_code == 404
 
 
 def test_cast_lists_the_five_with_their_sign_in_address(client: TestClient) -> None:
     cast = client.get("/cast").json()
     assert [member["role"] for member in cast] == EMPLOYEES
     assert cast[0] == {
-        "role": "engineer", "name": "engineer", "title": "", "email": "engineer@redwoodinference.example",
+        "role": "engineer", "name": "engineer", "title": "",
+        "sign_in_address": "engineer@redwoodinference.example",
     }  # fmt: skip
 
 
@@ -251,6 +260,29 @@ def test_a_nearly_over_token_is_replaced_or_kept_when_neon_auth_refuses(client: 
     assert len(neon.sign_ins) == 3
 
 
+def test_nobody_waits_for_neon_auth_while_the_old_token_works(client: TestClient, neon: FakeNeonAuth) -> None:
+    neon.token_seconds = 299
+    old = client.post("/sign-in/sales").json()["token"]
+    neon.token_seconds = 900
+    neon.sign_in_seconds = 0.5
+    with ThreadPoolExecutor(8) as threads:
+        tokens = [reply.json()["token"] for reply in threads.map(client.post, ["/sign-in/sales"] * 8)]
+    assert tokens.count(old) == 7
+    assert len(neon.sign_ins) == 2
+
+
+@pytest.mark.parametrize("reply", [{}, [], {"token": "not a token"}, {"token": None}])
+def test_an_unexpected_reply_from_neon_auth_is_503(client: TestClient, neon: FakeNeonAuth, reply: object) -> None:
+    neon.token_reply = reply
+    assert client.post("/sign-in/sales").status_code == 503
+
+
+def test_neon_auth_too_slow_is_503(client: TestClient, neon: FakeNeonAuth, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sign_in, "NEON_AUTH_TIMEOUT_SECONDS", 0.1)
+    neon.sign_in_seconds = 0.5
+    assert client.post("/sign-in/sales").status_code == 503
+
+
 def test_sign_in_unavailable_is_503(client: TestClient, neon: FakeNeonAuth, owner: psycopg.Connection) -> None:
     neon.refuses = True
     email = sign_in_address("sales")
@@ -283,20 +315,45 @@ def test_script_leaves_existing_accounts_alone_and_checks_sign_up_is_closed(
 ) -> None:
     before = dict(neon.passwords)
     neon.sign_up_open = False
-    with psycopg.connect(f"{SERVER_URL}/postgres") as server:
-        server.execute("SELECT pg_advisory_xact_lock(1)")
-        prepare_site(database_url, app_database_url, neon.url, SIGN_IN_SECRET)
-        # Someone else may have made this account, so it is not taken over.
-        neon.sign_up_open = True
-        owner.execute("UPDATE employees SET auth_user_id = NULL WHERE id = 'sales'")
-        try:
-            with pytest.raises(SystemExit, match="No account made for sales@"):
-                prepare_site(database_url, app_database_url, neon.url, SIGN_IN_SECRET)
-        finally:
-            owner.execute(
-                "UPDATE employees SET auth_user_id = %s WHERE id = 'sales'", (f"id-of-{sign_in_address('sales')}",)
-            )
+    run_script(neon, database_url, app_database_url)
+    # Someone else may have made this account, so it is not taken over.
+    neon.sign_up_open = True
+    owner.execute("UPDATE employees SET auth_user_id = NULL WHERE id = 'sales'")
+    try:
+        with pytest.raises(SystemExit, match="No account made for sales@"):
+            run_script(neon, database_url, app_database_url)
+        neon.sign_up_reply = (429, {})
+        with pytest.raises(SystemExit, match="Wait a minute"):
+            run_script(neon, database_url, app_database_url)
+    finally:
+        owner.execute(
+            "UPDATE employees SET auth_user_id = %s WHERE id = 'sales'", (f"id-of-{sign_in_address('sales')}",)
+        )
     assert neon.passwords == before
+
+
+@pytest.mark.parametrize(
+    "reply", [(200, {"token": "a session"}), (400, {"code": "OTHER"}), (400, []), (401, {}), (503, "not JSON we know")]
+)
+def test_script_says_sign_up_is_closed_only_when_neon_auth_says_so(
+    neon: FakeNeonAuth, database_url: str, app_database_url: str, reply: tuple[int, object]
+) -> None:
+    neon.sign_up_reply = reply
+    with pytest.raises(SystemExit, match=f"Can't tell whether sign-up is closed.*{reply[0]}") as stopped:
+        run_script(neon, database_url, app_database_url)
+    assert "a session" not in str(stopped.value)
+
+
+def test_a_remade_account_does_not_keep_the_old_token(
+    client: TestClient, neon: FakeNeonAuth, database_url: str, app_database_url: str, owner: psycopg.Connection
+) -> None:
+    owner.execute("UPDATE current_tokens SET token = 'old account', expires_at = now() + interval '14 minutes'")
+    owner.execute("UPDATE employees SET auth_user_id = NULL WHERE id = 'sales'")
+    del neon.passwords[sign_in_address("sales")]
+    with pytest.raises(SystemExit, match="sign-up is still open"):
+        run_script(neon, database_url, app_database_url)
+    assert client.post("/sign-in/sales").json()["token"] != "old account"
+    assert client.post("/sign-in/people").json()["token"] == "old account"
 
 
 def test_every_reply_has_security_headers(client: TestClient, owner: psycopg.Connection) -> None:

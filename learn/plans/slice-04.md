@@ -71,7 +71,7 @@ New Python dependencies: none. New front end: Next.js and React (FastAPI and Nex
 4. **Database changes are run from the laptop before a push**, not by the deploy, so Vercel never holds the owner's address.
    This bends B1: nothing but the order of the steps stops a deploy after a failed migration.
 5. **Only the live site gets the settings.** Preview copies have none, so they don't start.
-6. **The dataset goes to Neon now** (78 MB of the free 1 GB), with the existing command.
+6. **The dataset goes to Neon now** (77 MB of the free 1 GB), with the existing command.
 
 ## Checks first (K2)
 

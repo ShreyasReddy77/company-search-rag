@@ -11,7 +11,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException, HTTPResponse
 from typing import Literal, cast, get_args
-from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 import jwt
@@ -19,7 +18,7 @@ import psycopg
 from pydantic import BaseModel
 
 from company_search.access_rules import CastRole
-from company_search.identity import SignInUnavailableError
+from company_search.identity import SignInUnavailableError, origin_of
 
 log = logging.getLogger(__name__)
 
@@ -48,15 +47,14 @@ class CastMember(BaseModel):
     role: MemberRole
     name: str
     title: str
-    # The sign-in address, not the one in the directory.
-    email: str
+    sign_in_address: str
 
 
 def read_cast(connection: psycopg.Connection) -> list[CastMember]:
     rows = connection.execute("SELECT cast_role, name, title, email FROM employees WHERE cast_role IS NOT NULL")
     members = [
         # `.example` can never be registered. Whoever owns the directory's `.com` could ask Neon for a password reset.
-        CastMember(role=role, name=name, title=title, email=re.sub(r"\.com$", ".example", email))
+        CastMember(role=role, name=name, title=title, sign_in_address=re.sub(r"\.com$", ".example", email))
         for role, name, title, email in rows
     ]
     return sorted(members, key=lambda member: get_args(MemberRole).index(member.role))
@@ -69,9 +67,8 @@ def cast_password(secret: str, email: str) -> str:
 
 def ask_neon_auth(auth_base_url: str, path: str, body: dict[str, str]) -> HTTPResponse:
     """Raises urllib's `HTTPError` when Neon Auth refuses."""
-    address = urlsplit(auth_base_url)
     # Neon Auth refuses a sign-in without an Origin, and accepts its own.
-    headers = {"Content-Type": "application/json", "Origin": f"{address.scheme}://{address.netloc}"}
+    headers = {"Content-Type": "application/json", "Origin": origin_of(auth_base_url)}
     request = Request(f"{auth_base_url}{path}", json.dumps(body).encode(), headers)
     return cast(HTTPResponse, urlopen(request, timeout=NEON_AUTH_TIMEOUT_SECONDS))
 
@@ -107,12 +104,12 @@ class SignIn:
             raise TooManyAttemptsError(max(1, math.ceil(seconds_left)))
 
     def with_one_click(self, role: MemberRole) -> str:
-        email = next(member.email for member in self.cast() if member.role == role)
+        email = next(member.sign_in_address for member in self.cast() if member.role == role)
         return self.with_password(email, cast_password(self._secret, email))
 
     def with_password(self, email: str, password: str) -> str:
         """Returns the token. Wrong guesses are refused here, so they never use up Neon Auth's limit."""
-        role = next((member.role for member in self.cast() if member.email == email), None)
+        role = next((member.role for member in self.cast() if member.sign_in_address == email), None)
         expected = cast_password(self._secret, email)
         if not hmac.compare_digest(password.encode(), expected.encode()) or role is None:
             raise WrongPasswordError
@@ -130,6 +127,8 @@ class SignIn:
             return str(token)
 
         # One request at a time asks Neon Auth. The others take the old token while it works, otherwise they wait.
+        # shortcut: with Neon Auth down and no working token, waiting requests ask it one after another (about 22 s at
+        # worst, each holding a connection), save the time of the last failure when that happens on the live site.
         connection.execute("SELECT set_config('lock_timeout', %s, true)", (LOCK_TIMEOUT,))
         lock = "FOR UPDATE SKIP LOCKED" if expires_at > now else "FOR UPDATE"
         locked = connection.execute(f"{select} {lock}", (role,)).fetchone()

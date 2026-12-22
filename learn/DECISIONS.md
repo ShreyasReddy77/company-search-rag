@@ -74,3 +74,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   the rest were refused, so two or three visitors would block each other.
 - **Limit:** a visitor may need to sign in again after 5 to 15 minutes, and live tokens sit in our database.
 - **Interview:** "I tried the provider's limit before building on it, and it changed the design."
+
+## C10 - Database changes run from the laptop, not from the deploy (#5)
+- **Chosen:** `prepare_site` runs the migrations before a push, so Vercel never holds the owner's address, which skips lock 2.
+- **Given up:** standard B1 in full. Nothing but the order of the steps stops a deploy after a failed migration.
+- **Interview:** "I kept the one address that skips the second lock off the live site, and paid for it with a manual step."

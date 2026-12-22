@@ -33,6 +33,13 @@ Names in the console may differ a little.
 5. `DATABASE_URL`: click **Connect**, turn connection pooling **off**, copy the address. It must not contain `-pooler`.
 6. Save. Type `resume` and say the Neon step is done. Paste neither value in the chat.
 
+**Making the five accounts again** (only after `SIGN_IN_SECRET` changed, or an account was deleted in Neon):
+
+1. In Neon, open **Auth**, delete the five users and turn sign-up **on**.
+2. In Neon's SQL editor, run `UPDATE employees SET auth_user_id = NULL;`
+3. In PowerShell, run `uv run --env-file .env python -m company_search.prepare_site`. If it says to wait, wait and run it again.
+4. When it says sign-up is still open, turn sign-up **off** and run it once more.
+
 Do not add Neon through Vercel's marketplace: that would give the live site the owner's address, which skips lock 2.
 
 ## 4. Keys (needed only when the pilot starts, after Tally's final test run)

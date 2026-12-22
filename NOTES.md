@@ -98,7 +98,7 @@ SELECT (SELECT count(*) FROM employees) AS employees, (SELECT count(*) FROM show
 ROLLBACK;
 ```
 
-- Each line the sandbox tests guard was broken once, 16 in all; every one made a test fail.
+- Each line the sandbox tests guard was broken once by hand; every one made a test fail.
 - The request ID was first read when a log line was written out, which can be after its request is over. A test caught it;
   it is now read when the line is made.
 - A crash is now caught in the middleware, so its reply carries the cookie and the server does not log it a second time.
@@ -109,7 +109,12 @@ ROLLBACK;
 
 ## Sign-in, API part (#5, 22 Dec)
 
-- The code the sign-in tests guard was broken in 23 ways, one at a time. 22 were caught at once, one of them by a test that then waited forever
-  (no lock timeout). The other, asking Neon Auth without the row lock, was missed: the stand-in replied too fast for two
+- The code the sign-in tests guard was broken by hand, one line at a time. All but one were caught at once, one of them by a
+  test that then waited forever (no lock timeout). The missed one, asking Neon Auth without the row lock, was missed: the stand-in replied too fast for two
   requests to overlap. It now takes half a second in that test, which fails without the lock.
+- Code review: the script took any reply but two for "sign-up is closed", an outage included. It now accepts only the closed
+  reply, which is still a guess until the real one is seen. It also gave the wrong advice when Neon Auth limited it halfway,
+  and an account made again kept the old account's token.
+- Code review: no test failed when everyone waited for Neon Auth while the old token still worked, or when Neon Auth was slow
+  or sent something else than a token. Tests cover them now.
 - Only tried against a stand-in for Neon Auth. The script and the site have not run on the real project yet.
