@@ -242,8 +242,9 @@ def test_a_passage_the_asker_may_not_read_is_recorded_for_ours_too(
     write = models.chat
 
     def take_access_away(asked: dict[str, Any]) -> ModelText:
-        # After the search, so our version has the passage in its input.
-        owner.execute("DELETE FROM document_readers WHERE document_id = 'salary_page'")
+        # After this question's search, so our version has the passage in its input. The others are answered beside it.
+        if "What about q2?" in str(asked["messages"]):
+            owner.execute("DELETE FROM document_readers WHERE document_id = 'salary_page'")
         return write(asked)
 
     models.chat = take_access_away
