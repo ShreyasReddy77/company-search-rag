@@ -111,6 +111,26 @@ def run_eval(
     setup = _setup_hash()
     file = RUNS / f"{question_set}-{version}-{setup}.jsonl"
     file.parent.mkdir(exist_ok=True)
+    # Two runs would each answer everything and mix their lines. Postgres frees the lock when this connection ends.
+    with psycopg.connect(database_url, autocommit=True) as running:
+        [(is_free,)] = running.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", (file.name,)).fetchall()
+        if not is_free:
+            raise SystemExit(f"Another run is writing {file.name}. Wait until it is done.")
+        _answer_missing(
+            question_set, version, setup, _questions(database_url, question_set, first), file, database_url, gateway
+        )
+    return file
+
+
+def _answer_missing(
+    question_set: QuestionSet,
+    version: Version,
+    setup: str,
+    questions: list[_Question],
+    file: Path,
+    database_url: str,
+    gateway: Gateway,
+) -> None:
     saved = _saved_answers(file)
     saving = Lock()
 
@@ -166,8 +186,7 @@ def run_eval(
             )
             log.info("%s as %s: %s", question.id, asked_as, given.outcome)
 
-    side_by_side(answer_as_both, _questions(database_url, question_set, first), QUESTIONS_AT_ONCE)
-    return file
+    side_by_side(answer_as_both, questions, QUESTIONS_AT_ONCE)
 
 
 def _saved_answers(file: Path) -> set[tuple[str, AskedAs]]:

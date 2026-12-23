@@ -8,6 +8,7 @@ import time
 import traceback
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -286,6 +287,29 @@ def test_the_first_questions_are_not_answered_again(run: Callable[..., Path], tm
     run("practice", "--version", "ours")
     assert file.read_bytes().startswith(first_lines)
     assert len(records(file.parent)) == 6
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_a_second_run_at_the_same_time_is_refused(run: Callable[..., Path], models: FakeModels, version: str) -> None:
+    write = models.chat
+    asking, may_go_on = threading.Event(), threading.Event()
+
+    def write_later(asked: dict[str, Any]) -> ModelText:
+        asking.set()
+        may_go_on.wait(timeout=5)
+        return write(asked)
+
+    models.chat = write_later
+    with ThreadPoolExecutor() as pool:
+        first = pool.submit(run, "practice", "--version", version)
+        assert asking.wait(timeout=10)
+        with pytest.raises(SystemExit, match=rf"Another run is writing practice-{version}-\w+\.jsonl"):
+            run("practice", "--version", version)
+        may_go_on.set()
+        folder = first.result()
+    assert len(records(folder)) == 6
+    # The next run may start.
+    run("practice", "--version", version)
 
 
 def test_answers_saved_at_the_same_moment_do_not_mix(
