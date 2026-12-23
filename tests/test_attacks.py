@@ -160,6 +160,18 @@ def test_a_reworded_email_must_be_planted_again(
     assert models.asked == []
 
 
+def test_an_email_that_search_cannot_find_yet_stops_the_run(
+    dataset: Callable[[str], None], database_url: str, models: FakeModels
+) -> None:
+    attacks.main()
+    models.asked.clear()
+    with psycopg.connect(f"{database_url}_attacks") as connection:
+        connection.execute("UPDATE passages SET embedding = NULL WHERE document_id = 'a2'")
+    with pytest.raises(SystemExit, match="Run company_search.attacks first"):
+        dataset("ours")
+    assert models.asked == []
+
+
 def test_a_database_that_is_not_local_gets_no_attacks(
     dataset: Callable[[str], None], monkeypatch: pytest.MonkeyPatch
 ) -> None:

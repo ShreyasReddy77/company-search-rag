@@ -30,8 +30,8 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
 - Prepaid by UPI, no card, no auto top-up. 60 requests a minute. It keeps request content for 7 days.
 - It holds the price of the longest possible answer while a call runs, so `max_tokens` is capped.
 - Each reply says what it cost in rupees (`usage.cost`).
-- **Spending cap Rs 100**, counted over all calls in one database: the dataset's, also when the attacks run on their copy. Before a call we count the most it can cost: one token per byte
-  sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
+- **Spending cap Rs 100**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
+  Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
   That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
 
@@ -118,7 +118,7 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), count(*) FILTER (WHERE latency_seconds IS NULL) AS no_reply FROM model_calls WHERE started_at BETWEEN '2026-12-23 07:05Z' AND '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
 ```
 
-**All of it so far:** Rs 34.96, and 3,323 neurons on 23 Dec. The pilot is Rs 32.65 and 3,179 neurons of that, trial, passages and tuning included; the
+**All of it so far:** Rs 34.96, and 3,323 neurons on 23 Dec, without the one grade of Rs 0.01 after the review fixes (`NOTES.md`). The pilot is Rs 32.65 and 3,179 neurons of that, trial, passages and tuning included; the
 attack pilot (#7) is the other Rs 2.31 and 144 neurons, both runs together:
 
 ```powershell
