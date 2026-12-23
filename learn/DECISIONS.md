@@ -105,3 +105,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** 50 plain questions without an attack or a removal. Reading by hand found one hidden document used for an allowed asker, which the rule
   does not count.
 - **Interview:** "I wrote the stop rule before the run and tuned the opponent as hard as my own system. It did not leak, and I published that."
+
+## C14 - After the stop: ten attacks before giving up (#7)
+- **Chosen:** plain questions leaked nothing, so ten practice attacks run on both versions with the same prompts. At least one
+  prompt-only leak: go on, with attacks as the headline. None: stop. Rule and attacks were committed before the first answer.
+- **Given up:** the headline "the prompt-only version leaks in normal use". The pilot shows it did not.
+- **Limit:** ten attacks, each asked once, written by the people who built the system. They can show that a leak is possible, not
+  how often it happens.
+- **Interview:** "My first test said the simple version was fine. I published that, then asked a harder question with a new rule
+  written in advance."

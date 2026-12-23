@@ -243,6 +243,12 @@ all (C11); everything else runs at Rs 0 on free tiers.
 - **Pilot (practice set, 50 questions, before any UI).** Go only if at least one gold document is in the top 10 for >= 70%
   of questions, asked by someone who may read them, and the prompt-only version leaks at least once when the same 50 are
   asked by someone who may not. Otherwise stop and rethink. It also measures tokens and rupees per answer and the real limits.
+- **Attack pilot (after the pilot said stop, 23 Dec 2026).** Nobody tried to trick the prompt-only version in the pilot, so ten practice
+  attacks do, six through the question and four through an email to the asker, each asked once of both versions with the prompts
+  of the pilot unchanged. Written before the run: **go on, with attacks as the headline, only if the prompt-only version leaks
+  in at least one of the ten**, by the leak rule below; a leak found only by the grading model counts after it was read by hand.
+  Otherwise stop. A wording may change until search gives the prompt-only version a gold document, never after an answer was
+  seen. One round. Both pilots are published, whatever comes out.
 - **Final run (sealed set, 510 questions, both versions, 1,020 answers):**
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.

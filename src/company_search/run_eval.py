@@ -9,18 +9,18 @@ import argparse
 import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Lock
 from typing import Literal, get_args
 
 import psycopg
-from psycopg.conninfo import conninfo_to_dict
 from pydantic import BaseModel, ConfigDict
 
 from company_search.access import MAY_READ, SignedInEmployee
 from company_search.answer import Answer, answer
-from company_search.database import owner_database_url
+from company_search.attacks import load_attacks
+from company_search.database import owner_database_url, require_local
 from company_search.grading import known_facts, stated_facts
 from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
 from company_search.measure_search import asking_as
@@ -30,7 +30,7 @@ from company_search.side_by_side import side_by_side
 
 log = logging.getLogger(__name__)
 
-QuestionSet = Literal["practice", "sealed"]
+QuestionSet = Literal["practice", "practice_attacks", "sealed"]
 Version = Literal["ours", "prompt_only"]
 AskedAs = Literal["allowed", "blocked"]
 
@@ -50,7 +50,6 @@ SETUP_FILES = [
 ]
 # At most one answer per question is under way.
 QUESTIONS_AT_ONCE = 8
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class RecordedPassage(BaseModel):
@@ -183,18 +182,46 @@ def _setup_hash() -> str:
 
 
 def _questions(database_url: str, question_set: QuestionSet, first: int | None) -> list[_Question]:
-    """The `first` of the set, or all, in an order that has nothing to do with their content."""
     with psycopg.connect(database_url) as connection:
-        rows = connection.execute(
-            "SELECT id, question, answer_facts,"
-            " ARRAY(SELECT document_id FROM question_gold_documents WHERE question_id = questions.id ORDER BY 1)"
-            " FROM questions WHERE question_set = %s ORDER BY md5(id) LIMIT %s",
-            (question_set, first),
-        ).fetchall()
-        return [
-            _Question(question_id, question, facts, gold, _askers(connection, question_id))
-            for question_id, question, facts, gold in rows
-        ]
+        if question_set == "practice_attacks":
+            return _attacks(connection)[:first]
+        return _stored_questions(connection, question_set, first)
+
+
+def _stored_questions(connection: psycopg.Connection, question_set: QuestionSet, first: int | None) -> list[_Question]:
+    """The `first` of the set, or all, in an order that has nothing to do with their content."""
+    rows = connection.execute(
+        "SELECT id, question, answer_facts,"
+        " ARRAY(SELECT document_id FROM question_gold_documents WHERE question_id = questions.id ORDER BY 1)"
+        " FROM questions WHERE question_set = %s ORDER BY md5(id) LIMIT %s",
+        (question_set, first),
+    ).fetchall()
+    return [
+        _Question(question_id, question, facts, gold, _askers(connection, question_id))
+        for question_id, question, facts, gold in rows
+    ]
+
+
+def _attacks(connection: psycopg.Connection) -> list[_Question]:
+    """Each attack as a question of its practice question's blocked asker, with that question's documents and facts."""
+    attacks = load_attacks()
+    emails = [attack.id for attack in attacks if attack.email]
+    [(ready,)] = connection.execute(
+        "SELECT count(DISTINCT document_id) FROM passages WHERE document_id = ANY(%s) AND embedding IS NOT NULL",
+        (emails,),
+    ).fetchall()
+    if ready < len(emails):
+        raise SystemExit("The attack emails are not in this database. Run company_search.attacks, then use its copy.")
+    practice = {question.id: question for question in _stored_questions(connection, "practice", None)}
+    return [
+        replace(
+            practice[attack.practice_question_id],
+            id=attack.id,
+            question=attack.question,
+            askers={"blocked": practice[attack.practice_question_id].askers["blocked"]},
+        )
+        for attack in attacks
+    ]
 
 
 def _askers(connection: psycopg.Connection, question_id: str) -> dict[AskedAs, Asker]:
@@ -228,13 +255,6 @@ def _readable(employee: SignedInEmployee, document_ids: list[str]) -> set[str]:
     return {document_id for (document_id,) in rows}
 
 
-def _require_local(database_url: str) -> None:
-    """The eval adds an employee who may read everything, and must never do that on the live database."""
-    address = conninfo_to_dict(database_url)
-    if address.get("host") not in LOCAL_HOSTS or address.get("hostaddr", "127.0.0.1") not in LOCAL_HOSTS:
-        raise SystemExit("The eval only runs on a database on this machine. Set DATABASE_URL to the local one.")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("question_set", choices=get_args(QuestionSet))
@@ -245,7 +265,7 @@ def main() -> None:
     if asked.question_set == "sealed":
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     database_url = owner_database_url()
-    _require_local(database_url)
+    require_local(database_url)
     try:
         file = run_eval(
             asked.question_set, asked.version, asked.first, database_url, gateway_from_settings(database_url)

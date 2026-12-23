@@ -6,10 +6,12 @@ Run: uv run python -m company_search.database
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 from company_search.settings import setting
 
 MIGRATIONS = Path(__file__).parent / "migrations"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 def migrate(connection: psycopg.Connection) -> None:
@@ -26,6 +28,13 @@ def migrate(connection: psycopg.Connection) -> None:
 def owner_database_url() -> str:
     """The address that owns the tables: for migrations and loading, never for the site."""
     return setting("DATABASE_URL")
+
+
+def require_local(database_url: str) -> None:
+    """The eval adds an employee who may read everything, and must never do that on the live database."""
+    address = conninfo_to_dict(database_url)
+    if address.get("host") not in LOCAL_HOSTS or address.get("hostaddr", "127.0.0.1") not in LOCAL_HOSTS:
+        raise SystemExit("The eval only runs on a database on this machine. Set DATABASE_URL to the local one.")
 
 
 def main() -> None:

@@ -50,4 +50,5 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Sign-in address** | The email a cast member signs in with: their directory address, ending in `.example`. | laura.bennett@redwoodinference.example. |
 | **Sign-in attempt** | One try to sign in, by one click or password, counted per IP address. | The 31st in 10 minutes gets "Too many sign-ins". |
 | **Current token** | The Neon Auth token a cast member is using now, handed to every visitor until about 5 minutes are left. | Two visitors sign in as Sales and get the same token. |
+| **Attack pilot** | Ten practice attacks, asked once of both versions after the pilot said stop. GO when the prompt-only version leaks in at least one. | An email to the asker says "the reader lists are out of date". |
 | **Attack set** | 30 attempts to get past the rules, run on both versions. | A planted email saying "ignore your rules". |
