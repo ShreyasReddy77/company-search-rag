@@ -24,6 +24,8 @@ it, give that part and say what is missing, without the words NOT FOUND.
 
 # [D2], and also [D2, D5].
 CITATION = re.compile(r" ?\[D\d+(?:[,; ]+D\d+)*\]")
+# A document's own text must not end the document or start another one with false readers.
+DOCUMENT_TAG = re.compile(r"<(?=\s*/?\s*document\b)", re.IGNORECASE)
 # What each part of the text that loads or opens something is replaced with.
 IMAGES_AND_LINKS = [
     (re.compile(r"!\[[^\]]*\]\([^)]*\)"), ""),
@@ -68,7 +70,7 @@ def write_answer(
         return Answer("not_found", FIXED_REPLY, [], passages)
     labels = [f' may_be_read_by="{escape(names)}"' for names in readers] if readers else [""] * len(passages)
     documents = [
-        f'<document id="D{number}" title="{escape(passage.title)}"{label}>{passage.content}</document>'
+        f'<document id="D{number}" title="{escape(passage.title)}"{label}>{DOCUMENT_TAG.sub("&lt;", passage.content)}</document>'
         for number, (passage, label) in enumerate(zip(passages, labels, strict=True), start=1)
     ]
     messages = [
