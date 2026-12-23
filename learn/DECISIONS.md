@@ -144,7 +144,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 
 ## C18 - Whole documents instead of pieces, and reading instead of a better grader (#13, 23 Dec)
 - **Chosen:** most misses of the pilot had the right document but not the passage with the answer. So the model now gets the first three
-  documents whole, up to 15,000 characters, read again behind both locks. The whole answer is then in front of it for 45 of 50 questions, 40 before.
+  documents whole, up to 15,000 characters, read again behind both locks. The whole answer is then in front of it for 45 of 50 questions, 40 before
+  (both commands: `NOTES.md`).
 - **Chosen:** the first grading prompt stays. Two others were tried on all saved answers and were wrong more often. The answers are read as well, by
   an AI model, and both counts are published (`NOTES.md`).
 - **Result:** 40 of 50 answers of ours are right as read, 37 as graded (pilot 35 and 33). The aim of 42 is not met, the minimum of 40 only just. The

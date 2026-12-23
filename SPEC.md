@@ -229,7 +229,7 @@ Nothing costs money every month (C17).
 
 ### Answers
 
-- Order of work: check access, search, rerank, read the best documents whole (access is checked again), answer, check citations, save, reply. Nothing is streamed, because the
+- Order of work: check access, search, rerank, read the best documents whole (access is checked again for these documents), answer, check citations, save, reply. Nothing is streamed, because the
   citations are checked before any text is shown.
 - A forbidden document and a missing one give the same status and body everywhere (P5).
 - **Follow-ups:** the search uses the previous question plus the new one. On every turn, each old answer's sources are

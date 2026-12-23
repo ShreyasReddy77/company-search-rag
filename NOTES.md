@@ -187,6 +187,7 @@ uv run python -m company_search.measure_search
 - One search does both, one after the other, so it takes the two times added: about 0.55 seconds for who reads the most. The
   model calls come on top.
 - An earlier run that day was faster (333 and 128 ms for who reads the most). The laptop's speed changes, so read these as rough.
+- Measured with 50 passages per search. Since #13 it is 100, and the same command now times that.
 - So no index. Postgres can't use one on the words behind row level security anyway.
 - Each line the tests guard was broken once in a copy of the code. Some breaks were not caught at first, among them:
   lock 1 on the last read of the texts, the wait before a call, midnight UTC on a database in another time zone, how the two lists are
@@ -460,6 +461,7 @@ What was tried first, and why these changes: `learn/plans/slice-07.md`.
 |---|---|---|
 | Gold document given, pilot | 45 of 50 | 44 of 50 |
 | Gold document given, now | 47 of 50 | 44 of 50 |
+| Whole answer given, pilot | 40 of 50 | 38 of 50 |
 | Whole answer given, now | 45 of 50 | 42 of 50 |
 
 ```powershell
@@ -468,8 +470,29 @@ uv run --env-file .env python -m company_search.measure_evidence
 uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
 ```
 
-The first command gives the two "now" rows, the second the pilot's. In the plan's trial the pilot's passages held the whole answer for 40 and 38. For ours these
-five are still without it: `qst_0220`, `qst_0256`, `qst_0267`, `qst_0345`, `qst_0450`. It took 5 min 43 s and 719 neurons:
+The first command gives the two "now" rows, the second the pilot's gold documents. The pilot's whole answers come from the passages in its saved
+records, without any model (the same `DATABASE_URL`):
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.attacks import dataset_address
+from company_search.measure_evidence import EVIDENCE_FILE, _holds_every_quote, read_evidence
+from company_search.regrade import _read
+from company_search.run_eval import read_records
+evidence = read_evidence(EVIDENCE_FILE)
+for version in ('ours', 'prompt_only'):
+    allowed = [r for r in read_records(Path('runs', f'practice-{version}-6ac7d4d4.jsonl')) if r.asked_as == 'allowed']
+    whole = 0
+    for record in allowed:
+        gold = [p for p in _read(dataset_address(), record.passages) if p.document_id in record.gold_document_ids]
+        whole += _holds_every_quote(gold, evidence[record.question_id])
+    print(version, 'the whole answer for', whole, 'of', len(allowed))
+"
+```
+
+For ours these five are still without the whole answer: `qst_0220`, `qst_0256`, `qst_0267`, `qst_0345`, `qst_0450`. The first command took 5 min 43 s and
+719 neurons:
 
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT count(*), round(sum(cost)::numeric) AS neurons FROM model_calls WHERE provider = 'cloudflare' AND id BETWEEN 2105 AND 2204"
@@ -526,6 +549,8 @@ for grading in ('5e464077', 'e0739d25'):
 uv run --env-file .env python -m company_search.regrade runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
 ```
 
+- In P6's 33 for the prompt-only version, one answer (`qst_0093`) has no grade, because the reply was unreadable. It counts as not correct, and was read as
+  wrong too.
 - P5 is `grading.py` in commit af7e16c, P6 in 4207098. Both together cost Rs 4.26:
 
 ```powershell
@@ -533,7 +558,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT coun
 ```
 
 **Checks in `answer.py`,** from #7's review: a number that was given always counts as a citation, also when a document uses it as a name; and a sentence with
-a `<` and a citation in it is no longer cut. On the 520 saved practice and attack answers this changed nothing.
+a `<` and a citation in it is no longer cut.
 
 **Did it give more right answers?** As read, 5 more for ours and none for the prompt-only version: next section.
 

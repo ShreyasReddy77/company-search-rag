@@ -225,7 +225,8 @@ uv run python -m company_search.measure_search
 
 - **Keyword search alone** finds a gold document in the top 10 passages for 47 of 50 questions, and in the top 50 for 48.
 - **Time**, median of 10 searches each, without an index. One search does both, so it takes the two times added, plus the model
-  calls. Not tried on Neon, where the live site's database is:
+  calls. Measured with 50 passages per search; since #13 it is 100, which is what the command times now. Not tried on Neon, where
+  the live site's database is:
 
 | Asked as | Documents they can read | Keyword search | Vector search |
 |---|---|---|---|
