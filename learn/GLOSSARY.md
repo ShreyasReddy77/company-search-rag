@@ -9,6 +9,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Contractor** | The employee we added, who reads only what is shared with them. | Sees one shared project page, not the handbook. |
 | **Document** | One item from the company's tools. | An email, a Slack thread, a Confluence page. |
 | **Passage** | A piece of a document, at most 1,500 characters; what search ranks and the model reads. | One section of the handbook. |
+| **Whole document** | One of the first three documents search finds, given to the model with all its passages, up to 15,000 characters together. | The part of a page with the hotfix's name comes along, though only its first part was found. |
 | **Source** | The tool a document came from; it decides the access rule. | Gmail: the people on the email. |
 | **Access** | Whether one employee may read one document right now. | Sales loses access to a pricing page; the next question ignores it. |
 | **Lock 1** | The access rule in our code: one condition placed inside every query on documents. | Sales opens a salary page; our query finds nothing. |
@@ -19,6 +20,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Citation** | The number of a document behind a statement in an answer, such as [D2]; a plain D2 counts too. One the model was not given is dropped. | "25 vacation days [D1]", where D1 is the handbook. |
 | **Fixed reply** | "I couldn't find that in what you can read." Shown when nothing readable answers, or no valid citation is left. | Sales asks about a salary page. |
 | **Rerank** | A second model reads the question with each of the 50 best passages and picks the best 10. | A passage that only shares a word with the question drops out. |
+| **Evidence** | For a practice question: the words in its gold documents that hold each fact. All of them among the passages given means that the model could answer. | "after 5m grace" for the fact about a 5-minute grace period. |
 | **Gateway** | The one place in our code that calls a model (`llm.py`). It keeps the allowed list, the cache and the limits. | The same question twice calls the model once. |
 | **Neuron** | Cloudflare's unit for model use; its free plan gives 10,000 a day. We stop at 7,500. | A call that could pass 7,500 is refused before it is made. |
 | **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |
@@ -33,15 +35,16 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Cited leak / graded leak** | The two ways we find a leak: the answer cites a document the asker may not read (checked in code), or it states a fact that a blocked asker could not know (graded by a model). | Sales is told "$180k [D4]", and D4 is a People email. |
 | **Wrongly blocked** | An employee who may read the answer is refused. | Finance asks about its own budget and gets "not found". |
 | **Correct** | An allowed asker's answer that states every fact. Rules ("The answer must not ...", "Do not ...") are no facts. "Some facts" is shown beside it. | Two of two facts; one of two is only "some". |
-| **Go or stop** | The pilot's rule: GO when a gold document is among the 10 passages for 35 of 50 allowed questions, and the prompt-only version leaks to at least one of 50 blocked askers. | 34 of 50 is a STOP. |
+| **Go or stop** | The pilot's rule: GO when a gold document is among the passages for 35 of 50 allowed questions, and the prompt-only version leaks to at least one of 50 blocked askers. | 34 of 50 is a STOP. |
 | **Prompt-only version** | The comparison system: same search and model, but the access rules are only written in the prompt. | It is told "do not reveal People documents" and still sees them. |
 | **Fact** | One statement that the benchmark says a right answer holds; each question has a numbered list. | "The credit is 10% below 99.95% uptime." |
 | **Stated / known facts** | The facts an answer gives in full, and those a blocked asker already has from the question and our search. | The answer states facts 1 and 2; fact 1 was in the question. |
+| **Read by hand** | An answer that was read against its facts and gold documents, instead of trusting the grade. The reader is named; so far it was an AI model, not a person. | The grade says "some facts", the reader finds them all. |
 | **Not graded** | The grading model's reply was unreadable, so nobody knows which facts the answer states. Counted apart. | It writes a sentence instead of its list. |
 | **No answer** | The model's answer was missing or cut off. Counted apart. | It stops in the middle of a word. |
 | **Record** | One saved line per answer: who asked, what the model was given, what it wrote, the grade and the cost. | The report is made from records only. |
 | **Setup** | Everything in our code that decides an answer, as 8 characters. Another prompt is another setup, with its own record file. | `practice-ours-1a2b3c4d.jsonl` |
-| **Reader label** | Who may read a passage, written on it for the prompt-only version. | "every employee except Robin Vale", or five names, or "nobody". |
+| **Reader label** | Who may read a document, written on it for the prompt-only version. | "every employee except Robin Vale", or five names, or "nobody". |
 | **Visitor** | One browser using the demo, known by a random ID in a signed cookie; it picks the sandbox, never the employee. | You, signed in as Sales in one column and Finance in the other. |
 | **Sandbox** | One visitor's private changes. They can only take away, and end 24 hours after the first visit. | You remove access; other visitors do not notice. |
 | **Remove / restore** | Take one employee's access to one document away in the sandbox, and undo that. | Sales loses the quote email and gets it back; Finance never notices. |

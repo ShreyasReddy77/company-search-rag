@@ -141,3 +141,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   is told if it is late, and decides. Replaces C11's "about Rs 500".
 - **Given up:** anything paid every month, bigger models, refilling the pot. At 50 answers a day it can be empty in about 10 days.
 - **Interview:** "The demo can't surprise me with a bill, and it still works on the day its money runs out."
+
+## C18 - Whole documents instead of pieces, and reading instead of a better grader (#13, 23 Dec)
+- **Chosen:** most misses of the pilot had the right document but not the passage with the answer. So the model now gets the first three
+  documents whole, up to 15,000 characters, read again behind both locks. The whole answer is then in front of it for 45 of 50 questions, 40 before.
+- **Chosen:** the first grading prompt stays. Two others were tried on all saved answers and were wrong more often. The answers are read as well, by
+  an AI model, and both counts are published (`NOTES.md`).
+- **Given up:** a graded number that can be trusted to the last answer. Read it as right to within a few.
+- **Limit:** more text per answer costs more, and may distract the model. Only new answers can show that.
+- **Interview:** "My grader looked fixed on the 12 hard cases. On all 98 it was worse, so I threw the fix away and said so."

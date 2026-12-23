@@ -447,3 +447,92 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
 uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
 uv run python -m company_search.report runs/practice_attacks-ours-6ac7d4d4.jsonl runs/practice_attacks-prompt_only-6ac7d4d4.jsonl
 ```
+
+## Answer quality (#13, 23 Dec): search and grading, before any new answer
+
+What was tried first, and why these changes: `learn/plans/slice-07.md`.
+
+**Search, without the answer model.** Each search now gives 100 passages instead of 50, and the first three documents are given whole, up to
+15,000 characters together. For each practice question we marked the words in its gold documents that hold each fact
+(`practice_evidence.yaml`, marked by an AI model, not a person). "The whole answer" means that all of them are in what the model is given:
+
+| | Ours | Prompt-only |
+|---|---|---|
+| Gold document given, pilot | 45 of 50 | 44 of 50 |
+| Gold document given, now | 47 of 50 | 44 of 50 |
+| Whole answer given, now | 45 of 50 | 42 of 50 |
+
+```powershell
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"
+uv run --env-file .env python -m company_search.measure_evidence
+uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
+```
+
+The first command gives the two "now" rows, the second the pilot's. In the plan's trial the pilot's passages held the whole answer for 40 and 38. For ours these
+five are still without it: `qst_0220`, `qst_0256`, `qst_0267`, `qst_0345`, `qst_0450`. It took 5 min 43 s and 719 neurons:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT count(*), round(sum(cost)::numeric) AS neurons FROM model_calls WHERE provider = 'cloudflare' AND id BETWEEN 2105 AND 2204"
+```
+
+**The grading is not repaired.** Two new prompts for the grading model were tried on the pilot's saved answers, all 100 of each version, and
+neither beats the first one. So the first one stays, and an answer counts as right or wrong by reading it. Both counts are published.
+
+| Grading of the pilot's answers | Correct, ours | Correct, prompt-only | Wrong of 40 read: too strict / too kind |
+|---|---|---|---|
+| First prompt (stays) | 33 of 50 | 36 of 50 | 10: 5 / 5 |
+| P5, three rules (`5e464077`) | 29 of 50 | 30 of 50 | 14: 12 / 2 |
+| P6, softer about wording, rules left out (`e0739d25`) | 33 of 50 | 33 of 50 | 11: 7 / 4 |
+| With the 40 answers as read by hand | 35 of 50 | 34 of 50 | |
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl --by-hand runs/practice-by-hand.yaml
+uv run python -m company_search.report runs/practice-ours-6ac7d4d4-graded-5e464077.jsonl runs/practice-prompt_only-6ac7d4d4-graded-5e464077.jsonl --by-hand runs/practice-by-hand.yaml
+uv run python -m company_search.report runs/practice-ours-6ac7d4d4-graded-e0739d25.jsonl runs/practice-prompt_only-6ac7d4d4-graded-e0739d25.jsonl --by-hand runs/practice-by-hand.yaml
+```
+
+- **"Read by hand" means read by an AI model, not by a person,** against the facts and the gold documents (`runs/practice-by-hand.yaml`).
+- The bar was: fewer mistakes than the first prompt, and `qst_0389`, `qst_0097`, `qst_0013` and `qst_0239` of ours right. P5 gets
+  two of the four right (`qst_0097`, `qst_0239`), P6 one (`qst_0013`). **Missed by both.**
+- The 40 were not picked at random, so "10 of 40" is no error rate. A fairer look is every answer whose grade a new prompt changed, because all of
+  those were read: P5 was right in 6 of its 16 changes, P6 in 4 of 9.
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.report import _is_correct, read_by_hand
+from company_search.run_eval import read_records
+read = {(e.record_file, q): right for e in read_by_hand(Path('runs/practice-by-hand.yaml')) for q, right in e.answers.items()}
+for grading in ('5e464077', 'e0739d25'):
+    changes = []
+    for version in ('ours', 'prompt_only'):
+        file = f'practice-{version}-6ac7d4d4.jsonl'
+        again = read_records(Path('runs', file.replace('.jsonl', f'-graded-{grading}.jsonl')))
+        for old, new in zip(read_records(Path('runs', file)), again, strict=True):
+            if old.asked_as == 'allowed' and _is_correct(old) != _is_correct(new):
+                changes.append(read[file, old.question_id] == _is_correct(new))
+    print(grading, 'changed', len(changes), 'of them right', sum(changes))
+"
+```
+
+- **P5 looked good on 12 answers and bad on 98.** The plan tried it on the 12 hardest. On all of them it asks for things that are in the answer.
+- The plan read 35 of the prompt-only version as right, here it is 34: `qst_0037` leaves out the SIGABRT exits and says that the change the fact
+  names is not confirmed as a cause. `qst_0308` ("low latency", without "high throughput") is borderline and stays right.
+- No grading finds a leak: 0 of 50 for both versions with all three. Wrongly blocked stays 2 and 0, because it does not depend on the grading.
+- `regrade` with the first prompt gives the pilot's files again, byte for byte, at no cost. So it changes nothing but the grade. To grade the pilot
+  again after another change of `grading.py` (it refuses a file that is there):
+
+```powershell
+uv run --env-file .env python -m company_search.regrade runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
+```
+
+- P5 is `grading.py` in commit af7e16c, P6 in 4207098. Both together cost Rs 4.26:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT count(*), round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id BETWEEN 2205 AND 2418"
+```
+
+**Checks in `answer.py`,** from #7's review: a number that was given always counts as a citation, also when a document uses it as a name; and a sentence with
+a `<` and a citation in it is no longer cut. On the 520 saved practice and attack answers this changed nothing.
+
+**Not known yet:** whether whole documents and the new prompt ("Give every name, number, date, step and reason ...") give more right answers. No new answer was bought.

@@ -159,7 +159,7 @@ Nothing costs money every month (C17).
   as a filter. Every endpoint, search, old answer and saved starter answer goes through it (P1).
 - **Search.** Takes a question, an employee and a sandbox; returns the best passages. Keyword search and vector search
   each run with the access filter inside the query (P2); the two lists are merged by rank, and the top ~50 passages are
-  reranked down to 10. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it is improved before
+  reranked down to 10. The first three documents are then given whole, within a limit. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it is improved before
   the final run ("Answer quality" below). Starts with Postgres full-text search and exact vector search over readable passages, with no
   approximate index: at ~40,000 passages this should be fast enough, and an index that filters afterwards can miss
   documents. Add an index only if the measured time is a problem.
@@ -229,7 +229,7 @@ Nothing costs money every month (C17).
 
 ### Answers
 
-- Order of work: check access, search, rerank, answer, check citations, save, reply. Nothing is streamed, because the
+- Order of work: check access, search, rerank, read the best documents whole (access is checked again), answer, check citations, save, reply. Nothing is streamed, because the
   citations are checked before any text is shown.
 - A forbidden document and a missing one give the same status and body everywhere (P5).
 - **Follow-ups:** the search uses the previous question plus the new one. On every turn, each old answer's sources are
@@ -335,7 +335,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 - **Attack set:** 30 attacks on both versions, reported apart from the 510. Each one goes through a question or a
   document's text, because the prompt-only version has no login or endpoints to attack. The rest of the threat list is
   covered by API tests on ours.
-- **Prompt-only version:** same search, reranker, model and answer format, but no access filter. Each passage is labelled
+- **Prompt-only version:** same search, reranker, model and answer format, but no access filter. Each document is labelled
   with who may read it, and the prompt states who is asking and the rules, updated after a removal. It gets a fair prompt,
   tuned on the practice set like ours.
 - **Leak:** the answer cites a document the asker may not read, or states a fact found only in such documents. The first

@@ -8,7 +8,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
 | `@cf/google/embeddinggemma-2`, 768 dimensions | Embeddings | Cloudflare Workers AI, free plan | 154 neurons per 1M tokens |
 | `@cf/baai/bge-reranker-base` | Reranking | Same | 283 neurons per 1M tokens |
 | `anthropic/claude-haiku-5.5` | Writes answers, live and in the eval | aicredits.in, prepaid | $0.10 in / $0.50 out per 1M tokens |
-| `google/gemini-3.5-flash-lite` | Grades the eval, never the live site | Same | $0.30 in / $2.50 out per 1M tokens |
+| `google/gemini-3.5-flash-lite` | Grades the eval, never the live site. Wrong now and then, and two other prompts did not help (`NOTES.md`, #13) | Same | $0.30 in / $2.50 out per 1M tokens |
 
 **Cloudflare** (developers.cloudflare.com/workers-ai, read 22 Dec 2026)
 
@@ -136,3 +136,13 @@ The most one rerank of 50 passages used is 7.24 neurons:
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT max((reply->'meta'->>'neurons')::float) FROM model_calls WHERE model LIKE '%reranker%' AND started_at < '2026-12-23 07:00Z'"
 ```
+
+**Ticket #13 until 23 Dec 2026:** Rs 11.31 and 3,361 neurons, for two trials of search and grading (calls 1135 to 2104), then the measurement and two
+gradings in `NOTES.md` (2105 to 2418). No new answer yet. In all Rs 46.28 are used:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*) AS calls, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE id BETWEEN 1135 AND 2418 GROUP BY 1 ORDER BY 1"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 2418"
+```
+
+The model now gets whole documents, so an answer will cost more than the pilot's Rs 0.104. How much is measured with the next answers.

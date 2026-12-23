@@ -22,9 +22,14 @@ flowchart LR
     EVAL --> PO["Prompt-only version<br/>same search, reads everything,<br/>rules only in the prompt"]
     PO --> RR
     EVAL -->|"one record per answer"| RUNS[("runs/*.jsonl")]
+    RUNS -->|"regrade: a new file"| RUNS
+    HAND["practice-by-hand.yaml"] --> REP
     RUNS --> REP["report<br/>leaks, wrongly blocked, GO or STOP"]
     S -->|"best 50 passages"| RR["Rerank to 10"]
-    RR --> ANS["Answer with citations<br/>or refusal"]
+    RR --> WHOLE["First 3 documents whole,<br/>read again behind both locks"]
+    WHOLE --> ANS["Answer with citations<br/>or refusal"]
+    EVID["practice_evidence.yaml<br/>the words behind each fact"] --> MEAS["measure_evidence<br/>is the answer given to the model?"]
+    S --> MEAS
     API -.-> LOG["Audit log"]
     RR -.-> LLM["llm.py, the gateway<br/>cache, pacing, both limits"]
     ANS -.-> LLM

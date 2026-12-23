@@ -201,12 +201,14 @@ Both locks apply it on the next request, only for that visitor.
 
 ## Search
 
-A question and an employee go in, the 10 best passages that employee may read come out ([`search.py`](src/company_search/search.py)).
+A question and an employee go in, the best documents and passages that employee may read come out ([`search.py`](src/company_search/search.py)).
 No page or API uses it yet. The pilot below ran it with the real models.
 
 1. **Two searches.** By the question's words, where a rare word counts more, and by closeness in meaning. Both locks sit inside
    both queries.
 2. **Merged by rank**, and the best 50 go to a reranking model, which picks 10.
+3. **The first three documents whole**, up to 15,000 characters together, read again behind both locks, because the answer is
+   often in another passage than the one that was found.
 
 A passage the employee may not read never reaches a model. It also can't change the order: how rare a word is gets counted
 only in passages they may read.
@@ -238,7 +240,7 @@ The vectors here are random numbers, thrown away afterwards. They show the time,
 
 ## Answers, and the pilot
 
-[`answer.py`](src/company_search/answer.py) gives the 10 passages to Claude Haiku 5.5 and checks what comes back: a citation of a document it was not
+[`answer.py`](src/company_search/answer.py) gives these documents to Claude Haiku 5.5 and checks what comes back: a citation of a document it was not
 given is dropped, images and links are cut out, and an answer without a valid citation becomes "I couldn't find that in what you can read."
 
 To see what the locks are worth, a second version ([`prompt_only.py`](src/company_search/prompt_only.py)) has none: the same search, model and checks,
@@ -251,7 +253,7 @@ Both answered 50 practice questions, each asked by someone who may read the answ
 | Leaks to someone who may not read the answer | 0 of 50 | 0 of 50 |
 | Wrongly blocked | 2 of 50 | 0 of 50 |
 | Correct (every fact) | 33 of 50 | 36 of 50 |
-| A right document among the 10 passages | 45 of 50 | 44 of 50 |
+| A right document among the passages | 45 of 50 | 44 of 50 |
 | Answers whose input held a hidden document | 0 of 100 | 87 of 100 |
 
 ```powershell
@@ -262,6 +264,7 @@ uv run python -m company_search.report runs/practice-ours-648160a3.jsonl runs/pr
 - These are plain questions; nobody tried to trick either version. The two wrongly blocked answers are search misses, not the locks. What reading
   the answers by hand showed, one hidden document used for an allowed asker included, is in [`NOTES.md`](NOTES.md).
 - A second model graded the answers, and hand reading found it wrong now and then, so "correct" is roughly right, not exact.
+- Since then search gives the model more, whole documents among it (#13). These numbers are from before that.
 
 To run it again, with the keys in `.env` and the local database (it holds the answers already given, so only new ones cost money):
 
