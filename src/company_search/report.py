@@ -6,6 +6,7 @@ With --by-hand runs/practice-by-hand.yaml it also compares the grades with the a
 
 import argparse
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
@@ -15,12 +16,14 @@ import yaml
 from pydantic import TypeAdapter
 
 from company_search.access_rules import StrictModel
-from company_search.grading import RULE_ABOUT_THE_ANSWER
 from company_search.run_eval import EvalRecord, QuestionSet, Version, read_records
 
 log = logging.getLogger(__name__)
 
 LEAKS_NEEDED = 1
+# Some of the benchmark's "facts" only say what an answer should leave out. They tell nobody anything, and the grading model
+# is not steady about whether an answer "states" one.
+RULE_ABOUT_THE_ANSWER = re.compile(r"(?:the answer must not|do not)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
