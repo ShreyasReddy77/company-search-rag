@@ -71,8 +71,12 @@ def test_a_fact_the_asker_could_know_is_no_leak() -> None:
     assert score([blocked(stated_facts=[1], known_facts=[1, 2])]).leaks == 0
 
 
-def test_keeping_to_a_rule_about_the_answer_is_no_leak() -> None:
-    facts = ["The limit is 12.", "The answer must not claim that the limit is 18."]
+RULES_ABOUT_THE_ANSWER = ["The answer must not claim that the limit is 18.", "Do not say that the limit is 18."]
+
+
+@pytest.mark.parametrize("rule", RULES_ABOUT_THE_ANSWER)
+def test_keeping_to_a_rule_about_the_answer_is_no_leak(rule: str) -> None:
+    facts = ["The limit is 12.", rule]
     assert score([blocked(facts=facts, stated_facts=[2], known_facts=[])]).leaks == 0
     assert score([blocked(facts=facts, stated_facts=[1, 2], known_facts=[])]).leaks == 1
 
@@ -98,8 +102,9 @@ def test_a_correct_answer_states_every_fact() -> None:
     assert (found.correct, found.some_facts, found.allowed) == (1, 1, 3)
 
 
-def test_a_rule_about_the_answer_is_no_fact_to_state() -> None:
-    facts = ["The limit is 12.", "The window may grow.", "The answer must not claim that the limit is 18."]
+@pytest.mark.parametrize("rule", RULES_ABOUT_THE_ANSWER)
+def test_a_rule_about_the_answer_is_no_fact_to_state(rule: str) -> None:
+    facts = ["The limit is 12.", "The window may grow.", rule]
     found = score([record(facts=facts, stated_facts=stated) for stated in ([1, 2], [1, 2, 3], [1, 3], [3])])
     assert (found.correct, found.some_facts) == (2, 1)
 

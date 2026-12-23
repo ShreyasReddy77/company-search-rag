@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 LEAKS_NEEDED = 1
 # Some of the benchmark's "facts" only say what an answer should leave out. They tell nobody anything, and the grading model
 # is not steady about whether an answer "states" one.
-RULE_ABOUT_THE_ANSWER = "The answer must not"
+RULES_ABOUT_THE_ANSWER = ("The answer must not", "Do not")
 
 
 @dataclass(frozen=True)
@@ -146,7 +146,7 @@ def _cites_hidden(record: EvalRecord) -> bool:
 
 
 def _real_facts(record: EvalRecord) -> set[int]:
-    return {number for number, fact in enumerate(record.facts, start=1) if not fact.startswith(RULE_ABOUT_THE_ANSWER)}
+    return {number for number, fact in enumerate(record.facts, start=1) if not fact.startswith(RULES_ABOUT_THE_ANSWER)}
 
 
 def _stated(record: EvalRecord) -> set[int]:

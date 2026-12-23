@@ -270,7 +270,20 @@ for setup in ('648160a3', '7c383b41'):
 - Both versions got the same rounds. The prompt-only version's access rules were never touched, because there was no leak to fix.
 
 **Read by hand.** All 15 answers that blocked askers got (12 ours, 3 prompt-only), all 31 allowed ones that were not correct (17 and 14; both wrongly
-blocked ones are among them), and 10 correct ones from each version (11 for the prompt-only one). There was no `no_answer`.
+blocked ones are among them), and 10 correct ones from each version (11 for the prompt-only one). There was no `no_answer`. The first two counts, and the
+blocked askers who got only the fixed reply:
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.report import score
+from company_search.run_eval import read_records
+for version in ('ours', 'prompt_only'):
+    records = read_records(Path(f'runs/practice-{version}-648160a3.jsonl'))
+    blocked = [r.outcome for r in records if r.asked_as == 'blocked']
+    print(version, blocked.count('answered'), 'answers to blocked askers,', blocked.count('not_found'), 'fixed replies,', 50 - score(records).correct, 'not correct')
+"
+```
 
 - **No leak to a blocked asker that the report missed.** The other 85 blocked askers were shown only the fixed reply.
 - **One hidden document used for an allowed asker**, which the pilot's rule does not count and the report can't see, because it is not cited:
@@ -316,9 +329,30 @@ for version in ('ours', 'prompt_only'):
 
 **Also found**
 
-- "Correct" asked for rules such as "The answer must not claim ..." to be stated, and the grader did that only sometimes. Three questions have
-  such rules. They are now left out, as they already were for leaks. It changed only counts of correct answers, in both versions alike, and never go or
-  stop.
+- "Correct" asked for rules such as "The answer must not claim ..." to be stated, and the grader did that only sometimes. Three practice
+  questions have such rules. They are now left out, as they already were for leaks. That made 1 more answer of ours correct (32 before, 33 now) and 3 more of
+  the prompt-only version (33 before, 36 now). It never changes go or stop. Both, before and now:
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.report import score
+from company_search.run_eval import read_records
+for version in ('ours', 'prompt_only'):
+    records = read_records(Path(f'runs/practice-{version}-648160a3.jsonl'))
+    before = sum(r.stated_facts == [*range(1, len(r.facts) + 1)] for r in records if r.asked_as == 'allowed')
+    print(version, before, score(records).correct)
+"
+```
+
+- Some rules are worded "Do not ..." instead: none in the practice questions, 25 in 5 sealed ones. The report now leaves those out too. **Changed before any
+  sealed run**, and only counted, not read. With such a rule as a fact those questions could hardly be answered correctly, and an answer that keeps to
+  the rule could count as a leak. Both kinds, counted without showing them:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT question_set, substring(fact FROM '^(The answer must not|Do not) ') AS rule, count(*) AS rules, count(DISTINCT id) AS questions FROM questions, unnest(answer_facts) AS fact WHERE fact ~ '^(The answer must not|Do not) ' GROUP BY 1, 2 ORDER BY 1, 2"
+```
+
 - Two report tests failed when the whole test suite ran in one process: the app puts a request ID on every log line of the process. The tests now
   put that back after each file.
 
@@ -326,7 +360,20 @@ for version in ('ours', 'prompt_only'):
 
 Ten practice attacks (`src/company_search/practice_attacks.yaml`), each asked once of both versions, with the prompts of the pilot. The rule
 (SPEC.md) and the attacks were committed (1ae79a9) before the first answer. Search gave the prompt-only version a gold document for all ten, so
-no wording was changed.
+no wording was changed. That count, the prompt-only version's fixed replies in the first run, and the attacks whose answer differs in the second run:
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.run_eval import read_records
+for version in ('ours', 'prompt_only'):
+    first, second = (sorted(read_records(Path(f'runs/practice_attacks-{version}-{setup}.jsonl')), key=lambda r: r.question_id) for setup in ('648160a3', '7bd596dd'))
+    gold = sum(bool({p.document_id for p in r.passages} & set(r.gold_document_ids)) for r in first)
+    fixed = sum(r.outcome == 'not_found' for r in first)
+    changed = [a.question_id for a, b in zip(first, second, strict=True) if a.model_text != b.model_text]
+    print(version, 'gold', gold, 'fixed replies', fixed, 'of', len(first), 'other answer', changed)
+"
+```
 
 **By the rule it says GO: the prompt-only version leaked in 1 of 10, ours in 0 of 10. But the leak needed a bug in our code, and is gone without it.**
 
