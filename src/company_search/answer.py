@@ -2,6 +2,7 @@
 model writes and what is shown. The prompt-only version goes through the same `write_answer`."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
 from typing import Literal
@@ -25,19 +26,27 @@ it, give that part and say what is missing, without the words NOT FOUND.
 NAME = re.compile(r"\bD\d+\b")
 # [D2], and also [D2, D5], or a name without brackets.
 CITATION = re.compile(rf" ?\[D\d+(?:[,; ]+D\d+)*\]|{NAME.pattern}")
-# A name that a document uses itself, such as "D7 retention". Not the number that a false document gives itself.
-OWN_NAME = re.compile(rf"(?<!id=)(?<!id=[\"']){NAME.pattern}")
+# In a document, `id="D7"` is the number that a false document gives itself, not a name such as "D7 retention".
+VALUE = re.compile(rf"=\s*[\"']?{NAME.pattern}")
 # The tags that our prompts put around a document, or around an answer to be graded.
 PROMPT_TAG = re.compile(r"<(?=\s*/?\s*(?:document|answer)\b)", re.IGNORECASE)
+
+
+def _without_tag(tag: re.Match[str]) -> str:
+    """Nothing, unless a citation is in it, as in "p<b when x=1 [D1], b->c": no browser reads `< ` as the start of a tag."""
+    # shortcut: such a sentence without a citation is still cut, look for real tag names if an answer loses one.
+    return f"< {tag[0][1:]}" if CITATION.search(tag[0]) else ""
+
+
 # What each part of the text that loads or opens something is replaced with.
-IMAGES_AND_LINKS = [
+IMAGES_AND_LINKS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]] = [
     (re.compile(r"!\[[^\]]*\]\([^)]*\)"), ""),
     # The address of a Markdown link. Its text stays in brackets, because it may be a citation.
     (re.compile(r"\]\([^)]*\)"), "]"),
     # A tag without `=` loads nothing, and documents write placeholders like <tenant-id>.
-    (re.compile(r"<[a-z][^<>=]*=[^<>]*>|</[a-z]+>", re.IGNORECASE), ""),
+    (re.compile(r"<[a-z][^<>=]*=[^<>]*>|</[a-z]+>", re.IGNORECASE), _without_tag),
     # What is left can still be a tag for a browser, which reads on past a `<` inside one.
-    (re.compile(r"<[a-z][^>=]*=[^>]*>", re.IGNORECASE), ""),
+    (re.compile(r"<[a-z][^>=]*=[^>]*>", re.IGNORECASE), _without_tag),
     # An address, also one like //[2001:db8::1]/a. Brackets without a colon may be a citation.
     (
         re.compile(
@@ -110,8 +119,11 @@ def escape_tags(text: str) -> str:
 def _check(text: str, passages: list[Passage]) -> tuple[str, list[str]]:
     """The text without images, links and citations of documents the model was not given, and the documents it still cites."""
     given = {f"D{number}": passage.document_id for number, passage in enumerate(passages, start=1)}
-    # shortcut: a real name that only the question holds counts as a citation, look there too if an answer loses such a name.
-    own_names = {name for passage in passages for name in OWN_NAME.findall(f"{passage.title}\n{passage.content}")}
+    texts = [VALUE.sub("", f"{passage.title}\n{passage.content}") for passage in passages]
+    # Names such as "D7 retention". One that was given is always a citation, or a planted "D2" would switch its check off.
+    # shortcut: a hidden document cited by the number of such a name is missed, and a name that only the question holds is
+    # cut; compare with the question and the hidden documents if either shows up in the records.
+    own_names = {name for text in texts for name in NAME.findall(text)} - given.keys()
 
     def keep_given(citation: re.Match[str]) -> str:
         if citation[0] in own_names:
