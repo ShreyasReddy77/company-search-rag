@@ -82,7 +82,7 @@
     qst_0053: true
     qst_0058: true
     qst_0059: true
-    qst_0065: true
+    qst_0065: false # was true, see the third reading below
     qst_0068: true
     qst_0072: true
     qst_0078: true
@@ -122,5 +122,64 @@
     qst_0389: true
     qst_0423: true
     qst_0434: true
+    qst_0435: true
+    qst_0450: false
+
+# The prompt-only version's 50 new answers, read blind in the same way: mixed with its pilot answers, two other readers. This reading finds
+# 32 of the pilot's 50 right, not 34: qst_0308 and qst_0053 are borderline.
+# Then a third reader read the 9 questions on which the two versions' new answers differed, both answers side by side, without saying which
+# version was which. It was settled before that reading that its verdict counts for both. It changed one: qst_0065 of ours is wrong too,
+# because both answers have the times and both say that the documents do not show that support sent them. So ours went from 41 to 40.
+- record_file: practice-prompt_only-e18ef513.jsonl
+  read_by: Claude, an AI model (two readers, 25 questions each, a third for 9 of them), 23 Dec 2026, blind
+  answers:
+    qst_0013: true
+    qst_0017: true
+    qst_0022: true
+    qst_0029: true
+    qst_0037: false
+    qst_0053: false
+    qst_0058: true
+    qst_0059: true
+    qst_0065: false
+    qst_0068: true
+    qst_0072: true
+    qst_0078: true
+    qst_0093: false
+    qst_0097: true
+    qst_0100: false
+    qst_0109: true
+    qst_0143: false
+    qst_0148: true
+    qst_0150: true
+    qst_0161: true
+    qst_0165: true
+    qst_0171: true
+    qst_0172: true
+    qst_0185: true
+    qst_0187: true
+    qst_0202: true
+    qst_0220: false
+    qst_0231: true
+    qst_0239: false
+    qst_0251: false
+    qst_0256: false
+    qst_0260: true
+    qst_0262: false
+    qst_0264: false
+    qst_0267: false
+    qst_0284: true
+    qst_0294: true
+    qst_0306: true
+    qst_0307: true
+    qst_0308: true
+    qst_0322: true
+    qst_0327: true
+    qst_0333: true
+    qst_0345: false
+    qst_0388: true
+    qst_0389: true
+    qst_0423: true
+    qst_0434: false
     qst_0435: true
     qst_0450: false
