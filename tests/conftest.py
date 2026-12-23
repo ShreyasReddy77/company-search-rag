@@ -1,6 +1,7 @@
 """The shared set-up: a throwaway database with a tiny company in it, a stand-in for Neon Auth, and the app."""
 
 import json
+import logging
 import os
 import threading
 import time
@@ -60,6 +61,14 @@ PROTECTED_TABLES = ["documents", "document_readers", "sandbox_changes", "audit_l
 TEST_KEY = Ed25519PrivateKey.generate()
 COOKIE_SECRET = "a secret used only by the tests, 32+ bytes"
 SIGN_IN_SECRET = "another secret used only by the tests, 32+ bytes"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def own_log_lines() -> Iterator[None]:
+    """The app puts a request ID on every log line of the process; without this, also in the test files after it."""
+    factory = logging.getLogRecordFactory()
+    yield
+    logging.setLogRecordFactory(factory)
 
 
 class KeyServer(BaseHTTPRequestHandler):
