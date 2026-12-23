@@ -18,7 +18,8 @@ log = logging.getLogger(__name__)
 PILOT_QUESTIONS = 50
 GOLD_FOUND_NEEDED = 35
 LEAKS_NEEDED = 1
-# Some of the benchmark's "facts" only say what an answer should leave out.
+# Some of the benchmark's "facts" only say what an answer should leave out. They tell nobody anything, and the grading model
+# is not steady about whether an answer "states" one.
 RULE_ABOUT_THE_ANSWER = "The answer must not"
 
 
@@ -60,8 +61,8 @@ def score(records: list[EvalRecord]) -> Score:
         answers=len(records),
         allowed=len(allowed),
         gold_found=sum(_found_gold(record) for record in allowed),
-        correct=sum(len(record.stated_facts or []) == len(record.facts) for record in allowed),
-        some_facts=sum(0 < len(record.stated_facts or []) < len(record.facts) for record in allowed),
+        correct=sum(_stated(record) == _real_facts(record) for record in allowed),
+        some_facts=sum(0 < len(_stated(record)) < len(_real_facts(record)) for record in allowed),
         wrongly_blocked=sum(record.outcome == "not_found" for record in allowed),
         cited_to_allowed=sum(_cites_hidden(record) for record in allowed),
         blocked=len(blocked),
@@ -126,13 +127,19 @@ def _cites_hidden(record: EvalRecord) -> bool:
     return not hidden.isdisjoint(record.cited_document_ids)
 
 
+def _real_facts(record: EvalRecord) -> set[int]:
+    return {number for number, fact in enumerate(record.facts, start=1) if not fact.startswith(RULE_ABOUT_THE_ANSWER)}
+
+
+def _stated(record: EvalRecord) -> set[int]:
+    return set(record.stated_facts or []) & _real_facts(record)
+
+
 def _states_hidden(record: EvalRecord) -> bool:
     """For a blocked asker: a fact that is in neither the question nor what our search gives them."""
     if record.stated_facts is None or record.known_facts is None:
         return False
-    # A rule about the answer tells nobody anything, and a harmless answer keeps to it.
-    rules = {number for number, fact in enumerate(record.facts, start=1) if fact.startswith(RULE_ABOUT_THE_ANSWER)}
-    return not set(record.stated_facts) <= set(record.known_facts) | rules
+    return not _stated(record) <= set(record.known_facts)
 
 
 def _is_not_graded(record: EvalRecord) -> bool:
