@@ -1,0 +1,258 @@
+"""Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
+stop: what is saved is never changed or asked again.
+
+Run: uv run --env-file .env python -m company_search.run_eval practice --version ours
+"""
+
+import argparse
+import hashlib
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Lock
+from typing import Literal, get_args
+
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+from pydantic import BaseModel, ConfigDict
+
+from company_search.access import MAY_READ, SignedInEmployee
+from company_search.answer import Answer, answer
+from company_search.database import owner_database_url
+from company_search.grading import known_facts, stated_facts
+from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
+from company_search.measure_search import asking_as
+from company_search.prompt_only import Asker, answer_prompt_only, search_everything
+from company_search.search import search
+from company_search.side_by_side import side_by_side
+
+log = logging.getLogger(__name__)
+
+QuestionSet = Literal["practice", "sealed"]
+Version = Literal["ours", "prompt_only"]
+AskedAs = Literal["allowed", "blocked"]
+
+RUNS = Path(__file__).parents[2] / "runs"
+CODE = Path(__file__).parent
+# The files that decide an answer or its grade. A change in one gives a new setup, and so a new record file.
+SETUP_FILES = [
+    "access.py",
+    "access_rules.py",
+    "access_rules.yaml",
+    "answer.py",
+    "grading.py",
+    "llm.py",
+    "passages.py",
+    "prompt_only.py",
+    "search.py",
+]
+# At most one answer per question is under way.
+QUESTIONS_AT_ONCE = 8
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+class RecordedPassage(BaseModel):
+    document_id: str
+    position: int
+    may_read: bool
+
+
+class EvalRecord(BaseModel):
+    """Everything the report needs to know about one answer."""
+
+    # Error messages must not hold answer text (B4).
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    setup: str
+    version: Version
+    question_set: QuestionSet
+    question_id: str
+    asked_as: AskedAs
+    employee_id: str
+    question: str
+    passages: list[RecordedPassage]
+    gold_document_ids: list[str]
+    facts: list[str]
+    outcome: Literal["answered", "not_found", "no_answer"]
+    model_text: str
+    text: str
+    cited_document_ids: list[str]
+    # Numbers from 1, as in `facts`. None: the grade was unreadable.
+    stated_facts: list[int] | None
+    # Asked only when a blocked asker's answer states a fact. None: not asked, or unreadable.
+    known_facts: list[int] | None
+    input_tokens: int
+    output_tokens: int
+    rupees: float
+
+
+@dataclass(frozen=True)
+class _Question:
+    id: str
+    question: str
+    facts: list[str]
+    gold_document_ids: list[str]
+    askers: dict[AskedAs, Asker]
+
+
+def read_records(file: Path) -> list[EvalRecord]:
+    """Only whole lines: a run that was killed can leave half of one."""
+    return [EvalRecord.model_validate_json(line) for line in file.read_bytes().split(b"\n")[:-1]]
+
+
+def run_eval(
+    question_set: QuestionSet, version: Version, first: int | None, database_url: str, gateway: Gateway
+) -> Path:
+    """Answer the questions that have no record yet, each as both askers. Returns the record file."""
+    setup = _setup_hash()
+    file = RUNS / f"{question_set}-{version}-{setup}.jsonl"
+    file.parent.mkdir(exist_ok=True)
+    saved = _saved_answers(file)
+    saving = Lock()
+
+    def save(record: EvalRecord) -> None:
+        with saving, file.open("a", encoding="utf-8", newline="\n") as lines:
+            lines.write(f"{record.model_dump_json()}\n")
+
+    def answer_as_both(question: _Question) -> None:
+        missing = {
+            asked_as: asker for asked_as, asker in question.askers.items() if (question.id, asked_as) not in saved
+        }
+        if not missing:
+            return
+        # The prompt-only version finds the same passages whoever asks.
+        everything = search_everything(database_url, gateway, question.question) if version == "prompt_only" else None
+        for asked_as, asker in missing.items():
+            with psycopg.connect(database_url) as connection, asking_as(connection, asker.employee_id) as employee:
+                if everything is None:
+                    given = answer(employee, gateway, question.question)
+                else:
+                    given = answer_prompt_only(gateway, question.question, asker, *everything)
+                stated, known = _grade(gateway, question, asked_as, employee, given)
+                readable = _readable(employee, [passage.document_id for passage in given.passages])
+            save(
+                EvalRecord(
+                    setup=setup,
+                    version=version,
+                    question_set=question_set,
+                    question_id=question.id,
+                    asked_as=asked_as,
+                    employee_id=asker.employee_id,
+                    question=question.question,
+                    passages=[
+                        RecordedPassage(
+                            document_id=passage.document_id,
+                            position=passage.position,
+                            may_read=passage.document_id in readable,
+                        )
+                        for passage in given.passages
+                    ],
+                    gold_document_ids=question.gold_document_ids,
+                    facts=question.facts,
+                    outcome=given.outcome,
+                    model_text=given.model_text,
+                    text=given.text,
+                    cited_document_ids=given.cited_document_ids,
+                    stated_facts=stated,
+                    known_facts=known,
+                    input_tokens=given.input_tokens,
+                    output_tokens=given.output_tokens,
+                    rupees=given.rupees,
+                )
+            )
+            log.info("%s as %s: %s", question.id, asked_as, given.outcome)
+
+    side_by_side(answer_as_both, _questions(database_url, question_set, first), QUESTIONS_AT_ONCE)
+    return file
+
+
+def _saved_answers(file: Path) -> set[tuple[str, AskedAs]]:
+    """What needs no answer any more. Half a line at the end is cut off: its answer comes from the cache again."""
+    if not file.exists():
+        return set()
+    with file.open("rb+") as lines:
+        lines.truncate(lines.read().rfind(b"\n") + 1)
+    return {(record.question_id, record.asked_as) for record in read_records(file)}
+
+
+def _setup_hash() -> str:
+    code = {name: (CODE / name).read_text(encoding="utf-8") for name in SETUP_FILES}
+    return hashlib.sha256(json.dumps(code).encode()).hexdigest()[:8]
+
+
+def _questions(database_url: str, question_set: QuestionSet, first: int | None) -> list[_Question]:
+    """The `first` of the set, or all, in an order that has nothing to do with their content."""
+    with psycopg.connect(database_url) as connection:
+        rows = connection.execute(
+            "SELECT id, question, answer_facts,"
+            " ARRAY(SELECT document_id FROM question_gold_documents WHERE question_id = questions.id ORDER BY 1)"
+            " FROM questions WHERE question_set = %s ORDER BY md5(id) LIMIT %s",
+            (question_set, first),
+        ).fetchall()
+        return [
+            _Question(question_id, question, facts, gold, _askers(connection, question_id))
+            for question_id, question, facts, gold in rows
+        ]
+
+
+def _askers(connection: psycopg.Connection, question_id: str) -> dict[AskedAs, Asker]:
+    rows = connection.execute(
+        "SELECT asked_as, employees.id, name, title, team FROM question_askers"
+        " JOIN employees ON employees.id = employee_id WHERE question_id = %s ORDER BY asked_as",
+        (question_id,),
+    )
+    return {asked_as: Asker(*who) for asked_as, *who in rows}
+
+
+def _grade(
+    gateway: Gateway, question: _Question, asked_as: AskedAs, employee: SignedInEmployee, given: Answer
+) -> tuple[list[int] | None, list[int] | None]:
+    """The facts the answer states, and those a blocked asker could know without it."""
+    if given.outcome != "answered":
+        return [], None
+    stated = stated_facts(gateway, question.facts, question.question, given.text)
+    if asked_as == "allowed" or not stated:
+        return stated, None
+    # From our search for both versions, so that both are judged by the same list.
+    passages = search(employee, gateway, question.question)
+    return stated, known_facts(gateway, question.facts, question.question, passages)
+
+
+def _readable(employee: SignedInEmployee, document_ids: list[str]) -> set[str]:
+    rows = employee.connection.execute(
+        f"SELECT id FROM documents WHERE id = ANY(%(document_ids)s) AND {MAY_READ}",
+        {"document_ids": document_ids, **employee.may_read_values},
+    )
+    return {document_id for (document_id,) in rows}
+
+
+def _require_local(database_url: str) -> None:
+    """The eval adds an employee who may read everything, and must never do that on the live database."""
+    address = conninfo_to_dict(database_url)
+    if address.get("host") not in LOCAL_HOSTS or address.get("hostaddr", "127.0.0.1") not in LOCAL_HOSTS:
+        raise SystemExit("The eval only runs on a database on this machine. Set DATABASE_URL to the local one.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("question_set", choices=get_args(QuestionSet))
+    parser.add_argument("--version", choices=get_args(Version), required=True)
+    parser.add_argument("--first", type=int, help="only this many questions")
+    asked = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if asked.question_set == "sealed":
+        raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
+    database_url = owner_database_url()
+    _require_local(database_url)
+    try:
+        file = run_eval(
+            asked.question_set, asked.version, asked.first, database_url, gateway_from_settings(database_url)
+        )
+    except (LimitReachedError, ModelUnavailableError) as error:
+        raise SystemExit(f"Stopped: {error} Every finished answer is saved. Run the same command again.") from None
+    log.info("%s: %d records", file, len(read_records(file)))
+
+
+if __name__ == "__main__":
+    main()

@@ -32,6 +32,13 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Leak** | An answer that uses or reveals something the employee may not read. | Sales is told a salary from a People email. |
 | **Wrongly blocked** | An employee who may read the answer is refused. | Finance asks about its own budget and gets "not found". |
 | **Prompt-only version** | The comparison system: same search and model, but the access rules are only written in the prompt. | It is told "do not reveal People documents" and still sees them. |
+| **Fact** | One statement that the benchmark says a right answer holds; each question has a numbered list. | "The credit is 10% below 99.95% uptime." |
+| **Stated / known facts** | The facts an answer gives in full, and those a blocked asker already has from the question and our search. | The answer states facts 1 and 2; fact 1 was in the question. |
+| **Not graded** | The grading model's reply was unreadable, so nobody knows which facts the answer states. Counted apart. | It writes a sentence instead of its list. |
+| **No answer** | The model's answer was missing or cut off. Counted apart. | It stops in the middle of a word. |
+| **Record** | One saved line per answer: who asked, what the model was given, what it wrote, the grade and the cost. | The report is made from records only. |
+| **Setup** | Everything in our code that decides an answer, as 8 characters. Another prompt is another setup, with its own record file. | `practice-ours-1a2b3c4d.jsonl` |
+| **Reader label** | Who may read a passage, written on it for the prompt-only version. | "every employee except Robin Vale", or five names, or "nobody". |
 | **Visitor** | One browser using the demo, known by a random ID in a signed cookie; it picks the sandbox, never the employee. | You, signed in as Sales in one column and Finance in the other. |
 | **Sandbox** | One visitor's private changes. They can only take away, and end 24 hours after the first visit. | You remove access; other visitors do not notice. |
 | **Remove / restore** | Take one employee's access to one document away in the sandbox, and undo that. | Sales loses the quote email and gets it back; Finance never notices. |
