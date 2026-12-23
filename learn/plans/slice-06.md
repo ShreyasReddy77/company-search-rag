@@ -213,7 +213,7 @@ After each round: `SELECT sum(cost) FROM model_calls WHERE provider = 'aicredits
 **Sizes for later, to be replaced by the pilot's numbers**
 - Sealed run: 1,020 answers x Rs 0.101 + grading = about Rs 120 to 160 (budget 350). The Rs 100 cap in code must rise in #8. About 870 different
   reranks = 6,300 neurons, so one day, if the vectors are copied and not made again.
-- Live site: 50 answers = about Rs 5 and 365 neurons a day. Its Rs 30 lasts about 6 full days.
+- Live site: 50 answers = about Rs 5 and 365 neurons a day. Its Rs 30 lasts about 6 full days (since C17: Rs 50, about 10 days).
 
 By hand at the end: every leak, every wrongly blocked answer, every `no_answer`, and 10 other answers from each version.
 

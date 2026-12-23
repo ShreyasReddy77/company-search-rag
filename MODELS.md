@@ -25,6 +25,8 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
 
 **aicredits.in** (from Tally's MODELS.md: its `/v1/models` and `/v1/credits`, 22 Dec 2026; read again before the pilot)
 
+- Credit expires 1 year after the top-up, no refunds, minimum top-up Rs 50, 18% GST comes off: Rs 118 paid is Rs 100 of credit
+  (aicredits.in/pricing and /refund, read 23 Dec 2026).
 - Prepaid by UPI, no card, no auto top-up. 60 requests a minute. It keeps request content for 7 days.
 - It holds the price of the longest possible answer while a call runs, so `max_tokens` is capped.
 - Each reply says what it cost in rupees (`usage.cost`).
@@ -106,7 +108,8 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
-- **Live cap (#9): 50 answers a day stays.** That is at most about Rs 5 (50 x 0.099) and 361 neurons (50 x 7.21) a day. Its Rs 30 last 6 full days.
+- **Live cap (#9): 50 answers a day stays.** That is at most about Rs 5 (50 x 0.099) and 361 neurons (50 x 7.21) a day. The visitors' pot of
+  Rs 50 (C17) lasts about 10 full days (50 / 4.95).
   Rupees run out first, not neurons.
 - One answer took 90.5 seconds, so #9 needs a time limit and a message for a slow answer.
 - **Real limits met:** none. No chat call was refused at one a second. One rerank of 151 got no usable reply and was asked again:

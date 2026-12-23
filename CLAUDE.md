@@ -1,14 +1,15 @@
 # Company Search
 
 Portfolio project 04: search with AI answers over a fictional company's email, chat and documents (EnterpriseRAG-Bench,
-MIT, synthetic), where each employee gets answers only from what they may read. Headline: leaks across all questions,
-including right after access is removed, against the same system with the rules only in the prompt.
+MIT, synthetic), where each employee gets answers only from what they may read. Headline: right, safe and fast on 510 questions,
+with "take away access" as the live proof. The same system with the rules only in the prompt is a smaller comparison (C15).
 
 ## Hard rules
 
-1. Money: only prepaid aicredits.in credit, for answers and grading (C11): Rs 100 first, under about Rs 500 in all, no card, no
-   auto top-up. Small models only: Claude Haiku 5.5 answers. Everything else stays Rs 0. Ask before anything else costs money.
-2. No real model call until he says the pilot may run. On Cloudflare's free plan, at most 75% of the daily limit.
+1. Money: only prepaid aicredits.in credit, at most Rs 350 in all, spent once (C17): no card, no auto top-up, nothing paid every
+   month. Small models only: Claude Haiku 5.5 answers. Everything else stays Rs 0. Ask before anything else costs money.
+2. Real model calls only within the rows of SPEC.md's money table; ask before passing any row. On Cloudflare's free plan, at most
+   75% of the daily limit.
 3. Real numbers only: every number comes from a saved run and the command that produced it. Wrongly blocked answers are
    published next to leaks. Never claim "unhackable".
 4. No feature outside `SPEC.md`. If the spec looks wrong, say so and wait.

@@ -116,3 +116,28 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   how often it happens.
 - **Interview:** "My first test said the simple version was fine. I published that, then asked a harder question with a new rule
   written in advance."
+
+## C15 - The headline is right, safe and fast (23 Dec, after the pilot's stop)
+- **Chosen:** correct answers, leaks next to wrongly blocked answers, and the time an answer takes, on the 510 sealed questions. The site
+  opens on one question already answered for two employees; its one big button, "take away access", is the live proof. The comparison with
+  the prompt-only version stays, smaller, with its true result, even a tie. Replaces the headline of C2 and the one C14's rule asked for.
+- **Before the final run:** 42 of 50 practice answers fully correct is the aim, 40 the minimum (33 in the pilot). Then speed: 19 of 20 typed
+  questions answered within 10 seconds, stopped at 20. A correct answer wins over a fast one.
+- **Given up:** "simple systems leak" as the story, because the pilot did not show it; a game about stealing a secret; streaming.
+- **Interview:** "My own test did not support my first headline, so I changed the headline and kept the test."
+
+## C16 - A visitor can add one thing: their own note or PDF (23 Dec)
+- **Chosen:** a short typed note, then a small PDF, with the readers the visitor picks. Only in their own sandbox, for 24 hours, behind both
+  locks. Only a PDF's text is kept, no scans, and a sample PDF is ready. Built after the main screen. Replaces "no uploads" in C3 and C4.
+- **Given up:** C8's "there is no way to write a grant down". It now holds for the company's documents only: a visitor's own document does
+  come with a list of readers, so it needs its own tests.
+- **Limit:** aicredits.in keeps what is sent for 7 days, longer than our 24 hours, so the page says "nothing private". Reading a PDF on
+  Vercel's free plan is not tried yet.
+- **Interview:** "Visitors can test the access rules with a document I have never seen."
+
+## C17 - Rs 350 in all, spent once (23 Dec)
+- **Chosen:** a hard limit of Rs 350 of credit with a row per step (`SPEC.md`, "Money"); Rs 35 is spent. Visitors' own questions come from
+  one pot of Rs 50, filled once; when it is empty, the saved answers go on working. Finished by 11 Jan 2027 with nothing cut; on 7 Jan he
+  is told if it is late, and decides. Replaces C11's "about Rs 500".
+- **Given up:** anything paid every month, bigger models, refilling the pot. At 50 answers a day it can be empty in about 10 days.
+- **Interview:** "The demo can't surprise me with a bill, and it still works on the day its money runs out."

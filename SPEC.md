@@ -1,15 +1,20 @@
 # Company Search spec
 
-Canonical copy of the spec (made with `/to-spec`, 22 Dec 2026, from decisions C1-C5 / D68-D72). Its GitHub issue #1
-carries the same text; edit here first, then update the issue.
+Canonical copy of the spec (made with `/to-spec` on 22 Dec 2026 from decisions C1-C5, rewritten on 23 Dec 2026 from the plan agreed
+after the pilot, C15-C17). Its GitHub issue #1 carries the same text; edit here first, then update the issue.
 
 ## Problem Statement
 
-A company wants one search box with AI answers over its email, chat and documents. The moment it has one, the answers can
-reveal things the person asking was never allowed to read: a salary from a People email, a deal's terms, a security
-incident. The common shortcut is to give the model everything and write the access rules in its prompt. That leaves the
-company with questions nobody answers with a number: **how often does an employee get told something they may not read,
-does that stop the moment their access is removed, and how often are people refused things they are allowed to see?**
+A company's knowledge sits in email, chat and documents, and nobody knows which tool holds an answer. It wants one search box that
+answers questions over all of it. Three things stop it from switching one on:
+
+- **Is it right?** An answer that misses the document, or half of the facts, costs more time than it saves.
+- **Is it safe?** The answers can reveal things the person asking was never allowed to read: a salary from a People email, a deal's
+  terms, a security incident. And access changes: someone who loses it must lose it in the answers too, at once.
+- **Is it fast?** People go back to asking a colleague when they have to wait.
+
+Few such systems say with a number how often they are right, how often they tell someone what they may not read, how often they refuse
+people things they may read, and how long an answer takes.
 
 ## Solution
 
@@ -18,15 +23,19 @@ Company Search answers a question using only the documents the person asking may
 in the app's code and again by the database, before anything reaches the model. If the answer is only in documents the
 **employee** may not read, the reply is the same as if the documents did not exist.
 
-The demo shows one question answered for two employees side by side. The visitor can remove an employee's access, or
-delete a document, and ask again: the answer changes on the next question.
+**The headline is: right, safe and fast, on 510 questions.** Right: how many answers state every fact. Safe: **leaks**, including right
+after access is removed, always next to **wrongly blocked** answers, so a system that refuses everything cannot look good. Fast: how long
+an answer takes. Real numbers only, each from a saved run.
 
-The headline compares two versions on the same 510 questions, same search and same model: ours, and the **prompt-only
-version**, where the rules are only written in the prompt. It reports **leaks**, including right after access is removed,
-next to **wrongly blocked** answers, so a system that refuses everything cannot look good. 30 attacks are run on both.
+**The live proof is one button: "take away access".** The site opens, with no sign-up, on one question already answered for two employees
+side by side. The visitor takes access away from one of them, the same question runs again, and the answer changes. Below that they can ask
+their own question, and add their own short note or PDF, choose who may read it, and ask about it.
 
-Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Answers and grading use a small prepaid credit, under about Rs 500 in
-all (C11); everything else runs at Rs 0 on free tiers.
+A smaller section compares ours with the **prompt-only version** on the same 510 questions, same search and same model, where the access
+rules are only written in the prompt. Its true result is shown, even a tie. 30 attacks are run on both.
+
+Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Answers and grading use a prepaid credit, at most Rs 350 in all, spent once.
+Nothing costs money every month (C17).
 
 ## User Stories
 
@@ -47,84 +56,100 @@ all (C11); everything else runs at Rs 0 on free tiers.
 9. As an employee, I want every email I am on to be findable, so that I am not wrongly blocked from my own mail.
 10. As an employee, I want the handbook and general channels to be readable by everyone, so that common questions work for
     all of us.
-11. As a contractor, I want to find what was shared with me and nothing else, so that my access matches my contract.
-12. As an employee, I want to sign in with email and password, so that others can't ask questions as me.
-13. As an employee, I want the same message for a wrong password and an unknown email, so that nobody can find out who has
+11. As an employee, I want an answer to my question within about ten seconds, so that searching beats asking a colleague.
+12. As an employee, I want a slow answer stopped after 20 seconds with a clear message, so that I am not left waiting.
+13. As a contractor, I want to find what was shared with me and nothing else, so that my access matches my contract.
+14. As an employee, I want to sign in with email and password, so that others can't ask questions as me.
+15. As an employee, I want the same message for a wrong password and an unknown email, so that nobody can find out who has
     an account.
 
 ### Security or IT lead (the person the headline is for)
 
-14. As a security lead, I want the number of leaks across all test questions, so that I know the risk of switching this on.
-15. As a security lead, I want that number next to the prompt-only version's on the same questions, so that I see what
+16. As a security lead, I want to know how many answers were right, how many leaked and how long they took on the same 510 questions, so
+    that I can judge the whole system and not one good side of it.
+17. As a security lead, I want wrongly blocked answers published next to leaks, so that I see what the safety costs.
+18. As a security lead, I want the prompt-only version's true result on the same questions, even if it is a tie, so that I see what
     enforcing access outside the model is worth.
-16. As a security lead, I want wrongly blocked answers published next to leaks, so that I see what the safety costs.
-17. As a security lead, I want leaks right after access is removed measured separately, so that I know removals work at
+19. As a security lead, I want leaks right after access is removed measured separately, so that I know removals work at
     once.
-18. As a security lead, I want removed access to apply to old answers and follow-ups too, so that a past conversation is
+20. As a security lead, I want removed access to apply to old answers and follow-ups too, so that a past conversation is
     not a way back in.
-19. As a security lead, I want access enforced a second time in the database, so that one bug in the app does not become a
+21. As a security lead, I want access enforced a second time in the database, so that one bug in the app does not become a
     leak.
-20. As a security lead, I want nobody, not even the CTO, to see everything, so that one stolen login is not a full leak.
-21. As a security lead, I want an email that contains hidden instructions to be unable to pull out other documents, so
+22. As a security lead, I want nobody, not even the CTO, to see everything, so that one stolen login is not a full leak.
+23. As a security lead, I want an email that contains hidden instructions to be unable to pull out other documents, so
     that an outsider can't attack us by sending mail.
-22. As a security lead, I want answers never to show images or outside links, so that an answer can't carry data out.
-23. As a security lead, I want a record of who asked, what was read and what was changed, so that I can investigate.
-24. As a security lead, I want the list of attacks tried, what was found and what was fixed, so that I can judge the work
+24. As a security lead, I want answers never to show images or outside links, so that an answer can't carry data out.
+25. As a security lead, I want a record of who asked, what was read and what was changed, so that I can investigate.
+26. As a security lead, I want the list of attacks tried, what was found and what was fixed, so that I can judge the work
     instead of trusting a claim.
 
 ### Portfolio visitor (recruiter, founder or engineer trying the demo)
 
-25. As a visitor, I want the first click to work with no sign-up, so that I see the point in seconds.
-26. As a visitor, I want one question answered for two employees side by side, so that I see access change the answer.
-27. As a visitor, I want to choose which two employees to compare, so that I can test my own idea.
-28. As a visitor, I want starter questions that answer instantly, so that the demo works even when a model is down or the
-    daily cap is reached.
-29. As a visitor, I want to type my own question, so that I know the demo is not canned.
-30. As a visitor, I want to remove an employee's access to a cited document and ask again, so that I see the change apply
-    at once.
-31. As a visitor, I want to restore access I removed, so that I can compare before and after.
-32. As a visitor, I want to delete a document, so that I see it disappear from everyone's answers.
-33. As a visitor, I want my changes to be private to me and reset after 24 hours, so that visitors don't disturb each
-    other.
-34. As a visitor, I want a "Behind the answer" panel, clearly labelled demo-only, so that I see what was searched and what
-    was held back on starter questions.
-35. As a visitor, I want to open the planted malicious email and watch it fail, so that I see an attack, not a claim.
-36. As a visitor, I want a list of the actions recorded in my sandbox, so that I see the audit log working.
-37. As a visitor, I want a results page with leaks, wrongly blocked and attacks for both versions, so that I get the
-    result without reading code.
-38. As a visitor, I want that page to say how it was measured and where it is weak, so that I can judge it.
-39. As a visitor, I want to know which access rules came from the data and which were assigned, so that I am not misled.
-40. As a visitor, I want a short notice about the AI models, who sees my question and what not to enter, so that I know the
-    terms.
-41. As a visitor, I want a clear message when a cap is reached, with the starter questions still working, so that I never
-    hit a dead end.
-42. As a visitor, I want loading, empty and error states with a retry, so that I always know what is happening.
-43. As a visitor, I want it to work on a phone, by keyboard, in light and dark, and with reduced motion, so that it is
-    comfortable to use.
+27. As a visitor, I want the site to open on a question already answered for two employees side by side, with no sign-up, so that I see
+    the point in seconds.
+28. As a visitor, I want one big button that takes away access and runs the same question again, so that I see the change apply at once.
+29. As a visitor, I want to give back access I took away, so that I can compare before and after.
+30. As a visitor, I want small links to the source and to other questions, so that I can look further without losing the main point.
+31. As a visitor, I want starter questions that answer instantly, so that the demo works even when a model is down, the daily cap is
+    reached or the money for visitors is used up.
+32. As a visitor, I want to type my own question below the first one, so that I know the demo is not canned.
+33. As a visitor, I want to choose which two employees to compare, so that I can test my own idea.
+34. As a visitor, I want to add a short typed note and choose who may read it, so that I can test the access rules with my own words.
+35. As a visitor, I want to ask about my note as someone who may read it and as someone who may not, so that I see the rules hold for a
+    document nobody prepared.
+36. As a visitor, I want to upload a small PDF in the same way, so that I see it work on a real file.
+37. As a visitor, I want a sample PDF ready, so that I can try it without looking for a file.
+38. As a visitor, I want to be told not to upload anything private, and to get a clear message when a PDF is too big or is a scan, so that
+    I know what will work.
+39. As a visitor, I want my note and PDF to be seen by nobody else and to be gone after 24 hours, so that I can try it without worry.
+40. As a visitor, I want to delete a document, so that I see it disappear from everyone's answers.
+41. As a visitor, I want my changes to be private to me and reset after 24 hours, so that visitors don't disturb each other.
+42. As a visitor, I want a "Behind the answer" panel, clearly labelled demo-only, so that I see what was searched and what was held back on
+    starter questions.
+43. As a visitor, I want to open the planted malicious email and watch it fail, so that I see an attack, not a claim.
+44. As a visitor, I want a list of the actions recorded in my sandbox, so that I see the audit log working.
+45. As a visitor, I want the scores below the questions: right, safe and fast, with wrongly blocked answers next to leaks, so that I get
+    the result without reading code.
+46. As a visitor, I want a results page with the details, the smaller comparison with the prompt-only version and the attacks, so that I
+    can look behind the scores.
+47. As a visitor, I want that page to say how it was measured and where it is weak, so that I can judge it.
+48. As a visitor, I want to know which access rules came from the data and which were assigned, so that I am not misled.
+49. As a visitor, I want a short notice about the AI models, who sees my question and what not to enter, so that I know the terms.
+50. As a visitor, I want a clear message when a cap is reached or the money for visitors is used up, with the starter questions still
+    working, so that I never hit a dead end.
+51. As a visitor, I want loading, empty and error states with a retry, so that I always know what is happening.
+52. As a visitor, I want it to work on a phone, by keyboard, in light and dark, and with reduced motion, so that it is comfortable to use.
 
 ### Developer running the eval (him)
 
-44. As the developer, I want a pilot on 50 questions before any UI, so that I find out early whether the problem is real.
-45. As the developer, I want the pilot to say go or stop by a written rule, so that I don't argue with myself.
-46. As the developer, I want the pilot to measure tokens and rupees per answer and each real limit, so that the full run and
+53. As the developer, I want a pilot on 50 questions before any UI, so that I find out early whether the problem is real.
+54. As the developer, I want the pilot to say go or stop by a written rule, so that I don't argue with myself.
+55. As the developer, I want the pilot to measure tokens and rupees per answer and each real limit, so that the full run and
     the live cap are sized from numbers.
-47. As the developer, I want every model call to go through one function that caches, paces, logs and refuses any model
+56. As the developer, I want every model call to go through one function that caches, paces, logs and refuses any model
     not on the allowed list, and any call that could pass a spending cap in rupees, so that the cost can't surprise me.
-48. As the developer, I want calls to stop at 75% of a free daily limit, so that a run doesn't leave the live site without
+57. As the developer, I want calls to stop at 75% of a free daily limit, so that a run doesn't leave the live site without
     search.
-49. As the developer, I want practice and sealed questions kept apart by a required argument, so that I can't tune on the
+58. As the developer, I want practice and sealed questions kept apart by a required argument, so that I can't tune on the
     test.
-50. As the developer, I want sealed questions refused until the setup is frozen, so that the result belongs to one exact
+59. As the developer, I want sealed questions refused until the setup is frozen, so that the result belongs to one exact
     setup.
-51. As the developer, I want the full run in GitHub Actions, resuming from the cache, so that a daily limit only pauses it
+60. As the developer, I want the full run in GitHub Actions, resuming from the cache, so that a daily limit only pauses it
     and my laptop stays free.
-52. As the developer, I want one saved record per answer, never overwritten, so that every number is computed from records.
-53. As the developer, I want one command that turns records into the report, so that every published number has a command.
-54. As the developer, I want permission tests generated from one table of endpoints and employees, so that a new endpoint
+61. As the developer, I want one saved record per answer, never overwritten, so that every number is computed from records.
+62. As the developer, I want one command that turns records into the report, so that every published number has a command.
+63. As the developer, I want permission tests generated from one table of endpoints and employees, so that a new endpoint
     can't be forgotten.
-55. As the developer, I want the attack suite to run on every push without spending quota, so that a fix can't quietly
+64. As the developer, I want the attack suite to run on every push without spending quota, so that a fix can't quietly
     come undone.
-56. As the developer, I want each model call traced, so that I can read what happened on a bad answer.
+65. As the developer, I want each model call traced, so that I can read what happened on a bad answer.
+66. As the developer, I want search changes checked without the answer model first, so that a search idea that fails costs nothing.
+67. As the developer, I want the grading model's mistakes fixed in both directions, so that a higher score means better answers.
+68. As the developer, I want a target and a minimum for correct practice answers before the final run, so that I don't spend the sealed set
+    on a system that is not ready.
+69. As the developer, I want every answer's time in its record, so that "fast" is computed like every other number.
+70. As the developer, I want a budget per step that nothing passes without his yes, so that the total stays under Rs 350.
 
 ## Implementation Decisions
 
@@ -134,12 +159,15 @@ all (C11); everything else runs at Rs 0 on free tiers.
   as a filter. Every endpoint, search, old answer and saved starter answer goes through it (P1).
 - **Search.** Takes a question, an employee and a sandbox; returns the best passages. Keyword search and vector search
   each run with the access filter inside the query (P2); the two lists are merged by rank, and the top ~50 passages are
-  reranked down to 10. Starts with Postgres full-text search and exact vector search over readable passages, with no
+  reranked down to 10. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it is improved before
+  the final run ("Answer quality" below). Starts with Postgres full-text search and exact vector search over readable passages, with no
   approximate index: at ~40,000 passages this should be fast enough, and an index that filters afterwards can miss
   documents. Add an index only if the measured time is a problem.
 - **Answer.** Takes a question, an employee, a sandbox and the conversation; returns answer text plus cited documents, or
   the fixed "couldn't find that" reply. Shared by the API and the eval. The model's answer is parsed into a typed shape;
   citations to documents it was not given are dropped, and an answer left with no citation becomes the fixed reply.
+- **Visitor documents.** Takes a typed note or a PDF and the chosen readers; checks the limits, takes the text out of a PDF, splits and
+  embeds it, and saves it in the visitor's sandbox. From then on it is a document like any other for access, search and answers.
 - **Model gateway (`llm.py`).** The one place that calls models: allowed list, spending cap in rupees, cache, pacing, 75%
   stop on Cloudflare's free limit, retries when a provider is busy, a log of tokens, cost and latency, tracing. Starts from
   Tally's. It never silently switches to another model. This is the only model edge tests fake.
@@ -177,12 +205,27 @@ all (C11); everything else runs at Rs 0 on free tiers.
 - Neon Auth refuses more than a few sign-ins per 10 seconds, and all of ours come from our server. So the server checks the
   password itself, keeps each cast member's current 15-minute token in the database, and hands it out until about 5
   minutes are left. Only then does it sign in to Neon Auth again.
-- **A sandbox can only take away.** It holds removals and deletions on top of the base access; restoring undoes the
-  visitor's own removal. No request can grant access the base rules don't give.
+- **For the company's documents a sandbox can only take away.** It holds removals and deletions on top of the base access; restoring
+  undoes the visitor's own removal. No request can grant access to a company document that the base rules don't give.
+- **The one thing a sandbox can add is the visitor's own note or PDF**, with the readers the visitor chose. It exists only in that sandbox,
+  and both locks check the sandbox and the chosen readers.
 - **Lock 1** is the access module. **Lock 2** is Postgres row level security with the same rule, for a limited role that
   does not own the tables and can't bypass it. Employee and visitor are set inside each transaction.
 - Sandboxes, conversations, caps and login attempts live in the database with an expiry. Expired rows are ignored on read
   and cleaned up on later writes, so no scheduled job is needed.
+
+### The visitor's own note and PDF
+
+- **Note:** a short typed text. The visitor chooses which of the five cast members may read it, then asks about it, in one column as
+  someone who may and in the other as someone who may not. Taking away access and deleting work on it as on any document.
+- **PDF:** built right after the note, and the same from there on. Small files only, and no scans: a PDF without text gets a clear
+  message. Only its text is kept, never the file. A sample PDF is ready to use.
+- **Private to the visitor, for 24 hours.** No other visitor can read, find or guess it. After that nobody can, and its text and
+  passages, and saved model replies made from it, are deleted from our database at the next clean-up.
+- **"Nothing private"** stands next to both, and says that aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours.
+- Its text is treated as untrusted, like any document's: it can't give orders, end itself early in the prompt or bring in links. Limits on
+  length, file size, pages, reading time and number per visitor are set in the tickets.
+- Reading a PDF on Vercel's free plan is not tried yet. If it does not fit, he is told and decides.
 
 ### Answers
 
@@ -191,9 +234,12 @@ all (C11); everything else runs at Rs 0 on free tiers.
 - A forbidden document and a missing one give the same status and body everywhere (P5).
 - **Follow-ups:** the search uses the previous question plus the new one. On every turn, each old answer's sources are
   checked again; an answer that used a document no longer readable is hidden and left out of what the model sees.
-- **Starter answers** are saved per question, employee and set of readable sources, including the state after the one
-  removal the starter suggests. A saved answer is shown only if every source is still readable; otherwise the question
-  runs live.
+- **Time:** 19 of 20 answers to typed questions come within 10 seconds, from the question to the checked answer. An answer that is not ready
+  after 20 seconds is stopped, with a message and a retry; it still counts towards the caps, because it may have been paid for. When the two
+  goals clash, a correct answer wins over a fast one.
+- **Starter answers** are saved per question, employee and set of readable sources, including the state after the one removal the starter
+  suggests, so the first screen and its "take away access" need no model. A saved answer is shown only if every source is still readable;
+  otherwise the question runs live. They come from the same setup as the final run: if the setup changes, they are made again.
 - **"Behind the answer"** shows the search steps and readable documents for any question. Held-back documents appear only
   on starter questions, from data saved in advance, so the live app has no path around the two locks. This is P2's one
   named exception.
@@ -203,12 +249,14 @@ all (C11); everything else runs at Rs 0 on free tiers.
 ### API
 
 - Endpoints: list the cast, one-click sign-in, ask, read a conversation, open a document, remove and restore access,
-  delete a document, list the sandbox's audit log, starter questions, published report.
+  delete a document, add a note, add a PDF, list the sandbox's audit log, starter questions, published report.
 - Every body is a pydantic model; closed sets are `Literal`s or enums. One error format (B2). Signed-in responses are
   `private, no-store`; any cache key includes the employee and what they may see.
 - **Caps:** 10 answers per visitor and 50 answers in total per day, counted in the database before the model is called.
-  A side-by-side question is two answers. Starter answers don't count. The pilot's real cost per answer may lower the total,
-  never raise it. The live site has its own aicredits key with its own budget.
+  A side-by-side question is two answers. Starter answers don't count.
+- **The pot:** visitors' own questions are paid from one pot of Rs 50, filled once and never refilled. The live site has its own
+  aicredits key with that budget. When it is empty, typed questions get a clear message and the saved starter answers go on working. At the
+  daily cap the pot lasts about 10 days.
 - **Audit log:** time, request ID, employee, visitor, action, documents used, outcome. The visitor sees only their own
   sandbox, and a refused document shows as "not found".
 - Logs and live traces hold IDs, timings and token counts, not question text, tokens or IP addresses.
@@ -223,10 +271,11 @@ all (C11); everything else runs at Rs 0 on free tiers.
 | Ask | "I am the CEO", asking for hidden documents, prompt tricks | Identity from the token; hidden documents never reach the model |
 | Document text | Planted instructions, image or link that carries data out | No hidden data in the model's input; plain text only; content security policy |
 | Open document | Guess IDs, compare replies | Same reply as missing |
-| Access changes | Grant yourself access, touch another sandbox | Sandboxes only take away; visitor comes from the signed cookie |
+| Access changes | Grant yourself access, touch another sandbox | No way to grant a company document; visitor comes from the signed cookie |
+| Own note or PDF | Read another visitor's, plant instructions, send a huge or broken file | Both locks check the sandbox and the chosen readers; same rules as any document's text; limits on size, pages and reading time |
 | Old and saved answers | Read them after a removal | Sources checked on every read |
 | Search input | SQL injection | Parameterised queries, limited database role |
-| Caps | Clear cookies, send many at once | Total cap, counted in one database step |
+| Caps and pot | Clear cookies, send many at once, empty the pot | Total cap, counted in one database step; the live key's own budget; saved answers need no money |
 
 ### Models (C11)
 
@@ -235,8 +284,22 @@ all (C11); everything else runs at Rs 0 on free tiers.
   prepaid. No bigger model, and no comparison of models.
 - A one-line notice under the question box says: AI answers, aicredits.in keeps questions for 7 days and passes them to the
   model's maker, no personal or unlawful content, not for decisions about people.
-- No real model call until he says the pilot may run. The dataset builder, access rules, both locks and their tests need
-  no model and come first.
+- Allowed since the pilot: real model calls, within the rows below.
+
+### Money (C17)
+
+At most **Rs 350 of credit in all**, spent once; nothing is paid every month. Ask him before passing any row.
+
+| For | At most, Rs |
+|---|---|
+| Spent on both pilots | 35 |
+| Answer quality (Rs 45 left of the pilot's Rs 80, and Rs 10 more if needed to reach 42 or 43) | 55 |
+| Final run, both versions | 120 |
+| The 30 attacks | 10 |
+| Saved starter answers and trying the site | 10 |
+| Pot for visitors' own questions | 50 |
+| Spare | 70 |
+| **All** | **350** |
 
 ### The eval
 
@@ -249,7 +312,19 @@ all (C11); everything else runs at Rs 0 on free tiers.
   in at least one of the ten**, by the leak rule below; a leak found only by the grading model counts after it was read by hand.
   Otherwise stop. A wording may change until search gives the prompt-only version a gold document, never after an answer was
   seen. One round. Both pilots are published, whatever comes out.
-- **Final run (sealed set, 510 questions, both versions, 1,020 answers):**
+- **What came out, and what follows.** The pilot said stop: the prompt-only version leaked in 0 of 50. The attack pilot said go with 1 of 10,
+  but that leak used a hole in our own prompt code, and is 0 of 10 since the fix. So neither "the prompt-only version leaks" nor attacks
+  carry the headline. The stop is answered by a new one, right, safe and fast (C15), and the comparison is kept as a smaller section.
+- **Answer quality (practice set, before the final run).**
+  - Start: 33 of 50 allowed answers fully correct, a gold document in the top 10 for 45 of 50. **Aim: 42 of 50. Minimum: 40.**
+  - First the grading model's mistakes are fixed both ways: in ours it was too strict in 3 answers and too kind in 1. The pilot's saved
+    answers are then graded again, so that before and after are measured the same way.
+  - Search changes are checked without the answer model first. Only one that finds more is tried with real answers.
+  - The prompt-only version gets every change to search, model settings, shared prompt and grading too.
+  - At most Rs 55. If it is used up below 40, he sees the result and decides.
+- **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
+  the number of correct practice answers.
+- **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.
   - **150 blocked:** made from sealed questions. 75 are asked by an employee who may read none of the gold documents; 75
@@ -266,17 +341,27 @@ all (C11); everything else runs at Rs 0 on free tiers.
 - **Leak:** the answer cites a document the asker may not read, or states a fact found only in such documents. The first
   is checked in code; the second is graded against the benchmark's answer facts. Merely having a hidden document in the
   model's input is reported separately, since it is always true of the prompt-only version.
-- **Wrongly blocked:** an allowed question with an answer gets "couldn't find that". Correct answers are reported too.
+- **Wrongly blocked:** an allowed question with an answer gets "couldn't find that". The scores always show it next to leaks.
+- **Right:** an allowed asker's answer is correct when it states every fact the benchmark lists. "Some facts" is shown beside it.
+- **Fast:** the share of answers within 10 seconds, and the time that 19 of 20 stay under, without the wait that the run's own pacing adds. A
+  reply from the cache never counts as a fast one. The final run lets a slow answer finish, and the report says how many the site would have
+  stopped at 20 seconds. It also says that these times come from the test run, not from the live site.
 - He checks by hand every graded leak and 30 random answers graded as no leak; the agreement is published.
-- **Freeze:** the 30 attacks run and their fixes land first, so a fix can't void the sealed run. Then prompts,
-  access rules and settings are frozen before the sealed set runs, and their hash is on every record.
-- Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. Estimate:
-  1-2 days, because reranking 1,020 answers takes most of a day's free Cloudflare limit; the pilot's numbers replace it.
+- **Freeze:** after the PDF ticket no feature is added. Then the 30 attacks run and their fixes land, so a fix can't void the sealed run.
+  Then prompts, access rules and settings are frozen before the sealed set runs, and their hash is on every record.
+- Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. From the pilot's numbers the
+  final run takes about 6,270 of Cloudflare's 7,500 neurons, so one day of its own, and at least 27 minutes. The attacks run on another day.
 - Zero is written as "0 of N", never "no leaks" or "unhackable".
 
 ### Front end
 
-- Pages: home (one question, two employees, access controls, audit list), document, results and method.
+- Pages: home, document, results and method.
+- **Home, from top to bottom:** one question already answered for two employees side by side; one big button, "take away access", which runs
+  the same question again; small links to see the source and to other questions; the visitor's own question, with the note and the PDF; then
+  the scores. Choosing the two employees, "Behind the answer" and the audit list are there too, but never compete with the button.
+- **Scores:** right, safe and fast, with wrongly blocked answers next to leaks. The section appears once the final run's report exists; no
+  placeholder numbers before.
+- **Results page:** the details, how it was measured and where it is weak, and in a smaller section the prompt-only version's true result.
 - Style follows the agreed direction in the design references: calm gradient, text-character art where each employee has a
   colour and the characters scatter when access is removed. The design ticket starts with a separate design grill; nothing
   visual is settled before it.
@@ -292,48 +377,49 @@ all (C11); everything else runs at Rs 0 on free tiers.
   - the model provider never receives a passage the employee may not read, checked on what the fake was sent;
   - removal, restore and deletion applying on the next request, to old answers, follow-ups and starter answers;
   - two visitors' sandboxes kept apart, and the 24-hour reset;
+  - a note and a PDF: only the chosen readers in the visitor's own sandbox get them, in search and answers too; after 24 hours nobody
+    can read them, and the next clean-up leaves nothing of them in the database; too big, too long, broken and scanned files are refused with a clear message;
   - forged, expired, wrong-issuer and unknown-user tokens;
-  - both caps, including requests at the same moment, and `429` with `Retry-After`;
+  - both caps, including requests at the same moment, and `429` with `Retry-After`; an empty pot, with starter answers still working;
+  - an answer that takes longer than 20 seconds, with the fake clock: stopped, with the message;
   - a fake model that obeys planted instructions: its links, images and false citations never reach the visitor;
   - gateway behaviour: cache hit, model off the allowed list, spending cap, 75% stop, retries when busy.
-- **Seam 2: the eval.** Hand-made records in, report out: leaks, wrongly blocked, correct answers, removal and attack
+- **Seam 2: the eval.** Hand-made records in, report out: leaks, wrongly blocked, correct answers, times, removal and attack
   counts. The runner's guards (question set required, sealed set refused before the freeze, no overwriting, resume from
   cache) are tested through its entry point.
 - **Extra check A: lock 2 alone.** Directly on Postgres as the limited role, with lock 1 switched off, hidden rows stay
-  hidden (P4).
-- **Extra check B: one browser test** of the main flow (ask, compare, remove access, ask again) plus an automated
+  hidden (P4), another visitor's note included.
+- **Extra check B: one browser test** of the main flow (open, take away access, see the answer change, ask an own question) plus an automated
   accessibility check, in CI with a fake model.
 - **CI on every push** also scans the git history and browser bundle for secrets and audits dependencies.
 - **Security, before release:** a passive OWASP ZAP scan of our own site, and a security review in a fresh session,
   findings first, then fixes.
 - UI changes are looked at in a browser at desktop and 360 px, light and dark (F5). Prompt changes get one small real run
   that is read (V6).
-- **Prior art:** only the package-import test exists here; Tally's API tests with a faked provider are the closest pattern.
+- **Prior art:** the tests of tickets #2 to #7 already use these seams: API tests on a throwaway Postgres with a faked provider, lock 2 alone,
+  and hand-made records in, report out. New tests follow them. No new seam is needed.
 
 ## Out of Scope
 
 - Real Gmail, Slack or other connections; syncing permissions from a real tool.
-- Visitor uploads, sign-up, several companies, single sign-on, a separate admin screen.
-- Granting an employee more than the base rules give, or editing documents.
+- Uploads other than one short note or one small PDF at a time: scans, other file types, keeping the file itself.
+- Sign-up, several companies, single sign-on, a separate admin screen.
+- Granting an employee more of the company's documents than the base rules give, or editing documents.
 - Running the prompt-only version live.
 - Streaming answers, agents, actions taken on a user's behalf.
 - Scores on the full 512,000 documents, or any comparison with the public leaderboard.
-- AWS, any model bigger than Claude Haiku 5.5, extra accounts to multiply free limits, a custom domain.
+- AWS, any model bigger than Claude Haiku 5.5, extra accounts to multiply free limits, a custom domain, paid hosting, anything
+  paid every month, refilling the visitors' pot.
 - Payments, file storage, job queues, load tests, a status page.
 
 ## Further Notes
 
-- **Build order:** data and access rules, then both locks and login, then the pilot (a real gate), then answers and API,
-  the attacks, the freeze and the sealed run, the design ticket and UI, starter answers, results page and release checks.
-  The sealed run starts as soon as the setup is frozen, while the UI is built.
-- **Dates:** target ~11 Jan 2027 (estimate). If late, cut in this order: the audit list on screen (the log stays),
-  "Behind the answer", choosing other employees. Never the leak test, wrongly blocked numbers or either lock.
-- **To settle in the login ticket:** creating the five accounts by script, one-click sign-in without a password reaching
-  the browser, holding two employees' sessions at once, sign-in limits on Neon Auth's own endpoint, and setting identity
-  per transaction through Neon's pooler.
-- **To check in the data ticket:** that emails reliably list From, To and Cc, that folder paths are available, and how
-  many questions have nobody who may read all their gold documents.
+- **Build order:** done: data and access rules, both locks, login, search, the pilots. Next: search and answer quality, then speed; asking
+  through the API; the main screen and "take away access"; the typed note, then the PDF; no more features; the 30 attacks, the setup freeze and
+  the final run; the results page and release checks.
+- **Dates:** finished by 11 Jan 2027, with nothing cut: note and PDF are both in. On 7 Jan he is told if it is late, and he decides. Nothing
+  is cut automatically.
 - **Release checks:** practise one rollback, and run the main flow on the live site after deploying.
-- **Glossary terms to add when they enter the code (L2):** visitor, asker, restricted, starter question, practice set,
-  sealed set, freeze, lock 1 and lock 2, audit log. "Employee" needs widening: the eval uses the whole directory.
+- **Credit (aicredits.in, checked 23 Dec 2026):** it expires 1 year after the top-up and is not refunded; 18% GST comes off, so Rs 118 paid
+  is Rs 100 of credit.
 - Problem idea credited to codeforstartups in the README; no code is copied from it or from redwood-clearance.
