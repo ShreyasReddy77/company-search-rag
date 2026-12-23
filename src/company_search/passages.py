@@ -67,18 +67,22 @@ def embed_passages(connection: psycopg.Connection, gateway: Gateway) -> int:
     ).fetchall()
     # One connection can't hold two transactions at once.
     saving = Lock()
+    filled = 0
 
     def fill(rows: list[tuple[str, int, str, str]]) -> None:
+        nonlocal filled
         vectors = gateway.embed_passages([(title, content) for _, _, title, content in rows])
-        with saving, connection.transaction(), connection.cursor() as cursor:
-            cursor.executemany(
-                "UPDATE passages SET embedding = %s::vector WHERE document_id = %s AND position = %s",
-                [
-                    (str(vector), document_id, position)
-                    for vector, (document_id, position, _, _) in zip(vectors, rows, strict=True)
-                ],
-            )
-        log.info("Vectors filled: %d more", len(rows))
+        with saving:
+            with connection.transaction(), connection.cursor() as cursor:
+                cursor.executemany(
+                    "UPDATE passages SET embedding = %s::vector WHERE document_id = %s AND position = %s",
+                    [
+                        (str(vector), document_id, position)
+                        for vector, (document_id, position, _, _) in zip(vectors, rows, strict=True)
+                    ],
+                )
+            filled += len(rows)
+            log.info("Vectors filled: %d of %d", filled, len(empty))
 
     calls = [empty[start : start + PASSAGES_PER_CALL] for start in range(0, len(empty), PASSAGES_PER_CALL)]
     side_by_side(fill, calls, CALLS_AT_ONCE)

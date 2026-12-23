@@ -74,6 +74,12 @@ One of the 28 answers was cut off at the limit then in use, 2,000 tokens, so the
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, input_tokens > 1000 AS long, count(*), round(avg(cost)::numeric, 3) AS each, round(avg(input_tokens)) AS tokens_in, round(avg(output_tokens)) AS tokens_out, max(output_tokens) AS most_out, round(avg(latency_seconds)::numeric, 1) AS seconds FROM model_calls WHERE started_at < '2026-12-23 07:00Z' GROUP BY 1, 2 ORDER BY 1, 2"
 ```
 
+All 36,912 passages took 370 calls, 1,772 neurons and 2 min 51 s from the first call's start to the last one's, without a refusal:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT count(*) AS calls, round(sum(cost)) AS neurons, max(started_at) - min(started_at) AS time FROM model_calls WHERE model LIKE '%gemma%' AND started_at BETWEEN '2026-12-23 07:00Z' AND '2026-12-23 07:04Z'"
+```
+
 The most one rerank of 50 passages used is 7.24 neurons:
 
 ```powershell
