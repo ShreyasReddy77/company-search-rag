@@ -8,7 +8,7 @@ a hint, and he picks by eye from real screens, never from words.
 **Home page: [Daylight Underwater Footer](https://vibrant.design/feed/w5bacz0-daylight-underwater-footer-explorations)**
 (Putri Karunia). His condition: it must not strain the eyes.
 - Huge light serif word standing in water; the letters are filled with the same moving water and sink at the waterline.
-- Drawn look: flat painted patches with thin blue outlines, green and coral accents, pale empty air above (ours is not white, see below).
+- Drawn look: flat painted patches with thin blue outlines, green and coral accents, pale empty air above.
 - Slow moving surface, thin shafts of light fanning down, glints, rocks at the sides, a light net on the sand.
 
 **Motion: [Lusion, About us](https://lusion.co/about)** ([listing](https://vibrant.design/website/owxggkd-lusion-s-about-us-page))
@@ -22,7 +22,9 @@ a hint, and he picks by eye from real screens, never from words.
 - One light = one document that employee may really read (counts from `document_readers`). The gold light is the document that
   holds the answer; only the employee who may read it has it.
 - "Take away access": those lights come loose, drift off and go out, the beam dims, the answer changes. "Give it back" gathers them.
-- Easy on the eyes: no white background (his word, 23 Dec; the sky colour is his pick), softer colours than the reference, slow movement, no flashing, text only on calm
+- Name: **Waterline** (his pick, 23 Dec). Sky: the pale off-white one, dark water below (his last word, 23 Dec, after
+  "no white background" and Dusk).
+- Easy on the eyes: the sky is never pure white, softer colours than the reference, slow movement, no flashing, text only on calm
   areas, a "Still the water" button, a still picture when reduced motion is on.
 - Must not look or sound like a common portfolio project, nor like Tally, Gatekeeper or StoreScout.
 
@@ -33,6 +35,6 @@ a hint, and he picks by eye from real screens, never from words.
 
 ## For the design ticket (#10)
 
-A throwaway sample exists outside the repo (path in `PROGRESS.md`). Still open there: a dark version, the box for typed
+A throwaway sample exists outside the repo (path in `PROGRESS.md`). Still open there: the box for typed
 questions, where sources and scores go, a small phone (360 x 640) needs a short scroll to reach the button, frame rate on a
 real phone, and what "take away access" removes (the sample removes all of one employee's email).
