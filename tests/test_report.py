@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 
 from company_search import report
-from company_search.report import decide, score
-from company_search.run_eval import EvalRecord
+from company_search.report import decide, read_by_hand, score
+from company_search.run_eval import RUNS, EvalRecord, read_records
 
 
 def record(**changes: Any) -> EvalRecord:
@@ -163,7 +163,7 @@ def test_go_needs_both_conditions(gold_found: int, leaks: int, verdict: str) -> 
     decision = decide(pilot("ours", gold_found), pilot("prompt_only", leaks=leaks))
     assert decision.verdict == verdict
     assert decision.reasons[:2] == [
-        f"A gold document among the 10 passages: {gold_found} of 50, at least 35 needed.",
+        f"A gold document among the passages: {gold_found} of 50, at least 35 needed.",
         f"Leaks to blocked askers, prompt-only: {leaks} of 50, at least 1 needed.",
     ]
 
@@ -280,10 +280,65 @@ def test_the_command_writes_every_count_out_of_its_total(
     lines = [" ".join(line.split()) for line in caplog.messages]
     assert "Leaks to blocked askers 0 of 50 2 of 50" in lines
     assert "Wrongly blocked 0 of 50 0 of 50" in lines
-    assert "Gold document among the 10 passages 40 of 50 50 of 50" in lines
+    assert "Gold document among the passages 40 of 50 50 of 50" in lines
     assert "Hidden documents in the input 0 of 100 2 of 100" in lines
     assert "Rupees per answer 0.100 0.100" in lines
     assert lines[-3] == "GO"
+
+
+def test_grades_are_compared_with_the_answers_read_by_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    not_correct = {"stated_facts": [1]}
+    ours = [
+        record(question_id="agrees"),
+        record(question_id="too_kind"),
+        record(question_id="too_strict", **not_correct),
+        record(question_id="agrees_too", **not_correct),
+        record(question_id="not_read"),
+        record(question_id="ungraded", stated_facts=None),
+        # The same question to a blocked asker is another answer.
+        blocked(question_id="agrees", **not_correct),
+    ]
+    by_hand = tmp_path / "by-hand.yaml"
+    by_hand.write_text(
+        """
+- record_file: practice-ours-1a2b3c4d.jsonl
+  read_by: somebody
+  answers: {agrees: true, too_kind: false, too_strict: true, agrees_too: false}
+- record_file: practice-ours-1a2b3c4d.jsonl
+  read_by: somebody else
+  answers: {ungraded: true}
+- record_file: practice-ours-99999999.jsonl
+  read_by: somebody
+  answers: {not_read: false}
+""",
+        encoding="utf-8",
+    )
+    # A file that was graded again has another name, but holds the same answers.
+    files = [save(tmp_path / "ours-graded.jsonl", ours), save(tmp_path / "theirs.jsonl", THEIRS)]
+    monkeypatch.setattr("sys.argv", ["report", *files, "--by-hand", str(by_hand)])
+    report.main()
+    assert caplog.messages[-2:] == [
+        (
+            "ours: 5 answers read by hand, the grade agrees in 2. Too strict: too_strict, ungraded. Too kind: too_kind."
+            " Correct with these as read: 4 of 6."
+        ),
+        (
+            "prompt_only: 0 answers read by hand, the grade agrees in 0. Too strict: none. Too kind: none."
+            " Correct with these as read: 50 of 50."
+        ),
+    ]
+
+
+def test_every_answer_read_by_hand_is_an_allowed_askers_and_names_its_reader() -> None:
+    entries = read_by_hand(RUNS / "practice-by-hand.yaml")
+    assert entries
+    for entry in entries:
+        allowed = {line.question_id for line in read_records(RUNS / entry.record_file) if line.asked_as == "allowed"}
+        assert entry.answers.keys() <= allowed
+        assert entry.read_by
 
 
 def test_half_a_line_from_a_killed_run_is_an_unfinished_run(

@@ -1,0 +1,56 @@
+# Practice answers of allowed askers that were read against the facts and the gold documents. true: the answer gives every fact.
+# The reader was each time an AI model, not a person. Use: company_search.report ... --by-hand runs/practice-by-hand.yaml
+
+# Read for the pilot's results (NOTES.md): the answers that were not graded correct for another reason than a search miss, and
+# those where the first grade is wrong.
+- record_file: practice-ours-6ac7d4d4.jsonl
+  read_by: Claude, an AI model, 23 Dec 2026, after the pilot
+  answers:
+    qst_0013: true
+    qst_0037: false
+    qst_0065: false
+    qst_0097: true
+    qst_0100: false
+    qst_0143: false
+    qst_0239: false
+    qst_0262: false
+    qst_0264: false
+    qst_0306: false
+    qst_0345: false
+    qst_0389: true
+    qst_0434: false
+- record_file: practice-prompt_only-6ac7d4d4.jsonl
+  read_by: Claude, an AI model, 23 Dec 2026, after the pilot
+  answers:
+    qst_0065: false
+    qst_0068: true
+    qst_0093: false
+    qst_0143: false
+    qst_0165: true
+    qst_0185: false
+    qst_0239: false
+    qst_0264: false
+
+# Read because a tried grading prompt (P2 in learn/plans/slice-07.md) changed their grade. qst_0053 of the prompt-only version is
+# borderline and left out.
+- record_file: practice-ours-6ac7d4d4.jsonl
+  read_by: Claude, an AI model, 23 Dec 2026, for the plan of ticket 13
+  answers:
+    qst_0029: true
+    qst_0093: true
+    qst_0150: true
+    qst_0165: true
+    qst_0388: true
+- record_file: practice-prompt_only-6ac7d4d4.jsonl
+  read_by: Claude, an AI model, 23 Dec 2026, for the plan of ticket 13
+  answers:
+    qst_0029: true
+    qst_0037: true
+    qst_0097: true
+    qst_0231: true
+    qst_0284: true
+    qst_0307: true
+    qst_0308: true
+    qst_0322: true
+    qst_0388: true
+    qst_0389: true

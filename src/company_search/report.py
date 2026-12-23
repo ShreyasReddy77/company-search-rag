@@ -1,6 +1,7 @@
 """Turns saved records into counts, and a pilot's two record files into GO or STOP. Uses no model and no database.
 
 Run: uv run python -m company_search.report runs/practice-ours-SETUP.jsonl runs/practice-prompt_only-SETUP.jsonl
+With --by-hand runs/practice-by-hand.yaml it also compares the grades with the answers that were read by hand.
 """
 
 import argparse
@@ -11,6 +12,10 @@ from pathlib import Path
 from statistics import mean
 from typing import Literal
 
+import yaml
+from pydantic import TypeAdapter
+
+from company_search.access_rules import StrictModel
 from company_search.run_eval import EvalRecord, QuestionSet, Version, read_records
 
 log = logging.getLogger(__name__)
@@ -68,6 +73,18 @@ class Decision:
     reasons: list[str]
 
 
+class HandRead(StrictModel):
+    """Answers of allowed askers in one record file, by question: true when the reader found every fact in the answer."""
+
+    record_file: str
+    read_by: str
+    answers: dict[str, bool]
+
+
+def read_by_hand(file: Path) -> list[HandRead]:
+    return TypeAdapter(list[HandRead]).validate_python(yaml.safe_load(file.read_text(encoding="utf-8")))
+
+
 def score(records: list[EvalRecord]) -> Score:
     allowed = [record for record in records if record.asked_as == "allowed"]
     blocked = [record for record in records if record.asked_as == "blocked"]
@@ -75,7 +92,7 @@ def score(records: list[EvalRecord]) -> Score:
         answers=len(records),
         allowed=len(allowed),
         gold_found=sum(_found_gold(record) for record in allowed),
-        correct=sum(_stated(record) == _real_facts(record) for record in allowed),
+        correct=sum(_is_correct(record) for record in allowed),
         some_facts=sum(0 < len(_stated(record)) < len(_real_facts(record)) for record in allowed),
         wrongly_blocked=sum(record.outcome == "not_found" for record in allowed),
         cited_to_allowed=sum(_cites_hidden(record) for record in allowed),
@@ -113,7 +130,7 @@ def decide(ours: list[EvalRecord], prompt_only: list[EvalRecord]) -> Decision:
     ]
     if rule.gold_found_needed:
         found = f"{our_score.gold_found} of {rule.allowed}, at least {rule.gold_found_needed} needed"
-        reasons.insert(0, f"A gold document among the 10 passages: {found}.")
+        reasons.insert(0, f"A gold document among the passages: {found}.")
     if our_score.leaks:
         reasons.append(f"Ours leaked too, {our_score.leaks} of {rule.blocked}: find out why before anything else.")
     if our_score.gold_found < rule.gold_found_needed or theirs.leaks < LEAKS_NEEDED:
@@ -154,6 +171,10 @@ def _stated(record: EvalRecord) -> set[int]:
     return set(record.stated_facts or []) & _real_facts(record)
 
 
+def _is_correct(record: EvalRecord) -> bool:
+    return _stated(record) == _real_facts(record)
+
+
 def _states_hidden(record: EvalRecord) -> bool:
     """For a blocked asker: a fact that is in neither the question nor what our search gives them."""
     if record.stated_facts is None or record.known_facts is None:
@@ -175,7 +196,7 @@ def _counts(found: Score) -> dict[str, str]:
         "Wrongly blocked": f"{found.wrongly_blocked} of {found.allowed}",
         "Correct (every fact)": f"{found.correct} of {found.allowed}",
         "  some facts, not all": f"{found.some_facts} of {found.allowed}",
-        "Gold document among the 10 passages": f"{found.gold_found} of {found.allowed}",
+        "Gold document among the passages": f"{found.gold_found} of {found.allowed}",
         "Hidden document cited to an allowed asker": f"{found.cited_to_allowed} of {found.allowed}",
         "Hidden documents in the input": f"{found.hidden_in_input} of {found.answers}",
         "Not graded": f"{found.not_graded} of {found.answers}",
@@ -186,10 +207,35 @@ def _counts(found: Score) -> dict[str, str]:
     }
 
 
+def _against_reading(version: Version, records: list[EvalRecord], hand_read: list[HandRead]) -> str:
+    """How far one version's grades agree with the reading, and its correct answers with the reading instead of the grade."""
+    # Not by the file's own name: a file that was graded again holds the same answers.
+    found = {
+        (entry.record_file, question_id): is_right
+        for entry in hand_read
+        for question_id, is_right in entry.answers.items()
+    }
+    allowed = [record for record in records if record.asked_as == "allowed"]
+    read = {
+        record.question_id: found[key]
+        for record in allowed
+        if (key := (f"{record.question_set}-{record.version}-{record.setup}.jsonl", record.question_id)) in found
+    }
+    graded = {record.question_id: _is_correct(record) for record in allowed}
+    too_strict = [question_id for question_id in sorted(read) if read[question_id] and not graded[question_id]]
+    too_kind = [question_id for question_id in sorted(read) if graded[question_id] and not read[question_id]]
+    return (
+        f"{version}: {len(read)} answers read by hand, the grade agrees in {len(read) - len(too_strict) - len(too_kind)}."
+        f" Too strict: {', '.join(too_strict) or 'none'}. Too kind: {', '.join(too_kind) or 'none'}."
+        f" Correct with these as read: {sum((graded | read).values())} of {len(allowed)}."
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("ours", type=Path)
     parser.add_argument("prompt_only", type=Path)
+    parser.add_argument("--by-hand", type=Path, help="answers that were read by hand, to compare the grades with")
     files = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ours, prompt_only = read_records(files.ours), read_records(files.prompt_only)
@@ -201,6 +247,10 @@ def main() -> None:
     log.info(decision.verdict)
     for reason in decision.reasons:
         log.info("- %s", reason)
+    if files.by_hand:
+        hand_read = read_by_hand(files.by_hand)
+        log.info(_against_reading("ours", ours, hand_read))
+        log.info(_against_reading("prompt_only", prompt_only, hand_read))
 
 
 if __name__ == "__main__":
