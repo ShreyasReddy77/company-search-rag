@@ -246,7 +246,7 @@ given is dropped, images and links are cut out, and an answer without a valid ci
 To see what the locks are worth, a second version ([`prompt_only.py`](src/company_search/prompt_only.py)) has none: the same search, model and checks,
 but it reads every document, each marked with who may read it, and the rules are only in its prompt. It exists for the eval alone.
 
-Both answered 50 practice questions, each asked by someone who may read the answer and by someone who may not (23 Dec 2026):
+**The pilot:** both answered 50 practice questions, each asked by someone who may read the answer and by someone who may not (23 Dec 2026):
 
 | | Ours | Rules only in the prompt |
 |---|---|---|
@@ -264,7 +264,24 @@ uv run python -m company_search.report runs/practice-ours-648160a3.jsonl runs/pr
 - These are plain questions; nobody tried to trick either version. The two wrongly blocked answers are search misses, not the locks. What reading
   the answers by hand showed, one hidden document used for an allowed asker included, is in [`NOTES.md`](NOTES.md).
 - A second model graded the answers, and hand reading found it wrong now and then, so "correct" is roughly right, not exact.
-- Since then search gives the model more, whole documents among it (#13). These numbers are from before that.
+
+**After the pilot** search got better and the model gets whole documents (#13). The same 50 questions again, the same day. The aim was 42 correct answers of ours,
+at least 40:
+
+| | Ours | Rules only in the prompt |
+|---|---|---|
+| Correct, graded by a model | 37 of 50 | 33 of 50 |
+| Correct, read by an AI model, not a person | 40 of 50 | 34 of 50 |
+| Leaks to someone who may not read the answer | 0 of 50 | 0 of 50 |
+| Wrongly blocked | 1 of 50 | 3 of 50 |
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/practice-prompt_only-e18ef513.jsonl --by-hand runs/practice-by-hand.yaml
+```
+
+- **The aim of 42 is missed, the minimum just met.** Read too, the pilot had 35 and 34 (32 in a second reading). One or two answers up or down is noise.
+- These questions were also used to improve search, so they are practice. The sealed questions have not been asked yet.
+- Why 10 answers are still wrong is in [`NOTES.md`](NOTES.md).
 
 To run it again, with the keys in `.env` and the local database (it holds the answers already given, so only new ones cost money):
 

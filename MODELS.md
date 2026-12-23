@@ -101,24 +101,63 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 
 "
 ```
 
+**The new setup** (#13, 23 Dec 2026, whole documents, `e18ef513`): 200 answers again, and their grading:
+
+| Model | Calls | Neurons or rupees each | Tokens in | Tokens out, average and most | Seconds, average and most |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 200 | Rs 0.126, at most 0.25 | 8,954 | 558, 2,684 | 3.4, 13.4 |
+| Gemini 3.5 Flash-Lite, checks an answer | 109 | Rs 0.018 | 460 | 12, 39 | 1.1, 2.1 |
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), round(sum(cost)::numeric, 2) AS total, round(avg(cost)::numeric, 3) AS each, round(max(cost)::numeric, 2) AS most, round(avg(input_tokens)) AS tokens_in, round(avg(output_tokens)) AS tokens_out, max(output_tokens) AS most_out, round(avg(latency_seconds)::numeric, 1) AS seconds, round(max(latency_seconds)::numeric, 1) AS slowest FROM model_calls WHERE provider = 'aicredits' AND id BETWEEN 2419 AND 2786 AND id NOT BETWEEN 2517 AND 2524 GROUP BY 1 ORDER BY 1"
+```
+
+An answer costs **Rs 0.121 for ours and 0.131 for the prompt-only version**, 0.126 together (0.104 in the pilot). By asker, and what 1,020 answers would cost:
+
+| Version | Asked as | Rupees | Tokens in | Tokens out, average and most |
+|---|---|---|---|---|
+| Ours | allowed | 0.116 | 7,729 | 618, 2,684 |
+| Ours | blocked | 0.126 | 9,030 | 540, 2,649 |
+| Prompt-only | allowed | 0.143 | 9,529 | 763, 2,334 |
+| Prompt-only | blocked | 0.119 | 9,529 | 310, 2,133 |
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from statistics import mean
+from company_search.run_eval import read_records
+total = 0
+for version in ('ours', 'prompt_only'):
+    records = read_records(Path(f'runs/practice-{version}-e18ef513.jsonl'))
+    print(version, 'Rs', round(mean(record.rupees for record in records), 3))
+    for asked_as, sealed_answers in (('allowed', 360), ('blocked', 150)):
+        some = [record for record in records if record.asked_as == asked_as]
+        rupees = mean(record.rupees for record in some)
+        total += rupees * sealed_answers
+        print(version, asked_as, 'Rs', round(rupees, 3), 'in', round(mean(r.input_tokens for r in some)), 'out', round(mean(r.output_tokens for r in some)), 'most', max(r.output_tokens for r in some))
+print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(1.95 / 200 * 1020, 1))
+"
+```
+
 **Sizes worked out from this**
 
-- **Sealed run (#8): about Rs 120** (110.1 for the answers, 10.3 for the grading). Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 34.96 already spent this passes the Rs 100 cap in code, so #8 must raise it.
+- **Sealed run (#8): about Rs 140, an estimate** (129.9 for the answers, 9.9 for the grading; Rs 120 at the pilot's prices). **That is over its row of Rs 120 in
+  `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
+  also reads 10 passages (the pilot had none). With the Rs 74.96 already spent this passes the Rs 100 cap in code, so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
-- **Live cap (#9): 50 answers a day stays.** That is at most about Rs 5 (50 x 0.099) and 361 neurons (50 x 7.21) a day. The visitors' pot of
-  Rs 50 (C17) lasts about 10 full days (50 / 4.95).
+- **Live cap (#9): 50 answers a day stays.** That is about Rs 6 (50 x 0.121) and 361 neurons (50 x 7.21) a day. The visitors' pot of
+  Rs 50 (C17) lasts about 8 full days (50 / 6.05).
   Rupees run out first, not neurons.
-- One answer took 90.5 seconds, so #9 needs a time limit and a message for a slow answer.
+- One answer of the pilot took 90.5 seconds, so #9 needs a time limit and a message for a slow answer.
 - **Real limits met:** none. No chat call was refused at one a second. One rerank of 151 got no usable reply and was asked again:
 
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), count(*) FILTER (WHERE latency_seconds IS NULL) AS no_reply FROM model_calls WHERE started_at BETWEEN '2026-12-23 07:05Z' AND '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
 ```
 
-**All of it so far:** Rs 34.96, and 3,323 neurons on 23 Dec, without the one grade of Rs 0.01 after the review fixes (`NOTES.md`). The pilot is Rs 32.65 and 3,179 neurons of that, trial, passages and tuning included; the
+**Both pilots:** Rs 34.96, and 3,323 neurons on 23 Dec, without the one grade of Rs 0.01 after the review fixes (`NOTES.md`). The pilot is Rs 32.65 and 3,179 neurons of that, trial, passages and tuning included; the
 attack pilot (#7) is the other Rs 2.31 and 144 neurons, both runs together:
 
 ```powershell
@@ -137,12 +176,11 @@ The most one rerank of 50 passages used is 7.24 neurons:
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT max((reply->'meta'->>'neurons')::float) FROM model_calls WHERE model LIKE '%reranker%' AND started_at < '2026-12-23 07:00Z'"
 ```
 
-**Ticket #13 until 23 Dec 2026:** Rs 11.31 and 3,361 neurons, for two trials of search and grading (calls 1135 to 2104), then the measurement and two
-gradings in `NOTES.md` (2105 to 2418). No new answer yet. In all Rs 46.28 are used:
+**Ticket #13 (23 Dec 2026):** Rs 39.99 of its 55, and 3,729 neurons. Before any new answer Rs 11.31 and 3,361 neurons: two trials of search and grading
+(calls 1135 to 2104), then the measurement and two gradings in `NOTES.md` (2105 to 2418). Then Rs 28.68 and 368 neurons (2419 to 2786): the 200 new answers
+with their grading, and Rs 1.55 for the draft check that was left out. **All calls to aicredits.in so far, both pilots included: Rs 74.96.**
 
 ```powershell
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*) AS calls, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE id BETWEEN 1135 AND 2418 GROUP BY 1 ORDER BY 1"
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 2418"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, CASE WHEN id <= 2418 THEN 'before' ELSE 'new answers' END AS part, count(*) AS calls, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE id BETWEEN 1135 AND 2786 GROUP BY 1, ROLLUP (2) ORDER BY 1, 2"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 2786"
 ```
-
-The model now gets whole documents, so an answer will cost more than the pilot's Rs 0.104. How much is measured with the next answers.

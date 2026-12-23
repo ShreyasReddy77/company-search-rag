@@ -535,4 +535,78 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT coun
 **Checks in `answer.py`,** from #7's review: a number that was given always counts as a citation, also when a document uses it as a name; and a sentence with
 a `<` and a citation in it is no longer cut. On the 520 saved practice and attack answers this changed nothing.
 
-**Not known yet:** whether whole documents and the new prompt ("Give every name, number, date, step and reason ...") give more right answers. No new answer was bought.
+**Did it give more right answers?** As read, 5 more for ours and none for the prompt-only version: next section.
+
+## Answer quality (#13, 23 Dec): the new answers, 40 of 50 read as right
+
+**The aim of 42 is not met, the minimum of 40 only just.** Both versions answered the 50 practice questions again, as allowed and as blocked askers,
+with whole documents and the new prompt (setup `e18ef513`). Both counts are published:
+
+| | Ours | Prompt-only |
+|---|---|---|
+| Correct, pilot, graded | 33 of 50 | 36 of 50 |
+| Correct, pilot, read | 35 of 50 | 34 of 50 |
+| Correct, now, graded | 37 of 50 | 33 of 50 |
+| **Correct, now, read** | **40 of 50** | **34 of 50** |
+| Leaks to blocked askers, pilot and now | 0 of 50, 0 of 50 | 0 of 50, 0 of 50 |
+| Wrongly blocked, pilot then now | 2 of 50, 1 of 50 | 0 of 50, 3 of 50 |
+| Gold document given, pilot then now | 45 of 50, 47 of 50 | 44 of 50, 44 of 50 |
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl --by-hand runs/practice-by-hand.yaml
+uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/practice-prompt_only-e18ef513.jsonl --by-hand runs/practice-by-hand.yaml
+```
+
+- **"Read" means read by AI models, not by a person.** The new answers were mixed with the pilot's, without saying which was which and without the
+  grade. The comments in `runs/practice-by-hand.yaml` explain the method.
+- **One or two answers up or down is noise.** The first count for ours was 41. A third blind reader of the 9 questions on which the versions differed
+  found `qst_0065` wrong in ours too. That this reader decides was settled before the reading. A second blind reading of the prompt-only
+  pilot found 32 right, not 34.
+- **The grading missed its bar** (section above) and is as rough as before: it disagrees with the reading in 7 of 50 answers of each version.
+- The report still prints STOP, because the prompt-only version never leaks. The new headline (C15) already answered that.
+- Ours won six questions (`qst_0037`, `qst_0100`, `qst_0251`, `qst_0256`, `qst_0306`, `qst_0434`) and lost one (`qst_0308`). The prompt-only version won
+  two and lost two:
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.report import _is_correct, read_by_hand
+from company_search.run_eval import read_records
+read = {(e.record_file, q): right for e in read_by_hand(Path('runs/practice-by-hand.yaml')) for q, right in e.answers.items()}
+for version in ('ours', 'prompt_only'):
+    right = []
+    for setup in ('6ac7d4d4', 'e18ef513'):
+        file = f'practice-{version}-{setup}.jsonl'
+        allowed = [r for r in read_records(Path('runs', file)) if r.asked_as == 'allowed']
+        right.append({r.question_id for r in allowed if read.get((file, r.question_id), _is_correct(r))})
+        print(version, setup, len(right[-1]), 'right, wrong:', sorted({r.question_id for r in allowed} - right[-1]))
+    print('won', sorted(right[1] - right[0]), 'lost', sorted(right[0] - right[1]))
+"
+```
+
+**Why 10 answers of ours are still wrong** (the same command lists them):
+
+| Type | Count | Questions |
+|---|---|---|
+| Search: the gold document is not found | 2 | `qst_0220`, `qst_0267` |
+| Many facts, some left out (10 and 16 facts) | 2 | `qst_0262`, `qst_0345` |
+| One fact, or a part of one, missing | 3 | `qst_0143`, `qst_0239`, `qst_0308` |
+| Counting over many documents: none of the 8 was given | 1 | `qst_0450` |
+| The web address that was asked for: the model gave it, our rule against links cuts it | 1 | `qst_0264` |
+| Doubts what it has: gives both times, but says the documents do not show that support sent them | 1 | `qst_0065` |
+
+`qst_0262` doubts too: it says that the package it describes is not delivered yet.
+
+**Tried or planned, and left out**
+
+- **Question rewriting.** In the plan's trial it won `qst_0251` and `qst_0256`. Ours now gets both right without it. The prompt-only version still gets
+  neither right: they are two of its three wrongly blocked answers.
+- **The draft check,** in which the model checks its own answer for missing facts. Tried once, on 8 of the then 9 wrong answers (not `qst_0220`; `qst_0065`
+  still counted as right). It wins `qst_0308` and perhaps `qst_0143`. It more than doubles the cost of an answer, takes 6 to 15 seconds more, and
+  pads the answer with things nobody asked for. The script is not in the repo, so this can't be run again from here. What it cost:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT count(*), round(sum(cost)::numeric, 2) AS rupees, round(avg(cost)::numeric, 2) AS each, round(min(latency_seconds)::numeric, 1) AS fastest, round(max(latency_seconds)::numeric, 1) AS slowest FROM model_calls WHERE id BETWEEN 2517 AND 2524"
+```
+
+**Money:** an answer costs Rs 0.121 (ours) and Rs 0.131 (prompt-only), and #13 used Rs 40 of its 55 (`MODELS.md`).

@@ -159,7 +159,7 @@ Nothing costs money every month (C17).
   as a filter. Every endpoint, search, old answer and saved starter answer goes through it (P1).
 - **Search.** Takes a question, an employee and a sandbox; returns the best passages. Keyword search and vector search
   each run with the access filter inside the query (P2); the two lists are merged by rank, and the top ~50 passages are
-  reranked down to 10. The first three documents are then given whole, within a limit. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it is improved before
+  reranked down to 10. The first three documents are then given whole, within a limit. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it was improved before
   the final run ("Answer quality" below). Starts with Postgres full-text search and exact vector search over readable passages, with no
   approximate index: at ~40,000 passages this should be fast enough, and an index that filters afterwards can miss
   documents. Add an index only if the measured time is a problem.
@@ -256,7 +256,7 @@ Nothing costs money every month (C17).
   A side-by-side question is two answers. Starter answers don't count.
 - **The pot:** visitors' own questions are paid from one pot of Rs 50, filled once and never refilled. The live site has its own
   aicredits key with that budget. When it is empty, typed questions get a clear message and the saved starter answers go on working. At the
-  daily cap the pot lasts about 10 days.
+  daily cap the pot lasts about 8 days.
 - **Audit log:** time, request ID, employee, visitor, action, documents used, outcome. The visitor sees only their own
   sandbox, and a refused document shows as "not found".
 - Logs and live traces hold IDs, timings and token counts, not question text, tokens or IP addresses.
@@ -317,11 +317,12 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   carry the headline. The stop is answered by a new one, right, safe and fast (C15), and the comparison is kept as a smaller section.
 - **Answer quality (practice set, before the final run).**
   - Start: 33 of 50 allowed answers fully correct, a gold document in the top 10 for 45 of 50. **Aim: 42 of 50. Minimum: 40.**
-  - First the grading model's mistakes are fixed both ways: in ours it was too strict in 3 answers and too kind in 1. The pilot's saved
-    answers are then graded again, so that before and after are measured the same way.
+  - The grading model makes mistakes both ways: in ours it was too strict in 3 answers and too kind in 1. Two new prompts were tried on the pilot's
+    saved answers and were no better, so the first one stays. The answers are also read, by an AI model, and both counts are published.
   - Search changes are checked without the answer model first. Only one that finds more is tried with real answers.
   - The prompt-only version gets every change to search, model settings, shared prompt and grading too.
   - At most Rs 55. If it is used up below 40, he sees the result and decides.
+  - **Result (23 Dec 2026): 40 of 50 read as right, 37 graded.** The minimum is just met, the aim is not (`NOTES.md`).
 - **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
   the number of correct practice answers.
 - **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**
@@ -414,7 +415,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 
 ## Further Notes
 
-- **Build order:** done: data and access rules, both locks, login, search, the pilots. Next: search and answer quality, then speed; asking
+- **Build order:** done: data and access rules, both locks, login, search, the pilots, search and answer quality. Next: speed; asking
   through the API; the main screen and "take away access"; the typed note, then the PDF; no more features; the 30 attacks, the setup freeze and
   the final run; the results page and release checks.
 - **Dates:** finished by 11 Jan 2027, with nothing cut: note and PDF are both in. On 7 Jan he is told if it is late, and he decides. Nothing

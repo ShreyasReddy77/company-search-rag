@@ -147,6 +147,11 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   documents whole, up to 15,000 characters, read again behind both locks. The whole answer is then in front of it for 45 of 50 questions, 40 before.
 - **Chosen:** the first grading prompt stays. Two others were tried on all saved answers and were wrong more often. The answers are read as well, by
   an AI model, and both counts are published (`NOTES.md`).
+- **Result:** 40 of 50 answers of ours are right as read, 37 as graded (pilot 35 and 33). The aim of 42 is not met, the minimum of 40 only just. The
+  prompt-only version has 34 and 33 (pilot 34 and 36). Leaks 0 of 50 for both (`NOTES.md`).
 - **Given up:** a graded number that can be trusted to the last answer. Read it as right to within a few.
-- **Limit:** more text per answer costs more, and may distract the model. Only new answers can show that.
+- **Given up:** question rewriting, because ours now gets the two questions it won right without it. And the draft check, in which the model checks its own answer
+  for missing facts: one or two answers more, for more than twice the cost, 6 to 15 seconds more, and padded answers.
+- **Limit:** more text did not distract the model much: six questions won, one lost. An answer costs Rs 0.121 instead of 0.094. One or two answers up or
+  down is noise.
 - **Interview:** "My grader looked fixed on the 12 hard cases. On all 98 it was worse, so I threw the fix away and said so."
