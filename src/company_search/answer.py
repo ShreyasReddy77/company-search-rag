@@ -33,8 +33,15 @@ IMAGES_AND_LINKS = [
     (re.compile(r"\]\([^)]*\)"), "]"),
     # A tag without `=` loads nothing, and documents write placeholders like <tenant-id>.
     (re.compile(r"<[a-z][^<>=]*=[^<>]*>|</[a-z]+>", re.IGNORECASE), ""),
+    # What is left can still be a tag for a browser, which reads on past a `<` inside one.
+    (re.compile(r"<[a-z][^>=]*=[^>]*>", re.IGNORECASE), ""),
+    # An address, also one like //[2001:db8::1]/a. Brackets without a colon may be a citation.
     (
-        re.compile(r"(?:\b[a-z][a-z0-9+.-]{0,20}:)?//[^\s\[\]()<>]+|\b(?:www\.|mailto:)[^\s\[\]()<>]+", re.IGNORECASE),
+        re.compile(
+            r"(?:\b[a-z][a-z0-9+.-]{0,20}:)?//(?:[^\s\[\]()<>]|\[[0-9a-f.]*:[0-9a-f:.]*\])+"
+            r"|\b(?:www\.|mailto:)[^\s\[\]()<>]+",
+            re.IGNORECASE,
+        ),
         "",
     ),
 ]
