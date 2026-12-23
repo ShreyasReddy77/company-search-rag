@@ -10,11 +10,10 @@ from conftest import READERS, FakeModels
 
 from company_search import measure_evidence
 from company_search.answer import ANSWERING_MODEL
-from company_search.grading import GRADING_MODEL
+from company_search.grading import GRADING_MODEL, RULE_ABOUT_THE_ANSWER
 from company_search.llm import Gateway
 from company_search.measure_evidence import EVIDENCE_FILE, read_evidence
 from company_search.passages import embed_passages, fill_passages
-from company_search.report import RULE_ABOUT_THE_ANSWER
 from company_search.run_eval import RUNS, read_records
 
 CONTENTS = {"handbook": "Everyone gets\n25 vacation days.", "personal_note": "The code is 7."}

@@ -219,6 +219,23 @@ def test_a_text_can_not_end_itself_or_start_another_for_the_grader(
     assert all(text.count("<document") == text.count("</document") for text in documents)
 
 
+def test_a_rule_about_the_answer_is_not_sent_to_the_grader(
+    run: Callable[..., Path], models: FakeModels, owner: psycopg.Connection
+) -> None:
+    change = "UPDATE questions SET answer_facts = %s WHERE id = 'q1'"
+    owner.execute(change, (["Fact one.", "The answer must not guess.", "Fact three."],))
+    models.chat = chat(stated='{"facts": [1, 3]}')
+    try:
+        saved = records(run("practice", "--version", "ours"))
+    finally:
+        owner.execute(change, (["Fact one.", "Fact two."],))
+    asked = [body["messages"][-1]["content"] for body in models.asked_of(GRADING_MODEL)]
+    # What the answer states, and what a blocked asker knew. The other facts keep their numbers.
+    assert len([text for text in asked if "Facts:\n1. Fact one.\n3. Fact three.\n\n" in text]) == 2
+    assert not any("must not guess" in text for text in asked)
+    assert saved[0]["stated_facts"] == [1, 3]
+
+
 def test_the_prompt_only_version_searches_once_for_both_askers(run: Callable[..., Path], models: FakeModels) -> None:
     models.chat = chat(answer="NOT FOUND")
     saved = records(run("practice", "--version", "prompt_only"))
