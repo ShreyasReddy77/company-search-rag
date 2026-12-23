@@ -7,7 +7,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from typing import Any
 from uuid import uuid4
 
@@ -204,7 +204,8 @@ class FakeModels:
                 for place, text in enumerate(body["contexts"])
             ]
             best = sorted(scores, reverse=True)[: body["top_k"]]
-            return 200, {"result": {"response": [{"id": place, "score": score + place / 100} for score, place in best]}}
+            response = [{"id": place, "score": score + place / 100} for score, place in best]
+            return 200, {"result": {"response": response, "meta": {"neurons": 0.42}}}
         assert path == "/aicredits/chat/completions"
         return 200, {
             "choices": [{"message": {"content": "A secret answer."}, "finish_reason": "stop"}],
@@ -254,7 +255,7 @@ def models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
         def log_message(self, format: str, *args: object) -> None:
             """Keeps test output clean."""
 
-    with HTTPServer(("127.0.0.1", 0), ModelServer) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), ModelServer) as server:
         # Looks often whether it should stop: every test starts one.
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         address = f"http://127.0.0.1:{server.server_port}"

@@ -13,7 +13,7 @@ import pytest
 from conftest import FakeModels, FakeTime
 
 from company_search import llm
-from company_search.llm import ChatModel, Gateway, LimitReachedError, ModelUnavailableError
+from company_search.llm import ChatModel, ChatReply, Gateway, LimitReachedError, ModelUnavailableError, NoAnswerError
 
 HAIKU: ChatModel = "anthropic/claude-haiku-5.5"
 MESSAGES = [{"role": "user", "content": "A secret question?"}]
@@ -33,7 +33,7 @@ def costs(owner: psycopg.Connection) -> list[float]:
 
 
 def test_same_question_twice_calls_the_model_once(gateway: Gateway, models: FakeModels) -> None:
-    assert gateway.ask(HAIKU, MESSAGES) == gateway.ask(HAIKU, MESSAGES) == "A secret answer."
+    assert gateway.ask(HAIKU, MESSAGES) == gateway.ask(HAIKU, MESSAGES)
     assert gateway.embed_question("Why?") == gateway.embed_question("Why?")
     assert gateway.rerank("Why?", ["a", "b"], 1) == gateway.rerank("Why?", ["a", "b"], 1)
     assert [model for model, _ in models.asked] == [HAIKU, llm.EMBEDDING_MODEL, llm.RERANK_MODEL]
@@ -101,8 +101,8 @@ def test_the_day_starts_at_midnight_utc_wherever_the_database_is(
 def test_a_call_that_could_pass_the_spending_cap_is_refused(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    # The longest answer from Haiku is 2,000 tokens: Rs 0.12 at our cautious rate.
-    add_past_call(owner, "aicredits", 99.85, fake_time, days_ago=300)
+    # The longest answer from Haiku is 4,000 tokens: Rs 0.24 at our cautious rate.
+    add_past_call(owner, "aicredits", 99.73, fake_time, days_ago=300)
     with pytest.raises(LimitReachedError):
         gateway.ask(HAIKU, [{"role": "user", "content": "x" * 10_000}])
     assert models.asked == []
@@ -115,7 +115,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
 def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    add_past_call(owner, "aicredits", 99.75, fake_time)
+    add_past_call(owner, "aicredits", 99.51, fake_time)
     models.next = [(504, {})] * 40
 
     def ask(number: int) -> None:
@@ -131,7 +131,7 @@ def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
 @pytest.mark.parametrize("failure", [(429, {}), (502, {}), (503, b"<html>"), (504, {}), "drop", (200, b"not JSON")])
 def test_a_busy_provider_is_retried(gateway: Gateway, models: FakeModels, fake_time: FakeTime, failure: Any) -> None:
     models.next = [failure] * 3
-    assert gateway.ask(HAIKU, MESSAGES) == "A secret answer."
+    assert gateway.ask(HAIKU, MESSAGES).text == "A secret answer."
     # The same request each time: never another model.
     assert models.asked == [models.asked[0]] * 4
     assert [wait for wait in fake_time.sleeps if wait > 0] == [2, 8, 20]
@@ -204,14 +204,44 @@ def test_an_unreachable_provider_costs_nothing(
     assert costs(owner) == [0] * 4
 
 
-def test_an_empty_answer_is_an_error_and_is_not_paid_twice(gateway: Gateway, models: FakeModels) -> None:
-    usage = {"prompt_tokens": 1, "total_tokens": 2001, "cost": 0.1}
-    models.next = [(200, {"choices": [{"message": {"content": None}, "finish_reason": "length"}], "usage": usage})]
-    for _ in range(2):
-        with pytest.raises(ModelUnavailableError, match="without an answer") as raised:
-            gateway.ask(HAIKU, MESSAGES)
-        assert "secret" not in str(raised.value)
+def test_a_reply_comes_with_its_tokens_and_rupees(gateway: Gateway, models: FakeModels) -> None:
+    # The second one comes from the cache. The 20 tokens out hold 15 of hidden thinking.
+    assert [gateway.ask(HAIKU, MESSAGES) for _ in range(2)] == [ChatReply("A secret answer.", 100, 20, 0.04)] * 2
     assert len(models.asked) == 1
+
+
+@pytest.mark.parametrize(
+    ("content", "finish_reason", "kept"),
+    [(None, "length", ""), (None, "stop", ""), ("Half a secret", "length", "Half a secret")],
+)
+def test_a_cut_off_answer_is_an_error_and_is_not_paid_twice(
+    gateway: Gateway, models: FakeModels, content: str | None, finish_reason: str, kept: str
+) -> None:
+    usage = {"prompt_tokens": 1, "total_tokens": 4001, "cost": 0.2}
+    choice = {"message": {"content": content}, "finish_reason": finish_reason}
+    models.next = [(200, {"choices": [choice], "usage": usage})]
+    for _ in range(2):
+        with pytest.raises(NoAnswerError) as raised:
+            gateway.ask(HAIKU, MESSAGES)
+        assert raised.value.reply == ChatReply(kept, 1, 4000, 0.2)
+        assert "secret" not in "".join(traceback.format_exception(raised.value))
+    assert len(models.asked) == 1
+
+
+def test_the_real_neurons_of_a_rerank_are_counted(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    # The model reads up to 512 tokens a text, and bills every text as long as the longest: 7.24 neurons for 50.
+    add_past_call(owner, "cloudflare", 7493, fake_time)
+    texts = ["short"] * 50
+    with pytest.raises(LimitReachedError):
+        gateway.rerank("Why?", texts, 10)
+    owner.execute("TRUNCATE model_calls")
+    gateway.rerank("Why?", texts, 10)
+    models.next = [(200, ranked(1, 0))]
+    gateway.rerank("How?", ["a", "b"], 2)
+    # The second reply does not say what it used, so the most it can be stays counted.
+    assert costs(owner) == [0.42, pytest.approx(2 * 512 * 283 / 1e6)]
 
 
 def test_calls_are_paced(gateway: Gateway, owner: psycopg.Connection) -> None:
@@ -241,7 +271,7 @@ def test_each_call_is_logged_and_traced_without_text(
     assert log == [
         ("aicredits", HAIKU, 0.04, 100, 20, "stop"),
         ("cloudflare", llm.EMBEDDING_MODEL, pytest.approx(0.154), 1000, 0, None),
-        ("cloudflare", llm.RERANK_MODEL, pytest.approx(32 * 283 / 1e6), 32, 0, None),
+        ("cloudflare", llm.RERANK_MODEL, 0.42, 3 * 512, 0, None),
     ]
     without_reply = owner.execute("SELECT to_jsonb(model_calls) - 'reply' FROM model_calls").fetchall()
     assert owner.execute("SELECT min(latency_seconds) > 0 FROM model_calls").fetchone() == (True,)
@@ -317,7 +347,7 @@ def test_a_missing_vector_is_an_error(gateway: Gateway, models: FakeModels) -> N
 
 def test_text_that_postgres_finds_odd_is_kept(gateway: Gateway, models: FakeModels) -> None:
     models.next = [(200, {**answered("A NUL \0."), "thinking": "Half an emoji \ud83d"})]
-    assert gateway.ask(HAIKU, MESSAGES) == gateway.ask(HAIKU, MESSAGES) == "A NUL \0."
+    assert [gateway.ask(HAIKU, MESSAGES).text for _ in range(2)] == ["A NUL \0."] * 2
     assert len(models.asked) == 1
 
 
@@ -337,7 +367,7 @@ def test_a_lost_trace_does_not_lose_the_answer(
 ) -> None:
     monkeypatch.setenv("LANGFUSE_BASE_URL", address)
     untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep)
-    assert untraced.ask(HAIKU, MESSAGES) == "A secret answer."
+    assert untraced.ask(HAIKU, MESSAGES).text == "A secret answer."
     assert "Trace lost" in caplog.text
     assert "secret" not in caplog.text
 

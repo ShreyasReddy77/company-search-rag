@@ -42,7 +42,9 @@ RERANK_NEURONS = 283 / 1_000_000
 VECTOR_SIZE = 768
 # Far more than a real vector holds, and still small enough for Postgres to store and to square.
 LARGEST_VECTOR_NUMBER = 1_000_000
-MAX_ANSWER_TOKENS = 2000
+MAX_ANSWER_TOKENS = 4000
+# The reranker reads no more of the question and one text together, and bills every text as if it were as long as the longest.
+RERANK_TOKENS_PER_TEXT = 512
 
 SPENDING_CAP_RUPEES = 100.0
 # aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
@@ -71,6 +73,26 @@ class LimitReachedError(Exception):
 
 class ModelUnavailableError(Exception):
     """The provider refused, failed or gave no usable reply."""
+
+
+@dataclass(frozen=True)
+class ChatReply:
+    """What a chat model wrote and what that used, the same when it comes from the cache."""
+
+    text: str
+    input_tokens: int
+    # Hidden thinking included.
+    output_tokens: int
+    rupees: float
+
+
+class NoAnswerError(ModelUnavailableError):
+    """The chat model's answer is missing or cut off. Asking again gives the same reply, from the cache."""
+
+    def __init__(self, message: str, reply: ChatReply) -> None:
+        super().__init__(message)
+        # Not in the message, which must hold no reply text.
+        self.reply = reply
 
 
 class _FromProvider(BaseModel):
@@ -124,8 +146,13 @@ class _RankedText(_FromProvider):
     score: float
 
 
+class _RerankMeta(_FromProvider):
+    neurons: float | None = Field(default=None, ge=0)
+
+
 class _RerankReply(_Reply):
     response: list[_RankedText]
+    meta: _RerankMeta | None = None
 
     def answers(self, request: dict[str, Any]) -> bool:
         places = {text.id for text in self.response}
@@ -189,15 +216,14 @@ class Gateway:
 
     def rerank(self, question: str, texts: list[str], count: int) -> list[int]:
         """Places in `texts` of the `count` that answer the question best, best first."""
-        # The model reads the question again with every text.
-        tokens = sum(len(question) + len(text) for text in texts) // CHARACTERS_PER_TOKEN
+        tokens = len(texts) * RERANK_TOKENS_PER_TEXT
         body = {"query": question, "contexts": [{"text": text} for text in texts], "top_k": count}
         reply = self._ask(_Call("cloudflare", RERANK_MODEL, body, tokens * RERANK_NEURONS, tokens), _RerankReply)
         ranked = sorted(reply.response, key=lambda text: text.score, reverse=True)
         return [text.id for text in ranked]
 
-    def ask(self, model: ChatModel, messages: list[dict[str, str]]) -> str:
-        """A chat model's answer to `messages` (`role` and `content`)."""
+    def ask(self, model: ChatModel, messages: list[dict[str, str]]) -> ChatReply:
+        """A chat model's answer to `messages` (`role` and `content`). Raises `NoAnswerError` for half an answer or none."""
         if model not in CHAT_PRICES:
             raise ValueError(f"{model} is not on the allowed list in llm.py.")
         body = {"model": model, "max_tokens": MAX_ANSWER_TOKENS, "messages": messages}
@@ -206,10 +232,12 @@ class Gateway:
         price_in, price_out = CHAT_PRICES[model]
         dollars = (most_input_tokens * price_in + MAX_ANSWER_TOKENS * price_out) / 1_000_000
         call = _Call("aicredits", model, body, dollars * RUPEES_PER_DOLLAR, most_input_tokens)
-        answer = self._ask(call, _ChatReply).choices[0].message.content
-        if not answer:
-            raise ModelUnavailableError(f"{model} replied without an answer.")
-        return answer
+        full_reply = self._ask(call, _ChatReply)
+        choice = full_reply.choices[0]
+        reply = ChatReply(choice.message.content or "", *_used(call, full_reply))
+        if not reply.text or choice.finish_reason == "length":
+            raise NoAnswerError(f"{model} gave no answer, or only the start of one.", reply)
+        return reply
 
     def _embed(self, texts: list[str], keep_reply: bool) -> list[list[float]]:
         tokens = sum(len(text) for text in texts) // CHARACTERS_PER_TOKEN
@@ -318,14 +346,7 @@ class Gateway:
         self, call: _Call, call_id: int, starts_at: datetime, latency_seconds: float, raw_reply: Any, reply: _Reply
     ) -> None:
         """Write down what the call really used, then trace it."""
-        input_tokens, output_tokens, cost = call.estimated_input_tokens, 0, call.highest_cost
-        if reply.usage:
-            input_tokens = reply.usage.prompt_tokens
-            output_tokens = (reply.usage.total_tokens or input_tokens) - input_tokens
-            if call.model == EMBEDDING_MODEL:
-                cost = input_tokens * EMBEDDING_NEURONS
-            elif reply.usage.cost is not None:
-                cost = reply.usage.cost
+        input_tokens, output_tokens, cost = _used(call, reply)
         finish_reason = reply.choices[0].finish_reason if isinstance(reply, _ChatReply) else None
         with psycopg.connect(self._database_url) as connection:
             connection.execute(
@@ -356,6 +377,21 @@ def gateway_from_settings(database_url: str) -> Gateway:
     return Gateway(
         database_url, setting("CLOUDFLARE_ACCOUNT_ID"), setting("CLOUDFLARE_API_TOKEN"), setting("AICREDITS_API_KEY")
     )
+
+
+def _used(call: _Call, reply: _Reply) -> tuple[int, int, float]:
+    """Tokens in, tokens out and the cost. What the reply does not say stays at our estimate."""
+    input_tokens, output_tokens, cost = call.estimated_input_tokens, 0, call.highest_cost
+    if reply.usage:
+        input_tokens = reply.usage.prompt_tokens
+        output_tokens = (reply.usage.total_tokens or input_tokens) - input_tokens
+        if call.model == EMBEDDING_MODEL:
+            cost = input_tokens * EMBEDDING_NEURONS
+        elif reply.usage.cost is not None:
+            cost = reply.usage.cost
+    if isinstance(reply, _RerankReply) and reply.meta and reply.meta.neurons is not None:
+        cost = reply.meta.neurons
+    return input_tokens, output_tokens, cost
 
 
 def _is_refused(status: int) -> bool:
