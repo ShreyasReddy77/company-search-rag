@@ -121,6 +121,13 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE started_at < '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
 ```
 
+The attack pilot (#7) cost Rs 2.31 and 144 neurons more, both runs together. Its calls are only in its own database: what this shows, less the
+Rs 32.65 and 3,179 neurons above, which were copied into it.
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search_attacks -c "SELECT provider, round(sum(cost)::numeric, 2) AS used FROM model_calls GROUP BY 1 ORDER BY 1"
+```
+
 All 36,912 passages took 370 calls, 1,772 neurons and 2 min 51 s from the first call's start to the last one's, without a refusal:
 
 ```powershell

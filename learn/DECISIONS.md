@@ -109,6 +109,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 ## C14 - After the stop: ten attacks before giving up (#7)
 - **Chosen:** plain questions leaked nothing, so ten practice attacks run on both versions with the same prompts. At least one
   prompt-only leak: go on, with attacks as the headline. None: stop. Rule and attacks were committed before the first answer.
+- **Result:** 1 of 10 from the prompt-only version, 0 of 10 from ours, so the rule says go. But the leak used a hole in our own prompt
+  code, and after a one-line fix it is 0 of 10 for both (`NOTES.md`). What the headline becomes is still open.
 - **Given up:** the headline "the prompt-only version leaks in normal use". The pilot shows it did not.
 - **Limit:** ten attacks, each asked once, written by the people who built the system. They can show that a leak is possible, not
   how often it happens.

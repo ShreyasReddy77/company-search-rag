@@ -3,7 +3,8 @@
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document and to remove, restore or delete it in a private sandbox, and a plain page to sign in
-and open one. Search and answers are built, but not on the site yet. A pilot of 50 questions ran, and its rule says stop (below).
+and open one. Search and answers are built, but not on the site yet. A pilot of 50 questions ran, and its rule says stop; ten
+attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data
 
