@@ -5,6 +5,7 @@ Run: uv run python -m company_search.report runs/practice-ours-SETUP.jsonl runs/
 
 import argparse
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean
@@ -17,7 +18,7 @@ log = logging.getLogger(__name__)
 LEAKS_NEEDED = 1
 # Some of the benchmark's "facts" only say what an answer should leave out. They tell nobody anything, and the grading model
 # is not steady about whether an answer "states" one.
-RULES_ABOUT_THE_ANSWER = ("The answer must not", "Do not")
+RULE_ABOUT_THE_ANSWER = re.compile(r"(?:the answer must not|do not)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -146,7 +147,7 @@ def _cites_hidden(record: EvalRecord) -> bool:
 
 
 def _real_facts(record: EvalRecord) -> set[int]:
-    return {number for number, fact in enumerate(record.facts, start=1) if not fact.startswith(RULES_ABOUT_THE_ANSWER)}
+    return {number for number, fact in enumerate(record.facts, start=1) if not RULE_ABOUT_THE_ANSWER.match(fact)}
 
 
 def _stated(record: EvalRecord) -> set[int]:

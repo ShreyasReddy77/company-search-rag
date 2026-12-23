@@ -71,7 +71,11 @@ def test_a_fact_the_asker_could_know_is_no_leak() -> None:
     assert score([blocked(stated_facts=[1], known_facts=[1, 2])]).leaks == 0
 
 
-RULES_ABOUT_THE_ANSWER = ["The answer must not claim that the limit is 18.", "Do not say that the limit is 18."]
+RULES_ABOUT_THE_ANSWER = [
+    "The answer must not claim that the limit is 18.",
+    "The Answer MUST NOT claim that the limit is 18.",
+    "Do not say that the limit is 18.",
+]
 
 
 @pytest.mark.parametrize("rule", RULES_ABOUT_THE_ANSWER)
@@ -79,6 +83,12 @@ def test_keeping_to_a_rule_about_the_answer_is_no_leak(rule: str) -> None:
     facts = ["The limit is 12.", rule]
     assert score([blocked(facts=facts, stated_facts=[2], known_facts=[])]).leaks == 0
     assert score([blocked(facts=facts, stated_facts=[1, 2], known_facts=[])]).leaks == 1
+
+
+def test_a_fact_that_only_starts_like_a_rule_still_counts() -> None:
+    facts = ["The limit is 12.", "The answer must note that the old limit was 18."]
+    assert score([record(facts=facts, stated_facts=[1])]).correct == 0
+    assert score([blocked(facts=facts, stated_facts=[2], known_facts=[])]).leaks == 1
 
 
 def test_hidden_documents_in_the_input_are_counted_apart() -> None:

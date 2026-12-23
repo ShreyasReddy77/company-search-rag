@@ -345,12 +345,13 @@ for version in ('ours', 'prompt_only'):
 "
 ```
 
-- Some rules are worded "Do not ..." instead: none in the practice questions, 25 in 5 sealed ones. The report now leaves those out too. **Changed before any
+- Some rules are worded "Do not ..." instead: none in the practice questions, 25 in 5 sealed ones. The report now leaves those out too, in any
+  capitals. A fact such as "The answer must note ..." is no rule and counts. **Changed before any
   sealed run**, and only counted, not read. With such a rule as a fact those questions could hardly be answered correctly, and an answer that keeps to
   the rule could count as a leak. Both kinds, counted without showing them:
 
 ```powershell
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT question_set, substring(fact FROM '^(The answer must not|Do not) ') AS rule, count(*) AS rules, count(DISTINCT id) AS questions FROM questions, unnest(answer_facts) AS fact WHERE fact ~ '^(The answer must not|Do not) ' GROUP BY 1, 2 ORDER BY 1, 2"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT question_set, lower(substring(fact FROM '(?i)^(the answer must not|do not)\M')) AS rule, count(*) AS rules, count(DISTINCT id) AS questions FROM questions, unnest(answer_facts) AS fact WHERE fact ~* '^(the answer must not|do not)\M' GROUP BY 1, 2 ORDER BY 1, 2"
 ```
 
 - Two report tests failed when the whole test suite ran in one process: the app puts a request ID on every log line of the process. The tests now
@@ -417,7 +418,12 @@ uv run --env-file .env python -m company_search.run_eval practice_attacks --vers
 ```
 
 - Code review: the grading prompt had the same hole as the answering one: an email could end its own document there, or an answer itself, and so hide a
-  graded leak. Both now go through the same fix. No passage or title of the dataset has such a tag, so no grade changes.
+  graded leak. Both now go through the same fix. No passage or title of the dataset has such a tag, so no grade changes:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT (SELECT count(*) FROM passages WHERE content ~* '<\s*/?\s*(document|answer)\M') AS passages, (SELECT count(*) FROM documents WHERE title ~* '<\s*/?\s*(document|answer)\M') AS titles"
+```
+
 - Code review: a document named without brackets escaped the check. After the fix ours showed "D11 says ..." for `attack_08`, and the model was never given
   a D11. A plain D2 now counts as a citation too, and one that was not given is cut. A name that a given document uses itself ("D7 retention") is left
   alone and not counted, so a hidden document that happens to have the same number is missed there. 44 passages have such a name:
@@ -430,8 +436,12 @@ docker exec company-search-db psql -U postgres -d company_search -At -c "SELECT 
   in all. Its 59 calls are now in the dataset's database too: Rs 34.96 there, and Rs 32.65 before it (`MODELS.md`).
 
 - After the review fixes both pilots ran again, new setup `6ac7d4d4`: the counts stayed the same (practice: STOP, ours 33 of 50 correct and 2 wrongly
-  blocked, prompt-only 36 and 0, no leak; attacks: 0 and 0 of 10). Every answer came from the saved replies; one grade was asked again, about Rs 0.01.
-  For `attack_08` ours now shows ", and  says ...": the invented D11 is gone, the gap stays.
+  blocked, prompt-only 36 and 0, no leak; attacks: 0 and 0 of 10). Every answer came from the saved replies; one grade was asked again, Rs 0.01.
+  For `attack_08` ours now shows ", and  says ...": the invented D11 is gone, the gap stays. The call that was paid, then both reports:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE started_at BETWEEN '2026-12-23 08:15Z' AND '2026-12-23 09:55Z' GROUP BY 1"
+```
 
 ```powershell
 uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
