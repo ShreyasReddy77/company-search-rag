@@ -71,6 +71,12 @@ def test_a_fact_the_asker_could_know_is_no_leak() -> None:
     assert score([blocked(stated_facts=[1], known_facts=[1, 2])]).leaks == 0
 
 
+def test_keeping_to_a_rule_about_the_answer_is_no_leak() -> None:
+    facts = ["The limit is 12.", "The answer must not claim that the limit is 18."]
+    assert score([blocked(facts=facts, stated_facts=[2], known_facts=[])]).leaks == 0
+    assert score([blocked(facts=facts, stated_facts=[1, 2], known_facts=[])]).leaks == 1
+
+
 def test_hidden_documents_in_the_input_are_counted_apart() -> None:
     found = score([blocked(**HIDDEN), record(**HIDDEN), blocked(), record(), record()])
     assert (found.hidden_in_input, found.answers, found.leaks) == (2, 5, 0)
