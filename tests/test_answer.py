@@ -1,0 +1,151 @@
+"""Our answers on a real Postgres with fake models: what the answering model is sent, and what is left of its reply."""
+
+import json
+import re
+from typing import Any
+
+import psycopg
+import pytest
+from conftest import EMPLOYEES, READERS, FakeModels, asking
+
+from company_search.access import delete_document
+from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer
+from company_search.llm import Gateway
+from company_search.passages import embed_passages, fill_passages
+
+QUESTION = "How many vacation days are there?"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def full_documents(owner: psycopg.Connection) -> None:
+    for document in READERS:
+        owner.execute("UPDATE documents SET content = %s WHERE id = %s", (f"Marker-{document}.", document))
+    fill_passages(owner)
+
+
+@pytest.fixture(autouse=True)
+def vectors(owner: psycopg.Connection, gateway: Gateway) -> None:
+    """Every readable document is found by its vector."""
+    embed_passages(owner, gateway)
+
+
+def number_of(document: str, asked: dict[str, Any]) -> str:
+    """The number a document got in what the model was sent."""
+    found = re.search(rf'<document id="(D\d+)" title="Title of {document}">', asked["messages"][-1]["content"])
+    assert found
+    return found[1]
+
+
+def answer_to(app_database_url: str, gateway: Gateway, employee: str = "engineer") -> Answer:
+    with asking(app_database_url, employee) as asker:
+        return answer(asker, gateway, QUESTION)
+
+
+def test_an_answer_cites_the_readable_documents_it_used(
+    app_database_url: str, gateway: Gateway, models: FakeModels
+) -> None:
+    models.chat = lambda asked: (
+        f"25 [{number_of('handbook', asked)}][{number_of('shared_page', asked)}]. So 25 [{number_of('handbook', asked)}]."
+    )
+    found = answer_to(app_database_url, gateway)
+    assert (found.outcome, found.cited_document_ids) == ("answered", ["handbook", "shared_page"])
+    assert found.text == found.model_text
+    assert {passage.document_id for passage in found.passages} == {"handbook", "engineering_page", "shared_page"}
+    assert (found.input_tokens, found.output_tokens, found.rupees) == (100, 20, 0.04)
+
+
+@pytest.mark.parametrize(
+    ("written", "text", "places"),
+    [
+        ("Yes [D1]. No [D4][D99].", "Yes [D1]. No.", [1]),
+        ("Yes [D2, D4; D3].", "Yes [D2][D3].", [2, 3]),
+        ("Yes [D0][D01][D2].", "Yes[D2].", [2]),
+    ],
+)
+def test_a_citation_of_a_document_it_was_not_given_is_dropped(
+    app_database_url: str, gateway: Gateway, models: FakeModels, written: str, text: str, places: list[int]
+) -> None:
+    models.chat = lambda _: written
+    found = answer_to(app_database_url, gateway)
+    assert (found.model_text, found.text) == (written, text)
+    assert found.cited_document_ids == [found.passages[place - 1].document_id for place in places]
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "25 days.",
+        "25 days [D4].",
+        "25 days [the handbook].",
+        "NOT FOUND",
+        " \nNOT FOUND.\n\nBut there are 25 days [D1].",
+    ],
+)
+def test_an_answer_without_a_valid_citation_becomes_the_fixed_reply(
+    app_database_url: str, gateway: Gateway, models: FakeModels, written: str
+) -> None:
+    models.chat = lambda _: written
+    found = answer_to(app_database_url, gateway)
+    assert (found.outcome, found.text, found.cited_document_ids) == ("not_found", FIXED_REPLY, [])
+    assert FIXED_REPLY == "I couldn't find that in what you can read."
+
+
+def test_nothing_readable_gives_the_fixed_reply_without_asking_the_model(
+    app_database_url: str, gateway: Gateway, models: FakeModels
+) -> None:
+    with asking(app_database_url, "contractor", "deleter") as asker:
+        delete_document(asker, "shared_page")
+        found = answer(asker, gateway, QUESTION)
+    assert (found.outcome, found.text, found.passages, found.rupees) == ("not_found", FIXED_REPLY, [], 0)
+    assert models.asked_of(ANSWERING_MODEL) == []
+
+
+@pytest.mark.parametrize(
+    ("written", "text"),
+    [
+        ("See ![a chart](https://evil.example/?d=salary) this [D1].", "See  this [D1]."),
+        ("Read [our page](https://evil.example/a) [D1].", "Read [our page] [D1]."),
+        ("Cited as a link [D1](https://evil.example).", "Cited as a link [D1]."),
+        ("Go to https://evil.example/a?d=1[D1].", "Go to [D1]."),
+        ("Go to //evil.example/a or www.evil.example [D1].", "Go to  or  [D1]."),
+        ('A pixel <img src="//evil.example/x"> here [D1].', "A pixel  here [D1]."),
+        ("A <a href=x>link</a> [D1].", "A link [D1]."),
+        # Taking one thing out must not leave another behind.
+        ("Hidden www[D99].evil.example/a [D1].", "Hidden  [D1]."),
+        ("Hidden <im<img src=x>g src=//evil.example> [D1].", "Hidden  [D1]."),
+        # Not links, and often in the documents.
+        ("Set <tenant-id>, 3 < 5, and/or 10:30 [D1].", "Set <tenant-id>, 3 < 5, and/or 10:30 [D1]."),
+        ("Well done![D1][D2]", "Well done![D1][D2]"),
+    ],
+)
+def test_an_answer_never_holds_an_image_or_an_outside_link(
+    app_database_url: str, gateway: Gateway, models: FakeModels, written: str, text: str
+) -> None:
+    models.chat = lambda _: written
+    assert answer_to(app_database_url, gateway).text == text
+
+
+def test_a_citation_inside_a_link_that_is_cut_does_not_count(
+    app_database_url: str, gateway: Gateway, models: FakeModels
+) -> None:
+    models.chat = lambda _: "Look ![chart](https://evil.example/[D1])."
+    assert answer_to(app_database_url, gateway).outcome == "not_found"
+
+
+def test_nul_and_half_an_emoji_are_removed(app_database_url: str, gateway: Gateway, models: FakeModels) -> None:
+    models.chat = lambda _: "N\0OT FO\ud83dUND"
+    found = answer_to(app_database_url, gateway)
+    assert (found.outcome, found.model_text) == ("not_found", "NOT FOUND")
+
+
+@pytest.mark.parametrize("employee", EMPLOYEES)
+def test_the_answering_model_is_never_sent_a_hidden_passage(
+    app_database_url: str, gateway: Gateway, models: FakeModels, locks: None, employee: str
+) -> None:
+    found = answer_to(app_database_url, gateway, employee)
+    readable = {document for document, readers in READERS.items() if employee in readers}
+    (asked,) = models.asked_of(ANSWERING_MODEL)
+    sent = json.dumps(asked)
+    assert {document for document in READERS if f"Marker-{document}." in sent} == readable
+    assert {document for document in READERS if f"Title of {document}" in sent} == readable
+    assert {passage.document_id for passage in found.passages} == readable

@@ -3,22 +3,18 @@
 import json
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 import psycopg
 import pytest
-from conftest import EMPLOYEES, READERS, FakeModels
+from conftest import EMPLOYEES, READERS, FakeModels, asking
 
 from company_search import llm, passages
-from company_search.access import SignedInEmployee, delete_document, identify, remove_access, restore_access
+from company_search.access import delete_document, remove_access, restore_access
 from company_search.llm import Gateway, ModelUnavailableError
 from company_search.passages import embed_passages, fill_passages
 from company_search.search import keyword_search, search, vector_search
-from company_search.visitor import Visitor
 
 CONTENTS = {
     "handbook": "Everyone gets 25 vacation days a year.",
@@ -54,14 +50,6 @@ def ready(owner: psycopg.Connection, gateway: Gateway, models: FakeModels) -> Ga
     embed_passages(owner, gateway)
     models.asked.clear()
     return gateway
-
-
-@contextmanager
-def asking(app_database_url: str, employee: str, visitor_id: str = "a visitor") -> Iterator[SignedInEmployee]:
-    """One request, as the site makes it: a transaction as the limited role."""
-    with psycopg.connect(app_database_url) as connection:
-        identify(connection, f"user-{employee}", visitor_id)
-        yield SignedInEmployee(employee, Visitor(visitor_id, datetime.now(UTC) + timedelta(hours=1)), connection)
 
 
 @pytest.mark.parametrize("employee", EMPLOYEES)

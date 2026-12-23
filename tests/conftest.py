@@ -4,7 +4,7 @@ import json
 import os
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
@@ -22,9 +22,11 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from company_search import access, llm
+from company_search.access import SignedInEmployee, identify
 from company_search.api import create_app
 from company_search.database import migrate
 from company_search.llm import Gateway
+from company_search.visitor import Visitor
 
 # The throwaway Postgres from README.md; CI sets its own.
 SERVER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:54329")
@@ -151,6 +153,14 @@ def broken_documents(owner: psycopg.Connection) -> Iterator[None]:
         owner.execute("GRANT SELECT ON documents TO company_search_app")
 
 
+@contextmanager
+def asking(app_database_url: str, employee: str, visitor_id: str = "a visitor") -> Iterator[SignedInEmployee]:
+    """One request, as the site makes it: a transaction as the limited role."""
+    with psycopg.connect(app_database_url) as connection:
+        identify(connection, f"user-{employee}", visitor_id)
+        yield SignedInEmployee(employee, Visitor(visitor_id, datetime.now(UTC) + timedelta(hours=1)), connection)
+
+
 def claims(origin: str, employee: str) -> dict[str, Any]:
     return {"sub": f"user-{employee}", "iss": origin, "aud": origin, "exp": int(time.time()) + 900}
 
@@ -168,6 +178,13 @@ def shared_words(question: str, text: str) -> int:
     return len({word.strip("?.,") for word in question.lower().split()} & set(text.lower().split()))
 
 
+def chat_reply(content: str | None, finish_reason: str = "stop") -> tuple[int, Any]:
+    return 200, {
+        "choices": [{"message": {"content": content}, "finish_reason": finish_reason}],
+        "usage": {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 120, "cost": 0.04},
+    }
+
+
 class FakeModels:
     """Stands in for both model providers and for Langfuse. Keeps what it was sent."""
 
@@ -176,6 +193,8 @@ class FakeModels:
         self.traces: list[dict[str, Any]] = []
         # What to do with the next requests: an HTTP status and body, "drop" the connection, or None to answer normally.
         self.next: list[tuple[int, Any] | str | None] = []
+        # What a chat model writes, given the request: its text, or a whole reply.
+        self.chat: Callable[[dict[str, Any]], str | tuple[int, Any]] = lambda _: "A secret answer."
 
     def asked_of(self, model: str) -> list[dict[str, Any]]:
         return [body for name, body in self.asked if name == model]
@@ -207,10 +226,8 @@ class FakeModels:
             response = [{"id": place, "score": score + place / 100} for score, place in best]
             return 200, {"result": {"response": response, "meta": {"neurons": 0.42}}}
         assert path == "/aicredits/chat/completions"
-        return 200, {
-            "choices": [{"message": {"content": "A secret answer."}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 120, "cost": 0.04},
-        }
+        written = self.chat(body)
+        return chat_reply(written) if isinstance(written, str) else written
 
     @staticmethod
     def _same_meaning(first: str, second: str) -> bool:
