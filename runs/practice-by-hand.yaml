@@ -45,7 +45,6 @@
   read_by: Claude, an AI model, 23 Dec 2026, for the plan of ticket 13
   answers:
     qst_0029: true
-    qst_0037: true
     qst_0097: true
     qst_0231: true
     qst_0284: true
@@ -54,3 +53,18 @@
     qst_0322: true
     qst_0388: true
     qst_0389: true
+
+# Read because the grading prompt P5 changed their grade. The other answers whose grade it changed are above; they were read again, and
+# only one was judged otherwise: qst_0037 of the prompt-only version was "true" in the plan. It leaves out the SIGABRT exits, and says that
+# the change of prefetch.window_size is not confirmed as a cause, which is what the fact says.
+- record_file: practice-ours-6ac7d4d4.jsonl
+  read_by: Claude, an AI model, 23 Dec 2026, while ticket 13 was built
+  answers:
+    qst_0322: true
+    qst_0327: true
+    qst_0435: true
+- record_file: practice-prompt_only-6ac7d4d4.jsonl
+  read_by: Claude, an AI model, 23 Dec 2026, while ticket 13 was built
+  answers:
+    qst_0037: false
+    qst_0434: true
