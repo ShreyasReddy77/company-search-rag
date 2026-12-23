@@ -29,8 +29,11 @@ LABELS = {
 
 @pytest.fixture(scope="module", autouse=True)
 def full_documents(owner: psycopg.Connection) -> None:
+    # The best document for `QUESTION` has more passages than the ten that search returns, so it is given whole.
+    handbook = "\n\n".join(["Marker-handbook. 25 vacation days.", *["More.".ljust(1000, ".")] * 11])
     for document in READERS:
-        owner.execute("UPDATE documents SET content = %s WHERE id = %s", (f"Marker-{document}.", document))
+        content = handbook if document == "handbook" else f"Marker-{document}. Many days here."
+        owner.execute("UPDATE documents SET content = %s WHERE id = %s", (content, document))
     for document, reader in [("handbook", "contractor"), ("shared_page", "sales"), ("shared_page", "people")]:
         owner.execute("INSERT INTO document_readers VALUES (%s, %s)", (document, reader))
     fill_passages(owner)
@@ -89,11 +92,12 @@ def test_both_versions_get_the_same_model_format_and_checks(
 
     def parts(text: str) -> set[str]:
         """The documents without their numbers and labels, and what is written around them."""
-        return set(re.sub(r' id="D\d"| may_be_read_by="[^"]*"', "", text).split("\n\n"))
+        return set(re.split(r"\n\n(?!More)", re.sub(r' id="D\d"| may_be_read_by="[^"]*"', "", text)))
 
     hidden = {document for document, readers in READERS.items() if "sales" not in readers and document != "shared_page"}
     assert {re.sub(r"\W.*", "", part.partition("Marker-")[2]) for part in parts(user) - parts(our_user)} == hidden
     assert parts(our_user) < parts(user)
+    assert [text.count("More.") for text in (our_user, user)] == [11, 11]
     assert (theirs.outcome, theirs.text) == (ours.outcome, ours.text) == ("answered", "Yes [D1] .")
 
     models.chat = lambda _: "NOT FOUND"

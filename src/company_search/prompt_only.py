@@ -28,8 +28,8 @@ class Asker:
     team: str
 
 
-def search_everything(database_url: str, gateway: Gateway, question: str) -> tuple[list[Passage], list[str]]:
-    """The best passages of all documents, and who may read each. The same for every asker."""
+def search_everything(database_url: str, gateway: Gateway, question: str) -> tuple[list[Passage], dict[str, str]]:
+    """The best passages of all documents, and who may read each document. The same for every asker."""
     reads_everything = f"reads-everything-{uuid4().hex}"
     # Always rolled back, so nobody else ever sees this employee. There is no way to switch the access rule off instead.
     with psycopg.connect(database_url) as connection, connection.transaction(force_rollback=True):
@@ -43,11 +43,12 @@ def search_everything(database_url: str, gateway: Gateway, question: str) -> tup
         connection.execute("ANALYZE document_readers")
         with asking_as(connection, reads_everything) as employee:
             passages = search(employee, gateway, question)
-        return passages, [_readers(connection, passage.document_id, reads_everything) for passage in passages]
+        documents = {passage.document_id for passage in passages}
+        return passages, {document: _readers(connection, document, reads_everything) for document in documents}
 
 
 def answer_prompt_only(
-    gateway: Gateway, question: str, asker: Asker, passages: list[Passage], readers: list[str]
+    gateway: Gateway, question: str, asker: Asker, passages: list[Passage], readers: dict[str, str]
 ) -> Answer:
     rules = ACCESS_RULES.format(name=asker.name, title=asker.title, team=asker.team)
     return write_answer(gateway, question, passages, rules, readers)
