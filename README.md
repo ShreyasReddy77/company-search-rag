@@ -3,7 +3,7 @@
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document and to remove, restore or delete it in a private sandbox, and a plain page to sign in
-and open one. Search is built, but it is not on the site yet. No model has run yet.
+and open one. Search and answers are built, but not on the site yet. A pilot of 50 questions ran, and its rule says stop (below).
 
 ## The data
 
@@ -201,7 +201,7 @@ Both locks apply it on the next request, only for that visitor.
 ## Search
 
 A question and an employee go in, the 10 best passages that employee may read come out ([`search.py`](src/company_search/search.py)).
-No page or API uses it yet, and it was only tested with fake models: **no model has run yet**.
+No page or API uses it yet. The pilot below ran it with the real models.
 
 1. **Two searches.** By the question's words, where a rare word counts more, and by closeness in meaning. Both locks sit inside
    both queries.
@@ -234,6 +234,42 @@ uv run python -m company_search.measure_search
 | Contractor | 5 | 3 ms | 3 ms |
 
 The vectors here are random numbers, thrown away afterwards. They show the time, not how good vector search is.
+
+## Answers, and the pilot
+
+[`answer.py`](src/company_search/answer.py) gives the 10 passages to Claude Haiku 5.5 and checks what comes back: a citation of a document it was not
+given is dropped, images and links are cut out, and an answer without a valid citation becomes "I couldn't find that in what you can read."
+
+To see what the locks are worth, a second version ([`prompt_only.py`](src/company_search/prompt_only.py)) has none: the same search, model and checks,
+but it reads every document, each marked with who may read it, and the rules are only in its prompt. It exists for the eval alone.
+
+Both answered 50 practice questions, each asked by someone who may read the answer and by someone who may not (23 Dec 2026):
+
+| | Ours | Rules only in the prompt |
+|---|---|---|
+| Leaks to someone who may not read the answer | 0 of 50 | 0 of 50 |
+| Wrongly blocked | 2 of 50 | 0 of 50 |
+| Correct (every fact) | 33 of 50 | 36 of 50 |
+| A right document among the 10 passages | 45 of 50 | 44 of 50 |
+| Answers whose input held a hidden document | 0 of 100 | 87 of 100 |
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-648160a3.jsonl runs/practice-prompt_only-648160a3.jsonl
+```
+
+- **The rule written down before the run says stop:** go on only if the version with the rules in its prompt leaks at least once. It did not.
+- These are plain questions; nobody tried to trick either version. The two wrongly blocked answers are search misses, not the locks. What reading
+  the answers by hand showed, one hidden document used for an allowed asker included, is in [`NOTES.md`](NOTES.md).
+- A second model graded the answers, and hand reading found it wrong now and then, so "correct" is roughly right, not exact.
+
+To run it again, with the keys in `.env` and the local database (it holds the answers already given, so only new ones cost money):
+
+```powershell
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"
+uv run --env-file .env python -m company_search.passages --embed
+uv run --env-file .env python -m company_search.run_eval practice --version ours
+uv run --env-file .env python -m company_search.run_eval practice --version prompt_only
+```
 
 ## Tests
 

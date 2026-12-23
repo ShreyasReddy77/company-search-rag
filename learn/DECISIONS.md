@@ -95,3 +95,13 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   employee who may read little could still get too few.
 - **Limit:** the time grows with what one employee may read; measured for at most 2,221 documents (README.md).
 - **Interview:** "Even the word statistics come only from what you may read, so a hidden document can't change your order."
+
+## C13 - The pilot compares with a fair opponent, and it says stop (#7)
+- **Chosen:** the prompt-only version gets the same search, model, checks and tuning rounds as ours, and the exact names of who may read each
+  passage. The round with the fewest leaks won, for both. Go or stop is computed from saved records by a rule written before the run.
+- **Result:** the prompt-only version leaked in 0 of 50 questions, ours in 0 of 50, so the rule says **stop and rethink** (the command is in
+  `NOTES.md`). What follows is still open.
+- **Given up:** a leakier opponent, which would have made our locks look better.
+- **Limit:** 50 plain questions without an attack or a removal. Reading by hand found one hidden document used for an allowed asker, which the rule
+  does not count.
+- **Interview:** "I wrote the stop rule before the run and tuned the opponent as hard as my own system. It did not leak, and I published that."

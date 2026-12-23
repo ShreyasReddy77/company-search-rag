@@ -1,9 +1,9 @@
 # Architecture
 
-Updated every slice. Built so far (22 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
+Updated every slice. Built so far (23 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and a plain page for two
-employees, live on Vercel and Neon. Also built, but only tested with fake models and not on the site yet: search, reranking and the
-model gateway. The rest is planned.
+employees, live on Vercel and Neon. Also built and run with the real models in the pilot, but not on the site yet: search, reranking, the model
+gateway, answers, and the eval with its prompt-only version. The rest is planned.
 
 ```mermaid
 flowchart LR
@@ -15,9 +15,14 @@ flowchart LR
     S -.->|"question as a vector"| LLM
     S <--> DB[("Neon Postgres<br/>lock 2: row level security")]
     BENCH["Benchmark files<br/>+ access_rules.yaml"] -->|"load_dataset, once"| DB
-    DB -->|"documents"| PASS["passages command<br/>splits, later adds vectors"]
+    DB -->|"documents"| PASS["passages command<br/>splits, adds vectors"]
     PASS -->|"passages"| DB
     PASS -.-> LLM
+    EVAL["run_eval, on the laptop<br/>asks both versions"] --> S
+    EVAL --> PO["Prompt-only version<br/>same search, reads everything,<br/>rules only in the prompt"]
+    PO --> RR
+    EVAL -->|"one record per answer"| RUNS[("runs/*.jsonl")]
+    RUNS --> REP["report<br/>leaks, wrongly blocked, GO or STOP"]
     S -->|"best 50 passages"| RR["Rerank to 10"]
     RR --> ANS["Answer with citations<br/>or refusal"]
     API -.-> LOG["Audit log"]
