@@ -7,17 +7,20 @@ With --embed it also asks the embedding model for each passage's vector, which u
 import argparse
 import logging
 import re
+from threading import Lock
 
 import psycopg
 
 from company_search.database import migrate, owner_database_url
 from company_search.llm import Gateway, gateway_from_settings
+from company_search.side_by_side import side_by_side
 
 log = logging.getLogger(__name__)
 
 MAX_PASSAGE_LENGTH = 1500
-# Cloudflare does not say how many texts one call may hold.
+# Cloudflare does not say how many texts one call may hold, or how many calls may run at once. These work (MODELS.md).
 PASSAGES_PER_CALL = 100
+CALLS_AT_ONCE = 10
 
 
 def split_document(content: str) -> list[str]:
@@ -57,18 +60,17 @@ def fill_passages(connection: psycopg.Connection) -> int:
 
 def embed_passages(connection: psycopg.Connection, gateway: Gateway) -> int:
     """Fill the empty vectors, saving after every call, so a stopped run carries on. Returns how many were filled."""
-    filled = 0
-    while True:
-        rows = connection.execute(
-            "SELECT document_id, position, title, passages.content"
-            " FROM passages JOIN documents ON documents.id = document_id"
-            " WHERE embedding IS NULL ORDER BY document_id, position LIMIT %s",
-            (PASSAGES_PER_CALL,),
-        ).fetchall()
-        if not rows:
-            return filled
+    empty = connection.execute(
+        "SELECT document_id, position, title, passages.content"
+        " FROM passages JOIN documents ON documents.id = document_id"
+        " WHERE embedding IS NULL ORDER BY document_id, position"
+    ).fetchall()
+    # One connection can't hold two transactions at once.
+    saving = Lock()
+
+    def fill(rows: list[tuple[str, int, str, str]]) -> None:
         vectors = gateway.embed_passages([(title, content) for _, _, title, content in rows])
-        with connection.transaction(), connection.cursor() as cursor:
+        with saving, connection.transaction(), connection.cursor() as cursor:
             cursor.executemany(
                 "UPDATE passages SET embedding = %s::vector WHERE document_id = %s AND position = %s",
                 [
@@ -76,8 +78,11 @@ def embed_passages(connection: psycopg.Connection, gateway: Gateway) -> int:
                     for vector, (document_id, position, _, _) in zip(vectors, rows, strict=True)
                 ],
             )
-        filled += len(rows)
-        log.info("Vectors filled: %d", filled)
+        log.info("Vectors filled: %d more", len(rows))
+
+    calls = [empty[start : start + PASSAGES_PER_CALL] for start in range(0, len(empty), PASSAGES_PER_CALL)]
+    side_by_side(fill, calls, CALLS_AT_ONCE)
+    return len(empty)
 
 
 def main() -> None:

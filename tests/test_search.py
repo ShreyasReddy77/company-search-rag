@@ -1,6 +1,8 @@
 """Search on a real Postgres with fake models: what it finds, and what the models are sent."""
 
 import json
+import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -195,14 +197,35 @@ def test_no_readable_match_returns_nothing(app_database_url: str, ready: Gateway
 def test_a_stopped_embedding_run_carries_on(
     owner: psycopg.Connection, gateway: Gateway, models: FakeModels, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """10 calls run at once. One is refused while the 9 others are still being answered."""
     owner.execute("UPDATE passages SET embedding = NULL")
-    monkeypatch.setattr(passages, "PASSAGES_PER_CALL", 25)
-    models.next = [None, (400, {})]
-    with pytest.raises(ModelUnavailableError):
-        embed_passages(owner, gateway)
-    assert owner.execute("SELECT count(embedding) FROM passages").fetchone() == (25,)
-    assert embed_passages(owner, gateway) == 41
-    assert [len(asked["input"]) for asked in models.asked_of(llm.EMBEDDING_MODEL)] == [25, 25, 25, 16]
+    monkeypatch.setattr(passages, "PASSAGES_PER_CALL", 5)
+    reply = models.reply
+    all_here, refused = threading.Barrier(10), threading.Event()
+    calls: list[str] = []
+
+    def refuse_one(path: str, body: dict[str, Any]) -> tuple[int, Any] | str:
+        if not path.endswith(llm.EMBEDDING_MODEL):
+            return reply(path, body)
+        calls.append(path)
+        if len(calls) <= 10 and all_here.wait(timeout=5) == 0:
+            refused.set()
+            return 400, {}
+        refused.wait(timeout=5)
+        time.sleep(0.5)
+        return reply(path, body)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(models, "reply", refuse_one)
+        with pytest.raises(ModelUnavailableError):
+            embed_passages(owner, gateway)
+    # Of the 14 calls it needed, only the refused one's thread can have started another. Every paid call was saved.
+    assert len(calls) in (10, 11)
+    saved = 5 * (len(calls) - 1)
+    assert owner.execute("SELECT count(embedding) FROM passages").fetchone() == (saved,)
+    models.asked.clear()
+    assert embed_passages(owner, gateway) == 66 - saved
+    assert sum(len(asked["input"]) for asked in models.asked_of(llm.EMBEDDING_MODEL)) == 66 - saved
     assert owner.execute("SELECT count(*) FROM passages WHERE embedding IS NULL").fetchone() == (0,)
     assert "title: Title of handbook | text: Everyone gets" in json.dumps(models.asked)
 
@@ -217,7 +240,9 @@ def test_the_command_saves_the_vectors_of_every_call(
     monkeypatch.setenv("AICREDITS_API_KEY", "aicredits key")
     monkeypatch.setattr("sys.argv", ["passages", "--embed"])
     monkeypatch.setattr(passages, "PASSAGES_PER_CALL", 25)
+    monkeypatch.setattr(passages, "CALLS_AT_ONCE", 1)
     models.next = [None, (400, {})]
     with pytest.raises(ModelUnavailableError):
         passages.main()
-    assert owner.execute("SELECT count(embedding) FROM passages").fetchone() == (25,)
+    # The first 25, and the last 16 when their call had already started.
+    assert owner.execute("SELECT count(embedding) IN (25, 41) FROM passages").fetchone() == (True,)
