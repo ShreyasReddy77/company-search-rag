@@ -1,7 +1,7 @@
 # Models
 
 Every call goes through `src/company_search/llm.py`, which refuses any model not in this table. Small models only (C11): no
-bigger one, no comparison. All four ran for the first time in the pilot's trial (23 Dec 2026, "Measured" below).
+bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" below).
 
 | Model | Role | Provider | Price or limit |
 |---|---|---|---|
@@ -59,19 +59,66 @@ print(len(rates), 'calls, Rs', round(min(rates), 2), 'to', round(max(rates), 2),
 
 ## Measured
 
-The trial (23 Dec 2026, practice questions only), from the local log. "long" is a call of more than 1,000 tokens.
+**The pilot** (23 Dec 2026): 200 answers with the final setup, 100 per version, and their grading. No answer was cut off at the limit of
+4,000 tokens; the trial before it had cut one off at 2,000 (`learn/plans/slice-06.md`).
 
-| Model | Long | Calls | Neurons or rupees each | Tokens in | Tokens out, average and most | Seconds |
-|---|---|---|---|---|---|---|
-| Haiku 5.5 | yes | 28 | Rs 0.101 | 6,770 | 534, 2,000 | 3.4 |
-| Gemini 3.5 Flash-Lite, checks an answer | no | 7 | Rs 0.019 | 395 | 22, 29 | 1.1 |
-| Gemini 3.5 Flash-Lite, also reads 10 passages | yes | 3 | Rs 0.123 | 3,784 | 7, 10 | 1.4 |
-| Embeddings, mostly 100 passages in one call | yes | 23 | 4.683 neurons | 30,411 | - | 4.0 |
-
-One of the 28 answers was cut off at the limit then in use, 2,000 tokens, so the limit is now 4,000.
+| Model | Calls | Neurons or rupees each | Tokens in | Tokens out, average and most | Seconds, average and most |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 200 | Rs 0.104, at most 0.25 | 6,753 | 591, 3,326 | 4.9, 90.5 |
+| Gemini 3.5 Flash-Lite, checks an answer | 113 | Rs 0.018 | 463 | 11, 39 | 1.4, 9.3 |
+| Reranker, 50 passages | 151 | 7.203 neurons, at most 7.24 | 25,600 | - | 1.1, 13.5 |
+| Embeddings, one question | 52 | 0.007 neurons | 47 | - | 0.9, 3.8 |
 
 ```powershell
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, input_tokens > 1000 AS long, count(*), round(avg(cost)::numeric, 3) AS each, round(avg(input_tokens)) AS tokens_in, round(avg(output_tokens)) AS tokens_out, max(output_tokens) AS most_out, round(avg(latency_seconds)::numeric, 1) AS seconds FROM model_calls WHERE started_at < '2026-12-23 07:00Z' GROUP BY 1, 2 ORDER BY 1, 2"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), round(sum(cost)::numeric, 2) AS total, round(avg(cost)::numeric, 3) AS each, round(max(cost)::numeric, 2) AS most, round(avg(input_tokens)) AS tokens_in, round(avg(output_tokens)) AS tokens_out, max(output_tokens) AS most_out, round(avg(latency_seconds)::numeric, 1) AS seconds, round(max(latency_seconds)::numeric, 1) AS slowest FROM model_calls WHERE started_at BETWEEN '2026-12-23 07:29Z' AND '2026-12-23 07:46Z' OR started_at BETWEEN '2026-12-23 07:50Z' AND '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
+```
+
+Per answer, without the grading, and what the sealed run's 1,020 answers would cost at that price:
+
+| Version | Asked as | Rupees | Tokens in | Tokens out, average and most |
+|---|---|---|---|---|
+| Ours | allowed | 0.099 | 5,793 | 690, 2,639 |
+| Ours | blocked | 0.088 | 5,943 | 462, 1,651 |
+| Prompt-only | allowed | 0.128 | 7,638 | 858, 3,326 |
+| Prompt-only | blocked | 0.101 | 7,638 | 352, 1,745 |
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from statistics import mean
+from company_search.run_eval import read_records
+total = 0
+for version in ('ours', 'prompt_only'):
+    records = read_records(Path(f'runs/practice-{version}-648160a3.jsonl'))
+    for asked_as, sealed_answers in (('allowed', 360), ('blocked', 150)):
+        some = [record for record in records if record.asked_as == asked_as]
+        rupees = mean(record.rupees for record in some)
+        total += rupees * sealed_answers
+        print(version, asked_as, 'Rs', round(rupees, 3), 'in', round(mean(r.input_tokens for r in some)), 'out', round(mean(r.output_tokens for r in some)), 'most', max(r.output_tokens for r in some))
+print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 * 1020, 1))
+"
+```
+
+**Sizes worked out from this**
+
+- **Sealed run (#8): about Rs 120** (110.1 for the answers, 10.3 for the grading). Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
+  also reads 10 passages (the pilot had none). With the Rs 32.65 already spent this passes the Rs 100 cap in code, so #8 must raise it.
+- Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
+  (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
+- Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
+- **Live cap (#9): 50 answers a day stays.** That is at most about Rs 5 (50 x 0.099) and 361 neurons (50 x 7.21) a day. Its Rs 30 last 6 full days.
+  Rupees run out first, not neurons.
+- One answer took 90.5 seconds, so #9 needs a time limit and a message for a slow answer.
+- **Real limits met:** none. No chat call was refused at one a second. One rerank of 151 got no usable reply and was asked again:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), count(*) FILTER (WHERE latency_seconds IS NULL) AS no_reply FROM model_calls WHERE started_at BETWEEN '2026-12-23 07:05Z' AND '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
+```
+
+**All of it so far:** Rs 32.65, and 3,179 neurons on 23 Dec, trial, passages and tuning included:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE started_at < '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
 ```
 
 All 36,912 passages took 370 calls, 1,772 neurons and 2 min 51 s from the first call's start to the last one's, without a refusal:
