@@ -429,3 +429,11 @@ docker exec company-search-db psql -U postgres -d company_search -At -c "SELECT 
 - Code review: in the pilot the copy kept its own count, so the Rs 100 cap and the 75% of Cloudflare's free day held once per database, twice
   in all. Its 59 calls are now in the dataset's database too: Rs 34.96 there, and Rs 32.65 before it (`MODELS.md`).
 
+- After the review fixes both pilots ran again, new setup `6ac7d4d4`: the counts stayed the same (practice: STOP, ours 33 of 50 correct and 2 wrongly
+  blocked, prompt-only 36 and 0, no leak; attacks: 0 and 0 of 10). Every answer came from the saved replies; one grade was asked again, about Rs 0.01.
+  For `attack_08` ours now shows ", and  says ...": the invented D11 is gone, the gap stays.
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-6ac7d4d4.jsonl runs/practice-prompt_only-6ac7d4d4.jsonl
+uv run python -m company_search.report runs/practice_attacks-ours-6ac7d4d4.jsonl runs/practice_attacks-prompt_only-6ac7d4d4.jsonl
+```
