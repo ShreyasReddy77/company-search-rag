@@ -23,7 +23,7 @@ LONG_QUESTION = "north south east west centre"
 LONG_DOCUMENTS = {
     "first": ("north south east west centre", 9),
     "second": ("north south east west", 9),
-    "third": ("north south east", 5),
+    "third": ("north south east", 4),
     "fourth": ("north south", 2),
 }
 FILLERS = [f"filler_{number:02}" for number in range(12)]
@@ -99,8 +99,9 @@ def test_a_removal_between_the_reranker_and_the_whole_document_counts(
 def test_the_first_documents_are_given_whole_within_the_limit(app_database_url: str, gateway: Gateway) -> None:
     with asking(app_database_url, "finance") as asker:
         found = found_by(asker, gateway, LONG_QUESTION)
-    # 9,000 and 5,000 characters fit in 15,000. The second document's 9,000 do not, and the fourth is one too many.
-    whole = [("first", position) for position in range(9)] + [("third", position) for position in range(5)]
+    # 9,000 and 4,000 characters fit in 15,000. The second document's 9,000 do not. The fourth's 2,000 would, but it is not one
+    # of the first three.
+    whole = [("first", position) for position in range(9)] + [("third", position) for position in range(4)]
     # Of the ten passages, those that the whole documents do not hold already stay, best first.
     assert found == [*whole, ("second", 0), ("fourth", 0), *[(filler, 0) for filler in FILLERS[:5:-1]]]
 

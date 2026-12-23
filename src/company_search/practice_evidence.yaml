@@ -1,0 +1,228 @@
+# The words in each practice question's gold documents that hold each fact, for measure_evidence.py. Every quote of a fact is
+# needed; in an inner list, one is enough. Rules about the answer ("The answer must not ...") have none.
+# Quotes, not passage numbers, so that it still fits when documents are split in another way.
+# Marked by an AI model, not a person: a script listed the closest sentences for each fact, the model read them and picked the words.
+qst_0013:
+  1: ["Phase A: Preflight", "Phase B: Cutover"]
+  2: ["Provision new KMS key version"]
+  3: ["Verify that attestation services accept key-vN"]
+  4: ["Run shadow cross-account copy with ephemeral role"]
+  5: ["Monitor for 24h (or 3 release windows)"]
+  6: ["(atomic alias swap)"]
+  7: ["after 5m grace", "Rotate ephemeral role sessions"]
+  8: ["Verify canary health for 20m"]
+  9: ["revert alias to key-v(N-1)"]
+  10: ["mark key-vN as revocation-pending"]
+qst_0017:
+  1: ["99.9–99.95 = 10% service credit"]
+  2: ["99.5–99.9 = 30%"]
+  3: ["<99.5 = 60%"]
+qst_0022:
+  1: ["liability shall not exceed the greater of"]
+  2: ["Except for willful misconduct or breach of confidentiality"]
+  3: ["fees paid in the 12 months preceding the claim"]
+qst_0029:
+  1: [["Conditional Access policy enforcement (device trust) was tightened", "Okta audit proves root cause"]]
+  2: ["pol-2026-02-27-7"]
+  3: ["/Services/NonInteractive"]
+  4: [["triggering revocation of refresh tokens", "revoked refresh tokens for that group"]]
+  5: ["invalid_grant"]
+qst_0037:
+  1: ["hedged retries"]
+  2: ["dsp-6"]
+  3: ["pthread_create", "SIGABRT"]
+  4: ["prefetch.window_size"]
+qst_0053:
+  1: ["final for v1 (metrics labels)"]
+  2: ["variant (control|shadow)"]
+  3: ["top 50 per tenant/day else __other__"]
+  4: ["bounded by active rollouts"]
+  5: ["max 10 active per tenant else __inactive__"]
+  6: ["prompt_tokens_bucket (coarse)"]
+  7: ["event-only / forbidden in metrics"]
+qst_0058:
+  1: ["bursts up to 4M evaluations/min"]
+qst_0059:
+  1: ["between 2026-03-13T17:50Z and 2026-03-13T18:20Z"]
+qst_0065:
+  1: ["Incident declared internally at ~16:09 UTC", "Included timeline and stated"]
+  2: ["mitigated by 16:34 UTC", "Included timeline and stated"]
+qst_0068:
+  1: [["for up to grace_period_ms before dispatching", "Reduced default to 10ms for Dedicated and 5ms for Hosted"]]
+  2: ["Reduced default to 10ms for Dedicated and 5ms for Hosted"]
+  3: ["Reduced default to 10ms for Dedicated and 5ms for Hosted"]
+qst_0072:
+  1: ["(1) suspend partner SA keys"]
+  2: ["(2) revoke partner Vault tokens"]
+  3: ["(3) remove decrypt IAM binding"]
+  4: ["(4) enable audit sink"]
+  5: ["triage checklist: (1)"]
+qst_0078:
+  1: ["MVP will support a single anchored span or correlation ID per workspace"]
+  2: ["MVP will support a single anchored span or correlation ID per workspace"]
+qst_0093:
+  1: ["We cannot have PHI/PII leave US borders"]
+  2: ["audit trail is table stakes"]
+qst_0097:
+  1: ["normalization using siphash64", "if the requested seed exceeds 64 bits"]
+  2: ["compat_metadata.seed_raw"]
+qst_0100:
+  1: ["applying hotfix to disable continuous batching on affected routes"]
+  2: ["applying hotfix to disable continuous batching on affected routes"]
+  3: ["max_batch_tokens: 4096", "lower max_batch_tokens to 2048"]
+  4: ["batch_timeout_ms: 15", "batch_timeout_ms to 5"]
+qst_0109:
+  1: ["<100ms p95 for short prompts"]
+qst_0143:
+  1: ["set host NIC MTU down to 1500 on the affected hosts"]
+  2: ["do it for a small canary (gpu-node-12/13)"]
+  3: ["systemctl restart rdma"]
+  4: ["jumbo frames from hosts at 9000 will get dropped"]
+qst_0148:
+  1: ["python 1.8.0"]
+  2: ["typescript 2.3.0"]
+  3: ["go v0.9.1"]
+qst_0150:
+  1: ["[inference:invoke, metrics:read]"]
+qst_0161:
+  1: ["(in order): explicit_invocation field"]
+  2: ["highest-confidence tool_choice, then"]
+  3: ["deterministic fallback to first available tool"]
+qst_0165:
+  1: ["6-week gate"]
+  2: ["incident reduction > 20%"]
+  3: ["Finance to greenlight Q4 hire"]
+qst_0171:
+  1: [["commit pin mapping before issuing edge cookie rotation", "commit pins before edge cookie rotation"]]
+  2: [["health -> rotate cookie -> commit", "edge cookie rotation -> orchestrator snapshot commit", "affinity cookie just before orchestrator committed"]]
+qst_0172:
+  1: ["x-client-type: \"web-prod\""]
+  2: ["which doesn't match either predicate"]
+  3: ["why fallthrough is triggered"]
+qst_0185:
+  1: ["commit 40% capacity in us-east"]
+  2: ["40% in eu-west"]
+  3: ["20% in ap-southeast"]
+  4: ["10% global burst pool"]
+qst_0187:
+  1: ["AC7: Auto-remediation flows"]
+  2: ["AC7: Auto-remediation flows"]
+  3: ["PagerDuty"]
+qst_0202:
+  1: [["2026-01-20: Procurement informs AE", "2026-01-20: Procurement - company-wide budget freeze"]]
+qst_0220:
+  1: ["reduce prefetch_window to 2"]
+  2: ["prefetch_window: 6", "reduce prefetch_window to 2"]
+  3: ["batch_trigger: 8", "lower batch_trigger to 4"]
+  4: ["OOMs -> 0", "p95 +18ms"]
+qst_0231:
+  1: ["12-month log retention"]
+  2: ["monthly exports by default"]
+qst_0239:
+  1: ["We need SOC2 evidence before expanding beyond POC"]
+  2: ["SSO + audit logs are blockers"]
+  3: ["SAML SSO flow diagram"]
+  4: ["KMS integration notes"]
+qst_0251:
+  1: ["~400 qps peak during batch windows"]
+  2: ["<150ms for top-10 retrieval"]
+qst_0256:
+  1: ["Edge route-resolver patch rolled to prod"]
+  2: ["if a requested pin exists in header"]
+  3: ["reject candidate fallback variants where tokenizer-family != pinned model"]
+qst_0260:
+  1: ["it recommended batch size 8"]
+  2: ["quantization profile x4"]
+qst_0262:
+  1: ["2026-03-01T00:00:00Z to 2026-03-03T23:59:59Z"]
+  2: ["SFTP"]
+  3: ["HSM-signed manifest", "KEK v3"]
+  4: ["per-batch HMACs and a resume token"]
+  5: ["a resume token for each file"]
+  6: ["preserved per-request request_id"]
+  7: ["SHA256 with tenant salt"]
+  8: ["chainproof mapping from request_id"]
+  9: ["verification script (python/bash)"]
+  10: ["provide a reconcile report explaining"]
+qst_0264:
+  1: ["https://drive.redwood.example.com/s/seedbank-bcp-evidence"]
+  2: ["access via DocuSign NDA link below"]
+  3: ["UAT witness scheduled for 2027-08-16 09:30–10:15 ET"]
+qst_0267:
+  1: ["watermark(8MB extra)"]
+  2: ["introduce a watermark to prevent kernel fallback"]
+  3: ["watermark(8MB extra): p95 210ms"]
+  4: ["p99 310ms"]
+qst_0284:
+  1: ["+1 (415) 555-0123"]
+qst_0294:
+  1: ["top-level array of spans"]
+  2: ["must contain the following string fields"]
+  3: ["must contain the following string fields"]
+  4: ["include as empty string if none"]
+  5: ["start_ts (ISO 8601)", "end_ts (ISO 8601)"]
+  6: ["flattened comma-separated key=value list"]
+  7: ["model_variant, token_count, route_key, billing_unit"]
+qst_0306:
+  1: ["TLS handshake failure rate > 60%"]
+  2: ["automated pre-deploy validation for TLS policy changes"]
+  3: ["probes multiple resolver chains"]
+qst_0307:
+  1: ["perf/W + throughput for rdx-13b"]
+  2: ["perf/W + throughput for rdx-13b"]
+  3: ["artifact bundle (telemetry, CSVs, BIOS snapshots)"]
+qst_0308:
+  1: [["PrivateLink for control plane and scoped inference access", "Use PrivateLink for Redwood control"]]
+  2: [["peered ingress VPC in Praxis account", "colocate an ingress VPC in your Praxis AWS account"]]
+  3: [["S2S VPN as redundancy/backfill", "Keep a redundant S2S VPN", "S2S VPN to colo as backup"]]
+  4: ["Monday Nov 22 at 10:00am PST"]
+qst_0322:
+  1: ["runtime.bandwidth_fanout.enabled"]
+  2: ["KV-shard coalescing", "stride-optimized memcpy kernel and stream mapping"]
+qst_0327:
+  1: ["token-generation-unit (TGU) and embedding-unit (EU)"]
+  2: ["token-bundle-flex-enterprise-metering-2026-08-20.json"]
+qst_0333:
+  1: [["P95 latency target is 150ms", "p95 < 150ms for interactive routes"]]
+  2: ["sample requests uploaded by Friday"]
+qst_0345:
+  1: [["processed and stored within the agreed deployment region/VPC", "processed and stored within the deployed region/VPC"]]
+  2: [["reject absolute", "avoid absolute commitments"]]
+  3: [["administrative access is controlled, limited, and auditable", "access is controlled, logged, and limited to authorized personnel"]]
+  4: ["support audit logging and export"]
+  5: ["under Trident’s control"]
+  6: ["SOC 2 Type II report"]
+  7: ["Data residency / region availability statement"]
+  8: ["Data retention policy statement"]
+  9: ["Audit log sample (redacted) + field reference"]
+  10: ["Audit log export patterns (overview)"]
+  11: ["Data flow / request processing diagram", "Network boundary overview"]
+  12: ["Encryption overview diagram"]
+  13: ["Submit an evidence request with"]
+  14: ["For every controlled artifact share"]
+  15: ["Emailing SOC 2 as an attachment"]
+  16: ["Record the recipients and date shared"]
+qst_0388:
+  1: ["Race condition in sse-gateway"]
+  2: ["leading to the terminal 'end' event being dropped"]
+  3: ["ensures atomic terminal event emission"]
+  4: [["resume-grace-window (250ms)", "short backoff on client resume acceptance"]]
+qst_0389:
+  1: ["a regression in the editor modal's post-save state handler"]
+  2: ["'presets:clear'"]
+  3: ["preset state mutation in Redux global store"]
+  4: ["hotfix/disable-global-preset-clear"]
+  5: ["scopes post-save events to local editor state"]
+qst_0423:
+  1: ["export access logs for the last 12 months (not 18)"]
+  2: ["expand the window only if anomalies are found"]
+  3: ["(not 18)"]
+qst_0434:
+  1: ["Northbridge Payments (Fintech)", "One-pager (Fintech): LumenMoney", "CedarBank (Fintech)"]
+  2: ["Northbridge Payments (Fintech)", "One-pager (Fintech): LumenMoney", "CedarBank (Fintech)"]
+  3: ["Northbridge Payments (Fintech)", "One-pager (Fintech): LumenMoney", "CedarBank (Fintech)"]
+qst_0435:
+  1: ["emerging integration risk with the runtime router path", "requirement gap around auditability of fallback decisions", "We hit a console delivery risk"]
+  2: ["Weekly status update (2026-01-16)", "Weekly status update (2026-01-23)", "Weekly status update (2026-02-06)"]
+qst_0450:
+  1: ["we have workloads that must stay US", "strict UK data residency requirement", "data stays in-country for some markets", "no US processing or support access", ["strict EU/US data residency", "country-level data residency controls"], "in-country hosting", ["must remain in EU tenants", "data residency, log retention, KMS/keystore"], ["the data must stay in the EU", "data residency / sovereignty requirements for EU clients"]]
