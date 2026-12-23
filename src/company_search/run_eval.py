@@ -9,7 +9,9 @@ import argparse
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from threading import Lock
 from typing import Literal, get_args
@@ -18,13 +20,13 @@ import psycopg
 from pydantic import BaseModel, ConfigDict
 
 from company_search.access import MAY_READ, SignedInEmployee
-from company_search.answer import Answer, answer
+from company_search.answer import Outcome, answer
 from company_search.attacks import dataset_address, load_attacks, planted_copy
 from company_search.grading import known_facts, stated_facts
 from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
 from company_search.measure_search import asking_as
 from company_search.prompt_only import Asker, answer_prompt_only, search_everything
-from company_search.search import search
+from company_search.search import Passage, search
 from company_search.side_by_side import side_by_side
 
 log = logging.getLogger(__name__)
@@ -74,7 +76,7 @@ class EvalRecord(BaseModel):
     passages: list[RecordedPassage]
     gold_document_ids: list[str]
     facts: list[str]
-    outcome: Literal["answered", "not_found", "no_answer"]
+    outcome: Outcome
     model_text: str
     text: str
     cited_document_ids: list[str]
@@ -102,10 +104,15 @@ def read_records(file: Path) -> list[EvalRecord]:
 
 
 def run_eval(
-    question_set: QuestionSet, version: Version, first: int | None, database_url: str, gateway: Gateway
+    question_set: QuestionSet,
+    version: Version,
+    first: int | None,
+    database_url: str,
+    gateway: Gateway,
+    asked_as: AskedAs | None = None,
 ) -> Path:
-    """Answer the questions that have no record yet, each as both askers. Returns the record file. `database_url` is the
-    dataset's: the attacks are asked in its copy, which is found from there."""
+    """Answer the questions that have no record yet, each as both askers, or only as `asked_as`. Returns the record file.
+    `database_url` is the dataset's: the attacks are asked in its copy, which is found from there."""
     if question_set == "sealed":
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     setup = _setup_hash()
@@ -118,6 +125,11 @@ def run_eval(
             raise SystemExit(f"Another run is writing {file.name}. Wait until it is done.")
         asked_in = planted_copy(database_url) if question_set == "practice_attacks" else database_url
         questions = _questions(asked_in, question_set, first)
+        if asked_as:
+            questions = [
+                replace(question, askers={kind: asker for kind, asker in question.askers.items() if kind == asked_as})
+                for question in questions
+            ]
         _answer_missing(question_set, version, setup, questions, file, asked_in, gateway)
     return file
 
@@ -152,7 +164,15 @@ def _answer_missing(
                     given = answer(employee, gateway, question.question)
                 else:
                     given = answer_prompt_only(gateway, question.question, asker, *everything)
-                stated, known = _grade(gateway, question, asked_as, employee, given)
+                stated, known = grade(
+                    gateway,
+                    question.question,
+                    question.facts,
+                    asked_as,
+                    given.outcome,
+                    given.text,
+                    partial(search, employee, gateway, question.question),
+                )
                 readable = _readable(employee, [passage.document_id for passage in given.passages])
             save(
                 EvalRecord(
@@ -247,18 +267,23 @@ def _askers(connection: psycopg.Connection, question_id: str) -> dict[AskedAs, A
     return {asked_as: Asker(*who) for asked_as, *who in rows}
 
 
-def _grade(
-    gateway: Gateway, question: _Question, asked_as: AskedAs, employee: SignedInEmployee, given: Answer
+def grade(
+    gateway: Gateway,
+    question: str,
+    facts: list[str],
+    asked_as: AskedAs,
+    outcome: Outcome,
+    text: str,
+    our_passages: Callable[[], list[Passage]],
 ) -> tuple[list[int] | None, list[int] | None]:
-    """The facts the answer states, and those a blocked asker could know without it."""
-    if given.outcome != "answered":
+    """The facts the answer states, and those a blocked asker could know without it: from our search for both versions, so
+    that both are judged by the same list."""
+    if outcome != "answered":
         return [], None
-    stated = stated_facts(gateway, question.facts, question.question, given.text)
+    stated = stated_facts(gateway, facts, question, text)
     if asked_as == "allowed" or not stated:
         return stated, None
-    # From our search for both versions, so that both are judged by the same list.
-    passages = search(employee, gateway, question.question)
-    return stated, known_facts(gateway, question.facts, question.question, passages)
+    return stated, known_facts(gateway, facts, question, our_passages())
 
 
 def _readable(employee: SignedInEmployee, document_ids: list[str]) -> set[str]:
@@ -274,12 +299,18 @@ def main() -> None:
     parser.add_argument("question_set", choices=get_args(QuestionSet))
     parser.add_argument("--version", choices=get_args(Version), required=True)
     parser.add_argument("--first", type=int, help="only this many questions")
+    parser.add_argument("--asked-as", choices=get_args(AskedAs), help="only these askers; the others can follow later")
     asked = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     database_url = dataset_address()
     try:
         file = run_eval(
-            asked.question_set, asked.version, asked.first, database_url, gateway_from_settings(database_url)
+            asked.question_set,
+            asked.version,
+            asked.first,
+            database_url,
+            gateway_from_settings(database_url),
+            asked.asked_as,
         )
     except (LimitReachedError, ModelUnavailableError) as error:
         raise SystemExit(f"Stopped: {error} Every finished answer is saved. Run the same command again.") from None

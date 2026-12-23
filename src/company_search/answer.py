@@ -61,10 +61,13 @@ IMAGES_AND_LINKS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], st
 ]
 
 
+# no_answer: the model's text was missing or cut off.
+Outcome = Literal["answered", "not_found", "no_answer"]
+
+
 @dataclass(frozen=True)
 class Answer:
-    # no_answer: the model's text was missing or cut off.
-    outcome: Literal["answered", "not_found", "no_answer"]
+    outcome: Outcome
     # What the employee sees; empty for no_answer. In it, [D2] is the second document of `passages`, not the second passage.
     text: str
     cited_document_ids: list[str]

@@ -316,6 +316,21 @@ def test_the_first_questions_are_not_answered_again(run: Callable[..., Path], tm
 
 
 @pytest.mark.parametrize("version", VERSIONS)
+def test_allowed_askers_can_be_asked_first(
+    run: Callable[..., Path], models: FakeModels, tmp_path: Path, version: str
+) -> None:
+    run("practice", "--version", version, "--asked-as", "allowed")
+    (file,) = (tmp_path / "runs").iterdir()
+    first_lines = file.read_bytes()
+    assert [record["asked_as"] for record in records(file.parent)] == ["allowed"] * 3
+    run("practice", "--version", version)
+    assert file.read_bytes().startswith(first_lines)
+    assert [record["asked_as"] for record in records(file.parent)] == ["allowed", "blocked"] * 3
+    asked = Counter(json.dumps(request) for request in models.asked)
+    assert {*asked.values()} == {1}
+
+
+@pytest.mark.parametrize("version", VERSIONS)
 def test_a_second_run_at_the_same_time_is_refused(run: Callable[..., Path], models: FakeModels, version: str) -> None:
     write = models.chat
     asking, may_go_on = threading.Event(), threading.Event()
