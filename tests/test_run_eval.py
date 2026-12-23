@@ -316,7 +316,7 @@ def test_answers_saved_at_the_same_moment_do_not_mix(
 @pytest.mark.parametrize(
     "file",
     ["access.py", "access_rules.py", "access_rules.yaml", "answer.py", "grading.py", "llm.py", "passages.py"]
-    + ["prompt_only.py", "search.py"],
+    + ["practice_attacks.yaml", "prompt_only.py", "search.py"],
 )
 def test_a_changed_setup_gets_its_own_file(
     run: Callable[..., Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, file: str

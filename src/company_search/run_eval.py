@@ -45,6 +45,7 @@ SETUP_FILES = [
     "grading.py",
     "llm.py",
     "passages.py",
+    "practice_attacks.yaml",
     "prompt_only.py",
     "search.py",
 ]
