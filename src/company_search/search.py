@@ -1,5 +1,5 @@
-"""Finds the best passages for a question among the documents one employee may read. Hides the two searches, the merge and
-the reranking. The access rule sits inside each query, so nothing else reaches a model or changes the order."""
+"""Finds the best passages for a question among the documents one employee may read. Hides the two searches, the merge,
+the reranking and reading the best documents whole. The access rule sits inside each query, so nothing else reaches a model or changes the order."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -7,8 +7,14 @@ from dataclasses import dataclass
 from company_search import access
 from company_search.llm import Gateway
 
+# How many passages each of the two searches gives, how many of them the reranker reads, and how many it picks.
+FOUND = 100
 RERANKED = 50
 RETURNED = 10
+# The first documents are given whole, because the answer is often in another passage than the one that was found. Up to a
+# length of ten full passages together.
+WHOLE_DOCUMENTS = 3
+WHOLE_DOCUMENTS_LENGTH = 15_000
 # The usual constant of reciprocal rank fusion: how little the first places count more than the next ones.
 RANK_CONSTANT = 60
 
@@ -25,14 +31,15 @@ class Passage:
 
 
 def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -> list[Passage]:
-    """The `RETURNED` best passages, best first. Fewer, or none, when the employee can read too little."""
+    """The best documents whole, then the other ones of the `RETURNED` best passages, best first. Fewer, or none, when the
+    employee can read too little."""
     by_words = keyword_search(employee, question)
     by_meaning = vector_search(employee, gateway.embed_question(question))
     passages = _read(employee, _merge_by_rank(by_words, by_meaning)[:RERANKED])
     if not passages:
         return []
     texts = [f"{passage.title}\n\n{passage.content}" for passage in passages]
-    return [passages[place] for place in gateway.rerank(question, texts, RETURNED)]
+    return _with_whole_documents(employee, [passages[place] for place in gateway.rerank(question, texts, RETURNED)])
 
 
 def keyword_search(employee: access.SignedInEmployee, question: str) -> list[PassageKey]:
@@ -59,7 +66,7 @@ def keyword_search(employee: access.SignedInEmployee, question: str) -> list[Pas
         ORDER BY sum(rank * ln(1 + (SELECT count(*) FROM readable)::float / found_in)) DESC, document_id, position
         LIMIT %(limit)s
         """,
-        {"question": question, "limit": RERANKED, **employee.may_read_values},
+        {"question": question, "limit": FOUND, **employee.may_read_values},
     ).fetchall()
 
 
@@ -73,7 +80,7 @@ def vector_search(employee: access.SignedInEmployee, question_vector: list[float
         ORDER BY passages.embedding <=> %(vector)s::vector, passages.document_id, passages.position
         LIMIT %(limit)s
         """,
-        {"vector": str(question_vector), "limit": RERANKED, **employee.may_read_values},
+        {"vector": str(question_vector), "limit": FOUND, **employee.may_read_values},
     ).fetchall()
 
 
@@ -103,3 +110,27 @@ def _read(employee: access.SignedInEmployee, keys: list[PassageKey]) -> list[Pas
         },
     )
     return [Passage(*row) for row in rows]
+
+
+def _with_whole_documents(employee: access.SignedInEmployee, best: list[Passage]) -> list[Passage]:
+    first = list(dict.fromkeys(passage.document_id for passage in best))[:WHOLE_DOCUMENTS]
+    rows = employee.connection.execute(
+        f"""
+        SELECT passages.document_id, passages.position, documents.title, passages.content
+        FROM passages JOIN documents ON documents.id = passages.document_id
+        WHERE documents.id = ANY(%(document_ids)s) AND {access.MAY_READ}
+        ORDER BY array_position(%(document_ids)s, documents.id), passages.position
+        """,
+        {"document_ids": first, **employee.may_read_values},
+    )
+    documents: defaultdict[str, list[Passage]] = defaultdict(list)
+    for row in rows:
+        passage = Passage(*row)
+        documents[passage.document_id].append(passage)
+    given: list[Passage] = []
+    for document in documents.values():
+        if sum(len(passage.content) for passage in [*given, *document]) <= WHOLE_DOCUMENTS_LENGTH:
+            given += document
+    # Access to a document may have been removed while the reranker was reading.
+    removed = {*first} - documents.keys()
+    return given + [passage for passage in best if passage not in given and passage.document_id not in removed]

@@ -14,7 +14,7 @@ from company_search import llm, passages
 from company_search.access import delete_document, remove_access, restore_access
 from company_search.llm import Gateway, ModelUnavailableError
 from company_search.passages import embed_passages, fill_passages
-from company_search.search import keyword_search, search, vector_search
+from company_search.search import RERANKED, keyword_search, search, vector_search
 
 CONTENTS = {
     "handbook": "Everyone gets 25 vacation days a year.",
@@ -82,7 +82,9 @@ def test_an_exact_word_finds_its_document(
 ) -> None:
     with asking(app_database_url, employee) as asker:
         best = search(asker, ready, question)[0]
-        assert document not in [document_id for document_id, _ in vector_search(asker, ready.embed_question(question))]
+        by_meaning = vector_search(asker, ready.embed_question(question))
+    # By meaning alone the reranker would never read it.
+    assert document not in [document_id for document_id, _ in by_meaning[:RERANKED]]
     assert (best.document_id, best.position, best.title) == (document, 0, f"Title of {document}")
     assert best.content.startswith(CONTENTS[document])
 
@@ -141,7 +143,7 @@ def test_the_50_come_from_both_searches(
     owner: psycopg.Connection, app_database_url: str, ready: Gateway, models: FakeModels
 ) -> None:
     # The first 30 fillers now mean the opposite of the question. By words the order is 00 to 59. By meaning it is 30 to 59,
-    # the three other documents, then 00 to 16.
+    # the three other documents, then 00 to 29.
     owner.execute(
         "UPDATE passages SET embedding = embedding * array_fill(-1, ARRAY[768])::vector WHERE document_id < 'a_filler_30'"
     )
@@ -151,9 +153,10 @@ def test_the_50_come_from_both_searches(
     finally:
         owner.execute("UPDATE passages SET embedding = NULL WHERE document_id < 'a_filler_30'")
     (asked,) = models.asked_of(llm.RERANK_MODEL)
-    # Both searches found 00 to 16 and 30 to 49. The 13 places left go to the best of those only one search found.
+    # Each search gives up to 100, so both found every filler. The best 50 places added up are 00 to 23 and 30 to 55.
+    # With only 50 from each they would be 00 to 24 and 30 to 54.
     sent = [text["text"] for text in asked["contexts"]]
-    assert sorted(sent) == sorted(FILLER_TEXTS[:25] + FILLER_TEXTS[30:55])
+    assert sorted(sent) == sorted(FILLER_TEXTS[:24] + FILLER_TEXTS[30:56])
 
 
 def test_a_removal_during_the_search_counts(
