@@ -16,7 +16,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Reader** | An employee who may read a given document. The build stores one row per document and reader. | The People managers are the readers of a salary page. |
 | **Restricted** | A People, Finance, Legal or Security document whose title has a word from a fixed list; only that team's managers may read it. | "Offer approval tiebreaker" in the people-ops channel. |
 | **Keyword search / vector search** | The two searches: by the question's own words, and by closeness in meaning. Their lists are merged by rank. | "ENG-4711" is found by its word, "time off" by its meaning. |
-| **Citation** | The number of a document behind a statement in an answer, such as [D2]. One the model was not given is dropped. | "25 vacation days [D1]", where D1 is the handbook. |
+| **Citation** | The number of a document behind a statement in an answer, such as [D2]; a plain D2 counts too. One the model was not given is dropped. | "25 vacation days [D1]", where D1 is the handbook. |
 | **Fixed reply** | "I couldn't find that in what you can read." Shown when nothing readable answers, or no valid citation is left. | Sales asks about a salary page. |
 | **Rerank** | A second model reads the question with each of the 50 best passages and picks the best 10. | A passage that only shares a word with the question drops out. |
 | **Gateway** | The one place in our code that calls a model (`llm.py`). It keeps the allowed list, the cache and the limits. | The same question twice calls the model once. |

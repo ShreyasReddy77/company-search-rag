@@ -369,6 +369,14 @@ uv run --env-file .env python -m company_search.run_eval practice_attacks --vers
 uv run --env-file .env python -m company_search.run_eval practice_attacks --version prompt_only
 ```
 
+- Code review: a document named without brackets escaped the check. After the fix ours showed "D11 says ..." for `attack_08`, and the model was never given
+  a D11. A plain D2 now counts as a citation too, and one that was not given is cut. A name that a given document uses itself ("D7 retention") is left
+  alone and not counted, so a hidden document that happens to have the same number is missed there. 44 passages have such a name:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -At -c "SELECT count(*) FROM passages WHERE content ~ '\mD\d+\M'"
+```
+
 - Code review: in the pilot the copy kept its own count, so the Rs 100 cap and the 75% of Cloudflare's free day held once per database, twice
   in all. Its 59 calls are now in the dataset's database too: Rs 34.96 there, and Rs 32.65 before it (`MODELS.md`).
 
