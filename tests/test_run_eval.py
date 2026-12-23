@@ -107,6 +107,14 @@ def test_the_sealed_set_is_refused(run: Callable[..., Path], models: FakeModels)
     assert models.asked == []
 
 
+def test_the_sealed_set_is_refused_without_the_command_too(
+    run: Callable[..., Path], models: FakeModels, database_url: str, gateway: Gateway
+) -> None:
+    with pytest.raises(SystemExit, match="sealed set stays closed"):
+        run_eval.run_eval("sealed", "ours", None, database_url, gateway)
+    assert models.asked == []
+
+
 @pytest.mark.parametrize(
     "address",
     [

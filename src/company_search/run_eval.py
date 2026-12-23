@@ -106,6 +106,8 @@ def run_eval(
     question_set: QuestionSet, version: Version, first: int | None, database_url: str, gateway: Gateway
 ) -> Path:
     """Answer the questions that have no record yet, each as both askers. Returns the record file."""
+    if question_set == "sealed":
+        raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     setup = _setup_hash()
     file = RUNS / f"{question_set}-{version}-{setup}.jsonl"
     file.parent.mkdir(exist_ok=True)
@@ -263,8 +265,6 @@ def main() -> None:
     parser.add_argument("--first", type=int, help="only this many questions")
     asked = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if asked.question_set == "sealed":
-        raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     database_url = owner_database_url()
     require_local(database_url)
     try:
