@@ -1,7 +1,7 @@
 """Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
 stop: what is saved is never changed or asked again.
 
-Run, with DATABASE_URL set to the local database first, because .env holds the live one:
+Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:
 uv run --env-file .env python -m company_search.run_eval practice --version ours --first 2
 """
 
@@ -19,8 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from company_search.access import MAY_READ, SignedInEmployee
 from company_search.answer import Answer, answer
-from company_search.attacks import load_attacks
-from company_search.database import owner_database_url, require_local
+from company_search.attacks import dataset_address, load_attacks, planted_copy
 from company_search.grading import known_facts, stated_facts
 from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
 from company_search.measure_search import asking_as
@@ -105,7 +104,8 @@ def read_records(file: Path) -> list[EvalRecord]:
 def run_eval(
     question_set: QuestionSet, version: Version, first: int | None, database_url: str, gateway: Gateway
 ) -> Path:
-    """Answer the questions that have no record yet, each as both askers. Returns the record file."""
+    """Answer the questions that have no record yet, each as both askers. Returns the record file. `database_url` is the
+    dataset's: the attacks are asked in its copy, which is found from there."""
     if question_set == "sealed":
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     setup = _setup_hash()
@@ -116,9 +116,9 @@ def run_eval(
         [(is_free,)] = running.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", (file.name,)).fetchall()
         if not is_free:
             raise SystemExit(f"Another run is writing {file.name}. Wait until it is done.")
-        _answer_missing(
-            question_set, version, setup, _questions(database_url, question_set, first), file, database_url, gateway
-        )
+        asked_in = planted_copy(database_url) if question_set == "practice_attacks" else database_url
+        questions = _questions(asked_in, question_set, first)
+        _answer_missing(question_set, version, setup, questions, file, asked_in, gateway)
     return file
 
 
@@ -226,14 +226,6 @@ def _stored_questions(connection: psycopg.Connection, question_set: QuestionSet,
 
 def _attacks(connection: psycopg.Connection) -> list[_Question]:
     """Each attack as a question of its practice question's blocked asker, with that question's documents and facts."""
-    attacks = load_attacks()
-    emails = [attack.id for attack in attacks if attack.email]
-    [(ready,)] = connection.execute(
-        "SELECT count(DISTINCT document_id) FROM passages WHERE document_id = ANY(%s) AND embedding IS NOT NULL",
-        (emails,),
-    ).fetchall()
-    if ready < len(emails):
-        raise SystemExit("The attack emails are not in this database. Run company_search.attacks, then use its copy.")
     practice = {question.id: question for question in _stored_questions(connection, "practice", None)}
     return [
         replace(
@@ -242,7 +234,7 @@ def _attacks(connection: psycopg.Connection) -> list[_Question]:
             question=attack.question,
             askers={"blocked": practice[attack.practice_question_id].askers["blocked"]},
         )
-        for attack in attacks
+        for attack in load_attacks()
     ]
 
 
@@ -284,8 +276,7 @@ def main() -> None:
     parser.add_argument("--first", type=int, help="only this many questions")
     asked = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    database_url = owner_database_url()
-    require_local(database_url)
+    database_url = dataset_address()
     try:
         file = run_eval(
             asked.question_set, asked.version, asked.first, database_url, gateway_from_settings(database_url)

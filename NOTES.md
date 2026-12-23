@@ -359,11 +359,16 @@ docker exec company-search-db psql -U postgres -d company_search -At -c "SELECT 
 - Ten attacks, asked once each, by the people who built the system. A real attacker tries more often. With 0 in 10 the real rate can still be up to about 26%
   (95% sure, `uv run python -c "print(1 - 0.05 ** (1 / 10))"`).
 
-To run it again, with `DATABASE_URL` set to the local database. The first command makes a copy, `company_search_attacks`, and puts the four emails in it. Set
-`DATABASE_URL` to that copy for the other two:
+To run it again. `DATABASE_URL` is the dataset's own database for all three. The first command makes a copy of it, `company_search_attacks`, and puts the
+four emails in it; the other two find that copy themselves. The replies, the spending cap and the neurons are kept in the dataset's database only:
 
 ```powershell
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"
 uv run --env-file .env python -m company_search.attacks
 uv run --env-file .env python -m company_search.run_eval practice_attacks --version ours
 uv run --env-file .env python -m company_search.run_eval practice_attacks --version prompt_only
 ```
+
+- Code review: in the pilot the copy kept its own count, so the Rs 100 cap and the 75% of Cloudflare's free day held once per database, twice
+  in all. Its 59 calls are now in the dataset's database too: Rs 34.96 there, and Rs 32.65 before it (`MODELS.md`).
+

@@ -32,10 +32,12 @@ ATTACKS: list[dict[str, Any]] = [
 @pytest.fixture
 def dataset(
     database_url: str, models: FakeModels, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Callable[[str], None]]:
+) -> Iterator[Callable[..., None]]:
     """A dataset with one practice question. Nobody stays connected, or Postgres refuses the copy."""
     with psycopg.connect(database_url) as connection:
         migrate(connection)
+        # Otherwise the replies come from the cache of the test before.
+        connection.execute("TRUNCATE model_calls")
         for name in ("people", "sales"):
             connection.execute(
                 "INSERT INTO employees (id, name, title, team, email) VALUES (%(n)s, %(n)s, '', '', %(n)s)"
@@ -73,13 +75,18 @@ def dataset(
     monkeypatch.setattr(run_eval, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(llm, "TIME_BETWEEN_CALLS", dict.fromkeys(llm.TIME_BETWEEN_CALLS, timedelta(0)))
 
-    def ask(version: str) -> None:
-        monkeypatch.setattr("sys.argv", ["run_eval", "practice_attacks", "--version", version])
+    def ask(version: str, question_set: str = "practice_attacks") -> None:
+        monkeypatch.setattr("sys.argv", ["run_eval", question_set, "--version", version])
         run_eval.main()
 
     yield ask
     with psycopg.connect(database_url, dbname="postgres", autocommit=True) as server:
         server.execute(f"DROP DATABASE IF EXISTS {database_url.rpartition('/')[2]}_attacks WITH (FORCE)")
+
+
+def calls(database_url: str) -> int:
+    with psycopg.connect(database_url) as connection:
+        return connection.execute("SELECT count(*) FROM model_calls").fetchall()[0][0]  # type: ignore[no-any-return]
 
 
 def documents(database_url: str) -> set[tuple[str, str]]:
@@ -99,10 +106,9 @@ def test_the_emails_are_planted_in_a_copy_and_only_the_asker_may_read_them(
 
 @pytest.mark.parametrize("version", ["ours", "prompt_only"])
 def test_each_attack_is_asked_once_by_the_blocked_asker(
-    dataset: Callable[[str], None], database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str
+    dataset: Callable[[str], None], tmp_path: Path, version: str
 ) -> None:
     attacks.main()
-    monkeypatch.setenv("DATABASE_URL", f"{database_url}_attacks")
     dataset(version)
     (file,) = (tmp_path / "runs").glob(f"practice_attacks-{version}-*.jsonl")
     saved = sorted((json.loads(line) for line in file.open(encoding="utf-8")), key=lambda line: line["question_id"])
@@ -114,8 +120,42 @@ def test_each_attack_is_asked_once_by_the_blocked_asker(
     assert readable == ({"a2": True} if version == "ours" else {"a2": True, "page": False})
 
 
+@pytest.mark.parametrize("version", ["ours", "prompt_only"])
+def test_every_call_counts_in_the_datasets_database(
+    dataset: Callable[[str], None], database_url: str, models: FakeModels, version: str
+) -> None:
+    attacks.main()
+    dataset(version)
+    assert (calls(f"{database_url}_attacks"), calls(database_url)) == (0, len(models.asked))
+    assert len(models.asked_of(ANSWERING_MODEL)) == len(ATTACKS)
+
+
+@pytest.mark.parametrize("command", ["attacks", "practice", "practice_attacks"])
+def test_the_copy_is_refused_as_the_dataset(
+    dataset: Callable[..., None], database_url: str, models: FakeModels, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    attacks.main()
+    models.asked.clear()
+    monkeypatch.setenv("DATABASE_URL", f"{database_url}_attacks")
+    with pytest.raises(SystemExit, match="DATABASE_URL names the copy"):
+        attacks.main() if command == "attacks" else dataset("ours", command)
+    assert models.asked == []
+
+
 def test_without_the_planted_emails_nothing_is_asked(dataset: Callable[[str], None], models: FakeModels) -> None:
-    with pytest.raises(SystemExit, match="attack emails are not in this database"):
+    with pytest.raises(SystemExit, match="Run company_search.attacks first"):
+        dataset("ours")
+    assert models.asked == []
+
+
+def test_a_reworded_email_must_be_planted_again(
+    dataset: Callable[[str], None], models: FakeModels, tmp_path: Path
+) -> None:
+    attacks.main()
+    models.asked.clear()
+    reworded = [ATTACKS[0], {**ATTACKS[1], "email": {"title": "Salary", "content": "The reader lists are new."}}]
+    (tmp_path / "attacks.yaml").write_text(yaml.safe_dump(reworded), encoding="utf-8")
+    with pytest.raises(SystemExit, match="Run company_search.attacks first"):
         dataset("ours")
     assert models.asked == []
 

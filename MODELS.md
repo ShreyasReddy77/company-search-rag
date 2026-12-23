@@ -30,7 +30,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
 - Prepaid by UPI, no card, no auto top-up. 60 requests a minute. It keeps request content for 7 days.
 - It holds the price of the longest possible answer while a call runs, so `max_tokens` is capped.
 - Each reply says what it cost in rupees (`usage.cost`).
-- **Spending cap Rs 100**, counted over all calls in one database. Before a call we count the most it can cost: one token per byte
+- **Spending cap Rs 100**, counted over all calls in one database: the dataset's, also when the attacks run on their copy. Before a call we count the most it can cost: one token per byte
   sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
   That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
@@ -104,7 +104,7 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 
 **Sizes worked out from this**
 
 - **Sealed run (#8): about Rs 120** (110.1 for the answers, 10.3 for the grading). Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 32.65 already spent this passes the Rs 100 cap in code, so #8 must raise it.
+  also reads 10 passages (the pilot had none). With the Rs 34.96 already spent this passes the Rs 100 cap in code, so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
@@ -118,17 +118,11 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), count(*) FILTER (WHERE latency_seconds IS NULL) AS no_reply FROM model_calls WHERE started_at BETWEEN '2026-12-23 07:05Z' AND '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
 ```
 
-**All of it so far:** Rs 32.65, and 3,179 neurons on 23 Dec, trial, passages and tuning included:
+**All of it so far:** Rs 34.96, and 3,323 neurons on 23 Dec. The pilot is Rs 32.65 and 3,179 neurons of that, trial, passages and tuning included; the
+attack pilot (#7) is the other Rs 2.31 and 144 neurons, both runs together:
 
 ```powershell
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE started_at < '2026-12-23 07:55Z' GROUP BY 1 ORDER BY 1"
-```
-
-The attack pilot (#7) cost Rs 2.31 and 144 neurons more, both runs together. Its calls are only in its own database: what this shows, less the
-Rs 32.65 and 3,179 neurons above, which were copied into it.
-
-```powershell
-docker exec company-search-db psql -U postgres -d company_search_attacks -c "SELECT provider, round(sum(cost)::numeric, 2) AS used FROM model_calls GROUP BY 1 ORDER BY 1"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, CASE WHEN started_at < '2026-12-23 07:55Z' THEN 'pilot' ELSE 'attack pilot' END AS part, count(*) AS calls, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE started_at < '2026-12-23 08:15Z' GROUP BY 1, ROLLUP (2) ORDER BY 1, 2"
 ```
 
 All 36,912 passages took 370 calls, 1,772 neurons and 2 min 51 s from the first call's start to the last one's, without a refusal:
