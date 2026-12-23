@@ -1,7 +1,8 @@
 """Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
 stop: what is saved is never changed or asked again.
 
-Run: uv run --env-file .env python -m company_search.run_eval practice --version ours
+Run, with DATABASE_URL set to the local database first, because .env holds the live one:
+uv run --env-file .env python -m company_search.run_eval practice --version ours --first 2
 """
 
 import argparse
