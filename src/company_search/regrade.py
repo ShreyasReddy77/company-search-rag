@@ -31,9 +31,14 @@ def regrade(ours: Path, prompt_only: Path, database_url: str, gateway: Gateway) 
     for new_file in new_files.values():
         if new_file.exists():
             raise SystemExit(f"{new_file.name} is already there, and a saved grade is never changed.")
-    our_passages = {
-        record.question_id: record.passages for record in read_records(ours) if record.asked_as == "blocked"
-    }
+    our_records, their_records = read_records(ours), read_records(prompt_only)
+    for version, records in (("ours", our_records), ("prompt_only", their_records)):
+        if any(record.version != version for record in records):
+            raise SystemExit("Give the file with our version's answers first, then the prompt-only version's.")
+    our_passages = {record.question_id: record.passages for record in our_records if record.asked_as == "blocked"}
+    unknown = {record.question_id for record in their_records if record.asked_as == "blocked"} - our_passages.keys()
+    if unknown:
+        raise SystemExit(f"{ours.name} has no blocked asker's answer to {', '.join(sorted(unknown))}.")
     # Both are graded before one is written, so that a run that stops can be started again.
     graded = {new_file: _graded(file, our_passages, database_url, gateway) for file, new_file in new_files.items()}
     for new_file, records in graded.items():

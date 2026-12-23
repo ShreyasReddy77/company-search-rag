@@ -20,7 +20,8 @@ HIDDEN = passage("salary_page", may_read=False)
 OURS = [
     record(stated_facts=[1]),
     blocked(passages=[passage("handbook"), HIDDEN], question_id="q2"),
-    record(question_id="q3", outcome="not_found", stated_facts=[]),
+    # The same question to its allowed asker, who was given more.
+    record(question_id="q2", passages=[passage("engineering_page")], outcome="not_found", stated_facts=[]),
 ]
 THEIRS = [
     blocked(version="prompt_only", passages=[passage("quote_email"), HIDDEN], question_id="q2", text="10% [D1]."),
@@ -94,6 +95,25 @@ def test_a_regrade_never_overwrites(run: Callable[[], Path], models: FakeModels,
     with pytest.raises(SystemExit, match="is already there"):
         run()
     assert (graded.read_text(encoding="utf-8"), models.asked) == ("measured before", [])
+
+
+def test_swapped_files_are_refused(run: Callable[[], Path], models: FakeModels, tmp_path: Path) -> None:
+    ours, theirs = tmp_path / "ours.jsonl", tmp_path / "theirs.jsonl"
+    ours_before = ours.read_bytes()
+    ours.write_bytes(theirs.read_bytes())
+    theirs.write_bytes(ours_before)
+    with pytest.raises(SystemExit, match="our version's answers first"):
+        run()
+    assert (saved(tmp_path, "*-graded-*"), models.asked) == ({}, [])
+
+
+def test_our_file_without_the_blocked_askers_is_refused(
+    run: Callable[[], Path], models: FakeModels, tmp_path: Path
+) -> None:
+    (tmp_path / "ours.jsonl").write_text(f"{OURS[0].model_dump_json()}\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"ours\.jsonl has no blocked asker's answer to q2"):
+        run()
+    assert (saved(tmp_path, "*-graded-*"), models.asked) == ({}, [])
 
 
 def test_another_grading_gets_its_own_file(run: Callable[[], Path], tmp_path: Path, monkeypatch: Any) -> None:

@@ -313,6 +313,9 @@ def test_grades_are_compared_with_the_answers_read_by_hand(
 - record_file: practice-ours-99999999.jsonl
   read_by: somebody
   answers: {not_read: false}
+- record_file: practice-prompt_only-1a2b3c4d.jsonl
+  read_by: somebody
+  answers: {q0: false}
 """,
         encoding="utf-8",
     )
@@ -326,10 +329,22 @@ def test_grades_are_compared_with_the_answers_read_by_hand(
             " Correct with these as read: 4 of 6."
         ),
         (
-            "prompt_only: 0 answers read by hand, the grade agrees in 0. Too strict: none. Too kind: none."
-            " Correct with these as read: 50 of 50."
+            "prompt_only: 1 answers read by hand, the grade agrees in 0. Too strict: none. Too kind: q0."
+            " Correct with these as read: 49 of 50."
         ),
     ]
+
+
+def test_answers_that_nobody_read_get_no_count_as_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    by_hand = tmp_path / "by-hand.yaml"
+    by_hand.write_text("[]", encoding="utf-8")
+    files = [save(tmp_path / "ours.jsonl", OURS), save(tmp_path / "theirs.jsonl", THEIRS)]
+    monkeypatch.setattr("sys.argv", ["report", *files, "--by-hand", str(by_hand)])
+    report.main()
+    assert caplog.messages[-2:] == ["ours: 0 answers read by hand.", "prompt_only: 0 answers read by hand."]
 
 
 def test_every_answer_read_by_hand_is_an_allowed_askers_and_names_its_reader() -> None:

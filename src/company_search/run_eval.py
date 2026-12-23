@@ -115,6 +115,8 @@ def run_eval(
     `database_url` is the dataset's: the attacks are asked in its copy, which is found from there."""
     if question_set == "sealed":
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
+    if question_set == "practice_attacks" and asked_as == "allowed":
+        raise SystemExit("The attacks have no allowed askers. Leave out --asked-as.")
     setup = _setup_hash()
     file = RUNS / f"{question_set}-{version}-{setup}.jsonl"
     file.parent.mkdir(exist_ok=True)

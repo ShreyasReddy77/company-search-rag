@@ -221,6 +221,8 @@ def _against_reading(version: Version, records: list[EvalRecord], hand_read: lis
         for record in allowed
         if (key := (f"{record.question_set}-{record.version}-{record.setup}.jsonl", record.question_id)) in found
     }
+    if not read:
+        return f"{version}: 0 answers read by hand."
     graded = {record.question_id: _is_correct(record) for record in allowed}
     too_strict = [question_id for question_id in sorted(read) if read[question_id] and not graded[question_id]]
     too_kind = [question_id for question_id in sorted(read) if graded[question_id] and not read[question_id]]

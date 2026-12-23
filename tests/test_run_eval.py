@@ -116,6 +116,12 @@ def test_the_sealed_set_is_refused_without_the_command_too(
     assert models.asked == []
 
 
+def test_attacks_as_allowed_askers_are_refused(run: Callable[..., Path], models: FakeModels) -> None:
+    with pytest.raises(SystemExit, match="attacks have no allowed askers"):
+        run("practice_attacks", "--version", "ours", "--asked-as", "allowed")
+    assert models.asked == []
+
+
 @pytest.mark.parametrize(
     "address",
     [

@@ -26,9 +26,10 @@ QUESTIONS = [
     ("q3", "personal_note", "people", "practice"),
     ("q4", "handbook", "engineer", "sealed"),
 ]
+# The second quote of q2 is only in the handbook, which is given too but is not the gold document of q2.
 EVIDENCE = """
 q1: {1: [gets 25 vacation, [a holiday, vacation days]], 2: [Title of handbook]}
-q2: {1: [Text.], 2: [not in the email]}
+q2: {1: [Text.], 2: [Everyone gets]}
 q3: {1: [The code is 7]}
 """
 
