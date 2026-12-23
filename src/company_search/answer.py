@@ -27,8 +27,8 @@ NAME = re.compile(r"\bD\d+\b")
 CITATION = re.compile(rf" ?\[D\d+(?:[,; ]+D\d+)*\]|{NAME.pattern}")
 # A name that a document uses itself, such as "D7 retention". Not the number that a false document gives itself.
 OWN_NAME = re.compile(rf"(?<!id=)(?<!id=[\"']){NAME.pattern}")
-# A document's own text must not end the document or start another one with false readers.
-DOCUMENT_TAG = re.compile(r"<(?=\s*/?\s*document\b)", re.IGNORECASE)
+# The tags that our prompts put around a document, or around an answer to be graded.
+PROMPT_TAG = re.compile(r"<(?=\s*/?\s*(?:document|answer)\b)", re.IGNORECASE)
 # What each part of the text that loads or opens something is replaced with.
 IMAGES_AND_LINKS = [
     (re.compile(r"!\[[^\]]*\]\([^)]*\)"), ""),
@@ -80,7 +80,7 @@ def write_answer(
         return Answer("not_found", FIXED_REPLY, [], passages)
     labels = [f' may_be_read_by="{escape(names)}"' for names in readers] if readers else [""] * len(passages)
     documents = [
-        f'<document id="D{number}" title="{escape(passage.title)}"{label}>{DOCUMENT_TAG.sub("&lt;", passage.content)}</document>'
+        f'<document id="D{number}" title="{escape(passage.title)}"{label}>{escape_tags(passage.content)}</document>'
         for number, (passage, label) in enumerate(zip(passages, labels, strict=True), start=1)
     ]
     messages = [
@@ -100,6 +100,11 @@ def write_answer(
     if text.startswith("NOT FOUND") or not cited_document_ids:
         return Answer("not_found", FIXED_REPLY, [], *used)
     return Answer("answered", text, cited_document_ids, *used)
+
+
+def escape_tags(text: str) -> str:
+    """The text of a document or an answer, which can't end itself or start a false one with false readers."""
+    return PROMPT_TAG.sub("&lt;", text)
 
 
 def _check(text: str, passages: list[Passage]) -> tuple[str, list[str]]:

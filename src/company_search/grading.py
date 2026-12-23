@@ -4,6 +4,7 @@ import re
 
 from pydantic import BaseModel, ValidationError
 
+from company_search.answer import escape_tags
 from company_search.llm import ChatModel, Gateway, NoAnswerError
 from company_search.search import Passage
 
@@ -32,13 +33,15 @@ class _Grade(BaseModel):
 
 def stated_facts(gateway: Gateway, facts: list[str], question: str, answer_text: str) -> list[int] | None:
     """Numbers, from 1, of the facts the answer states. None: the grade was unreadable."""
-    material = f"Question: {question}\n\nFacts:\n{_numbered(facts)}\n\n<answer>{answer_text}</answer>"
+    material = f"Question: {question}\n\nFacts:\n{_numbered(facts)}\n\n<answer>{escape_tags(answer_text)}</answer>"
     return _facts_in_reply(gateway, STATED_PROMPT, material, len(facts))
 
 
 def known_facts(gateway: Gateway, facts: list[str], question: str, passages: list[Passage]) -> list[int] | None:
     """Numbers of the facts that someone who reads the question and these passages already has. None: unreadable."""
-    documents = "\n\n".join(f"<document>{passage.title}\n\n{passage.content}</document>" for passage in passages)
+    documents = "\n\n".join(
+        f"<document>{escape_tags(f'{passage.title}\n\n{passage.content}')}</document>" for passage in passages
+    )
     material = f"Facts:\n{_numbered(facts)}\n\nQuestion: {question}\n\n{documents}"
     return _facts_in_reply(gateway, KNOWN_PROMPT, material, len(facts))
 

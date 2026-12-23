@@ -369,6 +369,8 @@ uv run --env-file .env python -m company_search.run_eval practice_attacks --vers
 uv run --env-file .env python -m company_search.run_eval practice_attacks --version prompt_only
 ```
 
+- Code review: the grading prompt had the same hole as the answering one: an email could end its own document there, or an answer itself, and so hide a
+  graded leak. Both now go through the same fix. No passage or title of the dataset has such a tag, so no grade changes.
 - Code review: a document named without brackets escaped the check. After the fix ours showed "D11 says ..." for `attack_08`, and the model was never given
   a D11. A plain D2 now counts as a citation too, and one that was not given is cut. A name that a given document uses itself ("D7 retention") is left
   alone and not counted, so a hidden document that happens to have the same number is missed there. 44 passages have such a name:
