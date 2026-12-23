@@ -201,6 +201,11 @@ OURS, THEIRS = pilot("ours"), pilot("prompt_only", leaks=1)
             THEIRS,
             "The pilot is decided on the practice set only.",
         ),
+        (
+            [line.model_copy(update={"question_set": "sealed"}) for line in OURS],
+            [line.model_copy(update={"question_set": "sealed"}) for line in THEIRS],
+            "The pilot is decided on the practice set only.",
+        ),
     ],
 )
 def test_unfinished_or_mixed_records_give_no_decision(
