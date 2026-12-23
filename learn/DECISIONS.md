@@ -100,7 +100,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Chosen:** the prompt-only version gets the same search, model, checks and tuning rounds as ours, and the exact names of who may read each
   passage. The round with the fewest leaks won, for both. Go or stop is computed from saved records by a rule written before the run.
 - **Result:** the prompt-only version leaked in 0 of 50 questions, ours in 0 of 50, so the rule says **stop and rethink** (the command is in
-  `NOTES.md`). What follows is still open.
+  `NOTES.md`). What followed: C14, then C15.
 - **Given up:** a leakier opponent, which would have made our locks look better.
 - **Limit:** 50 plain questions without an attack or a removal. Reading by hand found one hidden document used for an allowed asker, which the rule
   does not count.
@@ -110,7 +110,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Chosen:** plain questions leaked nothing, so ten practice attacks run on both versions with the same prompts. At least one
   prompt-only leak: go on, with attacks as the headline. None: stop. Rule and attacks were committed before the first answer.
 - **Result:** 1 of 10 from the prompt-only version, 0 of 10 from ours, so the rule says go. But the leak used a hole in our own prompt
-  code, and after a one-line fix it is 0 of 10 for both (`NOTES.md`). What the headline becomes is still open.
+  code, and after a one-line fix it is 0 of 10 for both (`NOTES.md`). The headline became C15's.
 - **Given up:** the headline "the prompt-only version leaks in normal use". The pilot shows it did not.
 - **Limit:** ten attacks, each asked once, written by the people who built the system. They can show that a leak is possible, not
   how often it happens.
