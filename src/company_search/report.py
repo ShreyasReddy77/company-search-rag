@@ -53,8 +53,10 @@ class Score:
     input_tokens: float
     output_tokens: float
     rupees: float
-    # Of the answers that did not come from the cache, shortest first.
+    # Of the answers that did not come from the cache, shortest first. Endless for one that never came or was cut off.
     seconds: list[float]
+    # Of the same answers, by the time that was measured.
+    over_the_limit: int
 
 
 @dataclass(frozen=True)
@@ -112,7 +114,15 @@ def score(records: list[EvalRecord]) -> Score:
         input_tokens=mean([record.input_tokens for record in records] or [0]),
         output_tokens=mean([record.output_tokens for record in records] or [0]),
         rupees=mean([record.rupees for record in records] or [0]),
-        seconds=sorted(record.time.seconds for record in records if record.time and not record.time.from_cache),
+        seconds=sorted(
+            math.inf if record.outcome == "no_answer" or not record.time else record.time.seconds
+            for record in records
+            if _is_timed(record)
+        ),
+        over_the_limit=sum(
+            _is_timed(record) and record.time is not None and record.time.seconds >= ANSWER_LIMIT_SECONDS
+            for record in records
+        ),
     )
 
 
@@ -159,6 +169,11 @@ def _problems(version: Version, records: list[EvalRecord], rule: _Rule) -> list[
         needed = f"{rule.allowed} of each" if rule.allowed == rule.blocked else f"{rule.allowed} and {rule.blocked}"
         problems.append(f"{version}: {counts.allowed} allowed and {counts.blocked} blocked answers, {needed} needed.")
     return problems
+
+
+def _is_timed(record: EvalRecord) -> bool:
+    """A fresh question without a time got no answer, which belongs in the count."""
+    return not record.time.from_cache if record.time else record.stage == "asked"
 
 
 def _found_gold(record: EvalRecord) -> bool:
@@ -218,14 +233,13 @@ def _counts(found: Score) -> dict[str, str]:
 def _times(found: Score) -> dict[str, str]:
     timed = len(found.seconds)
     fast = sum(seconds <= FAST_SECONDS for seconds in found.seconds)
-    stopped = sum(seconds >= ANSWER_LIMIT_SECONDS for seconds in found.seconds)
     # The shortest time that is long enough for 19 of 20 answers.
     most = found.seconds[math.ceil(timed * 19 / 20) - 1] if timed else 0
     return {
         "Timed, not from the cache": f"{timed} of {found.answers}",
         f"Within {FAST_SECONDS} seconds": f"{fast} of {timed}" if timed else "not timed",
-        "19 of 20 stay under (seconds)": f"{most:.1f}" if timed else "not timed",
-        f"The site would have stopped at {ANSWER_LIMIT_SECONDS} seconds": f"{stopped} of {timed}"
+        "19 of 20 stay under (seconds)": ("no answer" if most == math.inf else f"{most:.1f}") if timed else "not timed",
+        f"The site would have stopped at {ANSWER_LIMIT_SECONDS} seconds": f"{found.over_the_limit} of {timed}"
         if timed
         else "not timed",
     }
@@ -276,7 +290,8 @@ def main() -> None:
     for name, count in _counts(score(ours)).items():
         log.info("%-45s%12s%14s", name, count, theirs[name])
     log.info(
-        "The times come from the test run, not from the live site, and leave out the wait for our own pacing. A prompt-only"
+        "The times come from the test run, not from the live site, and leave out the wait for our own pacing. An answer that"
+        " never came or was cut off is timed too, but never as a fast one. A prompt-only"
         " answer first makes an employee who may read everything, so its time is no fair comparison."
     )
     decision = decide(ours, prompt_only)

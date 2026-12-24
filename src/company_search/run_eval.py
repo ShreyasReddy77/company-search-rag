@@ -1,5 +1,6 @@
 """Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
-stop: what is saved is never changed or asked again. No answer is stopped here, however slow it is.
+stop: what is saved is never changed or asked again. No answer is stopped here, however slow it is, and a fresh one that failed
+stays in the count.
 
 Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:
 uv run --env-file .env python -m company_search.run_eval practice --version ours --first 2
@@ -20,7 +21,7 @@ import psycopg
 from pydantic import BaseModel, ConfigDict
 
 from company_search.access import MAY_READ, SignedInEmployee
-from company_search.answer import Outcome, answer
+from company_search.answer import Answer, Outcome, answer
 from company_search.attacks import dataset_address, load_attacks, planted_copy
 from company_search.grading import known_facts, stated_facts
 from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
@@ -34,6 +35,9 @@ log = logging.getLogger(__name__)
 QuestionSet = Literal["practice", "practice_attacks", "sealed"]
 Version = Literal["ours", "prompt_only"]
 AskedAs = Literal["allowed", "blocked"]
+# How far a question has come. A fresh answer is bought once, so each step gets its line before the next one starts, and a
+# question that stays "asked" got no answer. "refused": our own limit stopped it. Other runs only write "graded".
+Stage = Literal["asked", "refused", "answered", "graded"]
 
 RUNS = Path(__file__).parents[2] / "runs"
 CODE = Path(__file__).parent
@@ -91,6 +95,7 @@ class EvalRecord(BaseModel):
     time: AnswerTime | None = None
     # Asked again although a reply was saved.
     fresh: bool = False
+    stage: Stage = "graded"
 
 
 @dataclass(frozen=True)
@@ -107,8 +112,16 @@ def record_file_name(question_set: QuestionSet, version: Version, setup: str, fr
 
 
 def read_records(file: Path) -> list[EvalRecord]:
-    """Only whole lines: a run that was killed can leave half of one."""
-    return [EvalRecord.model_validate_json(line) for line in file.read_bytes().split(b"\n")[:-1]]
+    """Only whole lines: a run that was killed can leave half of one. Of a question whose fresh answer is not graded, only the
+    last line, and none if it may be asked again."""
+    records = [EvalRecord.model_validate_json(line) for line in file.read_bytes().split(b"\n")[:-1]]
+    last = {(record.question_id, record.asked_as): record for record in records}
+    return [
+        record
+        for record in records
+        if record.stage == "graded"
+        or (record.stage != "refused" and record is last[record.question_id, record.asked_as])
+    ]
 
 
 def run_eval(
@@ -121,7 +134,8 @@ def run_eval(
     fresh: bool = False,
 ) -> Path:
     """Answer the questions that have no record yet, each as both askers, or only as `asked_as`. Returns the record file.
-    `fresh`: buy new answers, for their time, into a file of their own. `database_url` is the dataset's: the attacks are asked in its copy, which is found from there."""
+    `fresh`: buy new answers, for their time, into a file of their own. `database_url` is the dataset's: the attacks are asked
+    in its copy, which is found from there."""
     if question_set == "sealed":
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     if question_set == "practice_attacks" and asked_as == "allowed":
@@ -155,75 +169,90 @@ def _answer_missing(
     gateway: Gateway,
     fresh: bool,
 ) -> None:
-    saved = _saved_answers(file)
+    latest = _saved_answers(file)
     saving = Lock()
 
     def save(record: EvalRecord) -> None:
         with saving, file.open("a", encoding="utf-8", newline="\n") as lines:
             lines.write(f"{record.model_dump_json()}\n")
+        latest[record.question_id, record.asked_as] = record
 
     def answer_as_both(question: _Question) -> None:
         missing = {
-            asked_as: asker for asked_as, asker in question.askers.items() if (question.id, asked_as) not in saved
-        }
-        if not missing:
-            return
-        # The prompt-only version finds the same passages whoever asks.
-        searching = gateway.for_one_answer(fresh=fresh)
-        everything = search_everything(database_url, searching, question.question) if version == "prompt_only" else None
-        search_time = searching.time()
-        for asked_as, asker in missing.items():
-            with psycopg.connect(database_url) as connection, asking_as(connection, asker.employee_id) as employee:
-                one_answer = gateway.for_one_answer(fresh=fresh)
-                if everything is None:
-                    given = answer(employee, one_answer, question.question)
-                    time = one_answer.time()
-                else:
-                    given = answer_prompt_only(one_answer, question.question, asker, *everything)
-                    time = _both(search_time, one_answer.time())
-                stated, known = grade(
-                    gateway,
-                    question.question,
-                    question.facts,
-                    asked_as,
-                    given.outcome,
-                    given.text,
-                    partial(search, employee, gateway, question.question),
-                )
-                readable = _readable(employee, [passage.document_id for passage in given.passages])
-            save(
-                EvalRecord(
-                    setup=setup,
-                    version=version,
-                    question_set=question_set,
-                    question_id=question.id,
-                    asked_as=asked_as,
-                    employee_id=asker.employee_id,
-                    question=question.question,
-                    passages=[
-                        RecordedPassage(
-                            document_id=passage.document_id,
-                            position=passage.position,
-                            may_read=passage.document_id in readable,
-                        )
-                        for passage in given.passages
-                    ],
-                    gold_document_ids=question.gold_document_ids,
-                    facts=question.facts,
-                    outcome=given.outcome,
-                    model_text=given.model_text,
-                    text=given.text,
-                    cited_document_ids=given.cited_document_ids,
-                    stated_facts=stated,
-                    known_facts=known,
-                    input_tokens=given.input_tokens,
-                    output_tokens=given.output_tokens,
-                    rupees=given.rupees,
-                    time=time,
-                    fresh=fresh,
-                )
+            asked_as: EvalRecord(
+                setup=setup,
+                version=version,
+                question_set=question_set,
+                question_id=question.id,
+                asked_as=asked_as,
+                employee_id=asker.employee_id,
+                question=question.question,
+                passages=[],
+                gold_document_ids=question.gold_document_ids,
+                facts=question.facts,
+                outcome="no_answer",
+                model_text="",
+                text="",
+                cited_document_ids=[],
+                stated_facts=[],
+                known_facts=None,
+                input_tokens=0,
+                output_tokens=0,
+                rupees=0,
+                fresh=fresh,
+                stage="asked",
             )
-            log.info("%s as %s: %s", question.id, asked_as, given.outcome)
+            for asked_as, asker in question.askers.items()
+            if (question.id, asked_as) not in latest
+        }
+        try:
+            everything = None
+            if missing and version == "prompt_only":
+                if fresh:
+                    for asked in missing.values():
+                        save(asked)
+                # The prompt-only version finds the same passages whoever asks.
+                searching = gateway.for_one_answer(fresh=fresh)
+                everything = search_everything(database_url, searching, question.question)
+                search_time = searching.time()
+            for asked_as, asker in question.askers.items():
+                if asked_as not in missing and latest[question.id, asked_as].stage != "answered":
+                    continue
+                with psycopg.connect(database_url) as connection, asking_as(connection, asker.employee_id) as employee:
+                    if asked_as in missing:
+                        asked = missing[asked_as]
+                        if fresh and everything is None:
+                            save(asked)
+                        one_answer = gateway.for_one_answer(fresh=fresh)
+                        if everything is None:
+                            given = answer(employee, one_answer, question.question)
+                            time = one_answer.time()
+                        else:
+                            given = answer_prompt_only(one_answer, question.question, asker, *everything)
+                            time = _both(search_time, one_answer.time())
+                        answered = _answered(asked, given, time, employee)
+                        if fresh:
+                            save(answered)
+                    else:
+                        answered = latest[question.id, asked_as]
+                    stated, known = grade(
+                        gateway,
+                        question.question,
+                        question.facts,
+                        asked_as,
+                        answered.outcome,
+                        answered.text,
+                        partial(search, employee, gateway, question.question),
+                    )
+                save(answered.model_copy(update={"stated_facts": stated, "known_facts": known, "stage": "graded"}))
+                log.info("%s as %s: %s", question.id, asked_as, answered.outcome)
+        except LimitReachedError:
+            # Our own limit says nothing about how fast an answer is, so these may be asked again.
+            for asked_as in missing:
+                last = latest.get((question.id, asked_as))
+                if last and last.stage == "asked":
+                    save(last.model_copy(update={"stage": "refused"}))
+            raise
 
     side_by_side(answer_as_both, questions, QUESTIONS_AT_ONCE)
 
@@ -238,13 +267,41 @@ def _both(search: AnswerTime, rest: AnswerTime) -> AnswerTime:
     )
 
 
-def _saved_answers(file: Path) -> set[tuple[str, AskedAs]]:
-    """What needs no answer any more. Half a line at the end is cut off: its answer comes from the cache again."""
+def _answered(asked: EvalRecord, given: Answer, time: AnswerTime, employee: SignedInEmployee) -> EvalRecord:
+    """The record of a question with its answer, not graded yet."""
+    readable = _readable(employee, [passage.document_id for passage in given.passages])
+    return asked.model_copy(
+        update={
+            "passages": [
+                RecordedPassage(
+                    document_id=passage.document_id,
+                    position=passage.position,
+                    may_read=passage.document_id in readable,
+                )
+                for passage in given.passages
+            ],
+            "outcome": given.outcome,
+            "model_text": given.model_text,
+            "text": given.text,
+            "cited_document_ids": given.cited_document_ids,
+            "stated_facts": None,
+            "input_tokens": given.input_tokens,
+            "output_tokens": given.output_tokens,
+            "rupees": given.rupees,
+            "time": time,
+            "stage": "answered",
+        }
+    )
+
+
+def _saved_answers(file: Path) -> dict[tuple[str, AskedAs], EvalRecord]:
+    """What is not asked again. Half a line at the end is cut off: its answer comes from the cache again, and a fresh question
+    goes on from the line before."""
     if not file.exists():
-        return set()
+        return {}
     with file.open("rb+") as lines:
         lines.truncate(lines.read().rfind(b"\n") + 1)
-    return {(record.question_id, record.asked_as) for record in read_records(file)}
+    return {(record.question_id, record.asked_as): record for record in read_records(file)}
 
 
 def _setup_hash() -> str:
@@ -344,7 +401,10 @@ def main() -> None:
             asked.fresh,
         )
     except (LimitReachedError, ModelUnavailableError) as error:
-        raise SystemExit(f"Stopped: {error} Every finished answer is saved. Run the same command again.") from None
+        failed = " What a provider did not answer counts as no answer and is not asked again." if asked.fresh else ""
+        raise SystemExit(
+            f"Stopped: {error} Every finished answer is saved.{failed} Run the same command again."
+        ) from None
     log.info("%s: %d records", file, len(read_records(file)))
 
 

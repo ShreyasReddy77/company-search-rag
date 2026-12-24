@@ -22,6 +22,7 @@ from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
 from company_search.grading import GRADING_MODEL
 from company_search.llm import Gateway
 from company_search.passages import embed_passages, fill_passages
+from company_search.report import FAST_SECONDS, score
 
 # Question, gold document, allowed asker, blocked asker.
 QUESTIONS = [
@@ -179,6 +180,7 @@ def test_every_answer_is_one_record(run: Callable[..., Path], version: str) -> N
         "output_tokens": 20,
         "rupees": 0.04,
         "fresh": False,
+        "stage": "graded",
     }
     # Asked only about blocked askers.
     assert (allowed["stated_facts"], allowed["known_facts"]) == ([1], None)
@@ -250,6 +252,89 @@ def test_fresh_answers_get_their_own_file(run: Callable[..., Path], models: Fake
     models.asked.clear()
     run("practice", "--version", version, "--asked-as", "allowed", "--fresh")
     assert models.asked == []
+
+
+FRESH = ("practice", "--version", "ours", "--asked-as", "allowed", "--fresh")
+
+
+def fresh_records(folder: Path) -> list[run_eval.EvalRecord]:
+    (file,) = folder.glob("*-fresh.jsonl")
+    return run_eval.read_records(file)
+
+
+def test_a_fresh_answer_that_failed_is_not_asked_again(
+    run: Callable[..., Path], models: FakeModels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(llm, "RETRY_WAITS_SECONDS", (0, 0))
+    write = models.chat
+    models.chat = chat(answer=(503, {}))
+    with pytest.raises(SystemExit, match="did not answer counts as no answer and is not asked again"):
+        run(*FRESH, "--first", "1")
+    models.chat = write
+    asked = Counter(str(body) for body in models.asked_of(ANSWERING_MODEL))
+    assert [*asked.values()] == [3]
+    models.asked.clear()
+    saved = fresh_records(run(*FRESH))
+    assert not asked.keys() & {str(body) for body in models.asked_of(ANSWERING_MODEL)}
+    assert [(line.outcome, line.stage, line.time is None) for line in saved] == [
+        ("no_answer", "asked", True),
+        ("answered", "graded", False),
+        ("answered", "graded", False),
+    ]
+    # It is there for the report too.
+    found = score(saved)
+    assert (found.no_answer, [seconds <= FAST_SECONDS for seconds in found.seconds]) == (1, [True, True, False])
+
+
+@pytest.mark.parametrize("cut_off", [False, True])
+def test_a_failed_grade_does_not_buy_the_fresh_answer_again(
+    run: Callable[..., Path], models: FakeModels, tmp_path: Path, cut_off: bool
+) -> None:
+    write = models.chat
+    models.chat = chat(stated=(400, {}))
+    with pytest.raises(SystemExit, match="answered HTTP 400"):
+        run(*FRESH, "--first", "1")
+    (file,) = (tmp_path / "runs").iterdir()
+    [answered] = run_eval.read_records(file)
+    assert (answered.stage, answered.text, answered.stated_facts) == ("answered", "Yes [D1].", None)
+    if cut_off:
+        # Killed while it wrote the grade.
+        with file.open("ab") as lines:
+            lines.write(b'{"setup": "1a')
+    models.chat = write
+    saved = fresh_records(run(*FRESH))
+    assert len(models.asked_of(ANSWERING_MODEL)) == len(QUESTIONS)
+    assert saved[0] == answered.model_copy(update={"stage": "graded", "stated_facts": [1]})
+    assert [line.stage for line in saved] == ["graded"] * 3
+
+
+def test_a_fresh_question_is_written_down_before_it_is_asked(
+    run: Callable[..., Path], models: FakeModels, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """So a run that hangs and is killed doesn't hide that this question got no answer."""
+    monkeypatch.setattr(run_eval, "QUESTIONS_AT_ONCE", 1)
+    written: list[list[str]] = []
+
+    def look(model: str) -> None:
+        if model == llm.EMBEDDING_MODEL:
+            written.append([line.stage for line in fresh_records(tmp_path / "runs")])
+
+    models.before_reply = look
+    run(*FRESH)
+    assert written == [["asked"], ["graded", "asked"], ["graded", "graded", "asked"]]
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_a_fresh_question_that_our_own_limit_refused_can_be_asked_again(
+    run: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    command = ("practice", "--version", version, "--fresh")
+    with monkeypatch.context() as patch:
+        patch.setattr(llm, "SPENDING_CAP_RUPEES", 0)
+        with pytest.raises(SystemExit, match="could pass the spending cap"):
+            run(*command)
+    folder = run(*command)
+    assert [(line.outcome, line.stage) for line in fresh_records(folder)] == [("answered", "graded")] * 6
 
 
 @pytest.mark.parametrize("version", VERSIONS)

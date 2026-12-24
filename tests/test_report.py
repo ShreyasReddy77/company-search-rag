@@ -328,6 +328,20 @@ def test_a_cached_answer_never_counts_as_a_fast_one(printed: Callable[..., list[
     assert "The site would have stopped at 20 seconds 0 of 1 not timed" in lines
 
 
+def test_an_answer_that_never_came_is_not_a_fast_one(printed: Callable[..., list[str]]) -> None:
+    nothing = {"outcome": "no_answer", "text": "", "cited_document_ids": [], "stated_facts": []}
+    cut_off = [record(**nothing, **took(seconds)) for seconds in (1, 21)]
+    failed = record(**nothing, fresh=True, stage="asked")
+    from_cache = record(**nothing, **took(1, from_cache=True))
+    lines = printed([record(**took(2)), *cut_off, failed], [from_cache, record(**took(3))])
+    assert "Timed, not from the cache 4 of 4 1 of 2" in lines
+    assert "Within 10 seconds 1 of 4 1 of 1" in lines
+    assert "19 of 20 stay under (seconds) no answer 3.0" in lines
+    # Only a time that was measured can say this.
+    assert "The site would have stopped at 20 seconds 1 of 4 0 of 1" in lines
+    assert "No answer 3 of 4 1 of 2" in lines
+
+
 def test_old_records_can_still_be_read(printed: Callable[..., list[str]]) -> None:
     old = [read_records(RUNS / f"practice-{version}-e18ef513.jsonl") for version in ("ours", "prompt_only")]
     lines = printed(*old)

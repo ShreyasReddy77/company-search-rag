@@ -126,6 +126,9 @@ V4's four commands pass, and each new test is seen failing once (V9).
 6. **`run_eval.py`:** `time: AnswerTime | None = None` in the record (old files have none) and `fresh: bool = False`. `--fresh` writes `practice-ours-SETUP-fresh.jsonl`, so new answers
    never mix with saved ones. The time is taken before the grading starts. Prompt-only: both askers share one search, so each gets the search's time plus its own. That
    search first makes an employee who may read everything, which no real site does, so its times are no fair comparison; the report says so.
+   (Added after the review.) A fresh question gets a line before it is asked, one with its answer and time before the grading, and one with the grade. So a run that stops
+   or is killed forgets no slow or failed answer: a question without an answer is not asked again and counts as not within 10 seconds, and a failed grade is only graded
+   again. Only a question that our own limit refused may be asked again.
 7. **`report.py`:** "Timed, not from the cache", "Within 10 seconds", "19 of 20 stay under (seconds)" (nearest rank), "The site would have stopped at 20 seconds", and the sentence that these
    times come from the test run, not from the live site. The key for answers read by hand gets the `-fresh` ending too, or new answers would be compared with the reading of the old ones.
 8. Docs: `NOTES.md`, `MODELS.md` (times, and that thinking settings do nothing there), `SPEC.md` and issue #1 (the result line), glossary ("answer time", "fresh answer", "stopped answer"),
@@ -165,8 +168,13 @@ The comparison of step 2 (text, passages and grades of all 200) goes into `NOTES
   keyword search beside the embedding. After that only less thinking through `/v1/messages`, which changes answers and needs new money.
 - **The 50 fresh answers are a second sample.** They are graded and read by hand too, and both counts are published. They can come out under 40 by chance: the input is the same, so it would
   say that 40 was partly luck, not that speed cost an answer. He is told either way.
+- **No network or no credit.** Up to 8 fresh questions are under way at once. If the laptop goes offline or aicredits.in refuses, they count as no answer and are not asked again.
+  Check both right before the paid run.
 - **Another place, other times.** The laptop is in India with its own Postgres. On the live site Postgres is Neon and the server is Vercel, not measured; #9 measures it there.
-- **A hung database.** Postgres' limit counts per query, so in the worst case an answer stops after about 40 s instead of 20. The slowest query so far took 1.2 s.
+- **A hung database.** (Corrected after the review, which waited 8 s with a limit of 1 s.) The gateway's own queries get only the seconds that are left, so they end at 20 s; psycopg waits at least 2 s for a connection. To
+  write down a call that was made there are 2 s more to connect, for each address of the database, and 2 s for the query. On the visitor's connection each query may take 20 s
+  again, and three run between two looks at the clock (both searches and reading the passages), so the worst is 80 s. One slow query ends after at most 40 s. The slowest so far took
+  1.2 s. Postgres counts these limits itself: a server that no longer answers at all is not covered.
 
 ## Questions for the maintainer
 
