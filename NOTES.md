@@ -635,3 +635,60 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT coun
 ```
 
 **Money:** an answer costs Rs 0.121 (ours) and Rs 0.131 (prompt-only), and #13 used Rs 40 of its 55 (`MODELS.md`).
+
+## Speed (#14, 24 Dec): the same answers under the new setup, for Rs 0
+
+The new code (setup `a22ce6e0`) sends the models the same text, so all 200 saved answers of `e18ef513` had to come back from the cache. They
+did: **200 of 200 the same** (passages, text and grades), and nothing was bought: Rs 80.3422 and 8,274.8 neurons before and after. The new
+answers, for their times, are not bought yet.
+
+The two provider keys were broken on purpose, so that a request that is not saved stops the run instead of costing something. In a new window:
+
+```powershell
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"
+$env:AICREDITS_API_KEY = "none"; $env:CLOUDFLARE_API_TOKEN = "none"
+uv run --env-file .env python -m company_search.run_eval practice --version ours
+uv run --env-file .env python -m company_search.run_eval practice --version prompt_only
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 4) AS used FROM model_calls WHERE id <= 3169 GROUP BY 1"
+```
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.run_eval import read_records
+new_fields = {'setup', 'time', 'fresh'}
+same = total = 0
+for version in ('ours', 'prompt_only'):
+    old, new = ({(r.question_id, r.asked_as): r.model_dump(exclude=new_fields) for r in read_records(Path(f'runs/practice-{version}-{setup}.jsonl'))} for setup in ('e18ef513', 'a22ce6e0'))
+    assert old.keys() == new.keys()
+    total += len(old)
+    same += sum(old[key] == new[key] for key in old)
+    print(version, 'different:', [(key, [name for name in old[key] if old[key][name] != new[key][name]]) for key in old if old[key] != new[key]])
+print(same, 'of', total, 'the same')
+"
+```
+
+**Search is not always the same for one question.** The prompt-only run stopped once: the reranker request for `qst_0435` was not saved (call 3169, refused, cost 0).
+The same command, started again, found it. Keyword search gives another order when Postgres shares its work between processes. Most likely the scores
+are then added up in another order, the last digit changes, and two equal passages change places. This ticket did not change that query. Forced
+here, it prints "the same order: False":
+
+```powershell
+uv run python -c "
+import psycopg
+from company_search.measure_search import asking_as
+from company_search.search import keyword_search
+with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_search') as db, db.transaction(force_rollback=True):
+    [(question,)] = db.execute('SELECT question FROM questions WHERE id = %s', ('qst_0435',)).fetchall()
+    db.execute('INSERT INTO employees (id, name, title, team, email) VALUES (%(id)s, %(id)s, %(id)s, %(id)s, %(id)s)', {'id': 'reads-all'})
+    db.execute('INSERT INTO document_readers SELECT id, %s FROM documents', ('reads-all',))
+    db.execute('ANALYZE document_readers')
+    with asking_as(db, 'reads-all') as employee:
+        usual = keyword_search(employee, question)
+        for name in ('parallel_setup_cost', 'parallel_tuple_cost', 'min_parallel_table_scan_size'):
+            db.execute(f'SET LOCAL {name} = 0')
+        print('the same order:', usual == keyword_search(employee, question))
+"
+```
+
+So a run "from the cache" can still buy a rerank and, if the 10 best change, an answer. Not fixed: it would change the search, and so the setup.

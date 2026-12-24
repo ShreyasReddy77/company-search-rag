@@ -42,7 +42,10 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Read by hand** | An answer that was read against its facts and gold documents, instead of trusting the grade. The reader is named; so far it was an AI model, not a person. | The grade says "some facts", the reader finds them all. |
 | **Not graded** | The grading model's reply was unreadable, so nobody knows which facts the answer states. Counted apart. | It writes a sentence instead of its list. |
 | **No answer** | The model's answer was missing or cut off. Counted apart. | It stops in the middle of a word. |
-| **Record** | One saved line per answer: who asked, what the model was given, what it wrote, the grade and the cost. | The report is made from records only. |
+| **Answer time** | The seconds from the question to the checked answer, split into steps. The wait for our own pacing is kept apart, and an answer with a reply from the cache has no time that counts. | 6.8 seconds, 2.9 of them the answer model. |
+| **Fresh answer** | An answer bought again although it was saved, to measure its time. It gets its own record file; the saved one stays. | `practice-ours-1a2b3c4d-fresh.jsonl` |
+| **Stopped answer** | An answer that is not ready after 20 seconds. The employee gets a message and can ask again; in the eval nothing is stopped. | "This took longer than 20 seconds and was stopped. Please ask again." |
+| **Record** | One saved line per answer: who asked, what the model was given, what it wrote, the grade, the cost and the time. | The report is made from records only. |
 | **Setup** | Everything in our code that decides an answer, as 8 characters. Another prompt is another setup, with its own record file. | `practice-ours-1a2b3c4d.jsonl` |
 | **Reader label** | Who may read a document, written on it for the prompt-only version. | "every employee except Robin Vale", or five names, or "nobody". |
 | **Visitor** | One browser using the demo, known by a random ID in a signed cookie; it picks the sandbox, never the employee. | You, signed in as Sales in one column and Finance in the other. |

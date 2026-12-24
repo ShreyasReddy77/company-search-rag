@@ -156,3 +156,14 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** more text did not distract the model much: six questions won, one lost. An answer costs Rs 0.121 instead of 0.094. One or two answers up or
   down is noise.
 - **Interview:** "My grader looked fixed on the 12 hard cases. On all 98 it was worse, so I threw the fix away and said so."
+
+## C19 - Faster without changing an answer (#14, 24 Dec)
+- **Chosen:** the plan's trial showed 2.1 of about 7 seconds spent waiting for our own traces, so they are now sent beside the answer. What the
+  models are sent stays the same, byte for byte, so no correct answer can be lost and the saved answers still count (`learn/plans/slice-08.md`).
+- **Chosen:** one clock per answer, in the gateway, because every step that can hang for long goes through it. After 20 seconds the answer stops with
+  a message, also when a provider hangs. The call that is left behind stays counted at the most it can cost, because it may be charged. In the
+  eval a slow answer finishes, and the report says how many the site would have stopped.
+- **Given up:** less thinking, because aicredits.in accepts the setting and changes nothing; another address of theirs, because it gave other
+  answers; and the keyword search beside the embedding, because it saves only 0.2 to 0.4 seconds.
+- **Limit:** a database that hangs late can stretch the 20 seconds to about 40. On Vercel a trace may be lost once the answer is sent (#9).
+- **Interview:** "The slowest part I could fix was my own logging. I measured before I touched the model."

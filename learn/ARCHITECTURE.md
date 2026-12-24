@@ -1,6 +1,6 @@
 # Architecture
 
-Updated every slice. Built so far (23 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
+Updated every slice. Built so far (24 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and a plain page for two
 employees, live on Vercel and Neon. Also built and run with the real models in the pilot, but not on the site yet: search, reranking, the model
 gateway, answers, and the eval with its prompt-only version. The rest is planned.
@@ -31,7 +31,8 @@ flowchart LR
     EVID["practice_evidence.yaml<br/>the words behind each fact"] --> MEAS["measure_evidence<br/>is the answer given to the model?"]
     S --> MEAS
     API -.-> LOG["Audit log"]
-    RR -.-> LLM["llm.py, the gateway<br/>cache, pacing, both limits"]
+    RR -.-> LLM["llm.py, the gateway<br/>cache, pacing, both limits,<br/>one clock per answer: stops it at 20 s on the site"]
     ANS -.-> LLM
     LLM <-->|"log, cache, what was used"| DB
+    LLM -.->|"beside the answer, nobody waits"| TRACE["Langfuse<br/>a trace per model call, no text"]
 ```
