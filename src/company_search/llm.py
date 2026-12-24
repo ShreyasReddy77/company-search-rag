@@ -1,15 +1,18 @@
 """The model gateway, the only way to a model.
 
 Hides the allowed list, the cache, pacing, the spending cap in rupees, the stop at 75% of Cloudflare's free day, retries,
-the log and tracing. All of it is kept in the table `model_calls`, so it also holds on a server that forgets everything.
+the log, tracing and the clock of each answer. What was called and what it cost is kept in the table `model_calls`, so the
+limits also hold on a server that forgets everything.
 The cache is keyed by the whole request, passages included: a reply is reused only for someone who was shown the same text.
 """
 
+import copy
 import hashlib
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from concurrent import futures
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from typing import Annotated, Any, Literal
@@ -28,6 +31,8 @@ AICREDITS_URL = "https://api.aicredits.in/v1"
 
 Provider = Literal["cloudflare", "aicredits"]
 ChatModel = Literal["anthropic/claude-haiku-5.5", "google/gemini-3.5-flash-lite"]
+# What the time of an answer is split into. "rest" is Postgres, the checks and saving.
+Step = Literal["embedding", "reranking", "answer model", "rest"]
 
 # The allowed list, with prices (MODELS.md). Dollars per 1M tokens, in and out:
 CHAT_PRICES: dict[ChatModel, tuple[float, float]] = {
@@ -71,6 +76,13 @@ class LimitReachedError(Exception):
     """The spending cap or the free daily limit is used up. Asking again soon does not help."""
 
 
+class AnswerStoppedError(Exception):
+    """The answer was not ready in time. Asking again can help. Not an `OSError`, which would only start another try."""
+
+    def __init__(self, limit_seconds: float) -> None:
+        super().__init__(f"This took longer than {limit_seconds:g} seconds and was stopped. Please ask again.")
+
+
 class ModelUnavailableError(Exception):
     """The provider refused, failed or gave no usable reply."""
 
@@ -93,6 +105,34 @@ class NoAnswerError(ModelUnavailableError):
         super().__init__(message)
         # Not in the message, which must hold no reply text.
         self.reply = reply
+
+
+class AnswerTime(BaseModel):
+    """How long one answer took, tries that failed and the waits after them included."""
+
+    # Without `pacing_seconds`, the time that calls waited for their turn.
+    seconds: float
+    pacing_seconds: float
+    steps: dict[Step, float]
+    # Whether any of its replies did: then `seconds` is not the time of a new answer.
+    from_cache: bool
+
+
+@dataclass
+class _OneAnswer:
+    """What the gateway keeps for one answer. Only the thread that works on this answer changes it."""
+
+    started_at: datetime
+    limit_seconds: float | None = None
+    fresh: bool = False
+    pacing_seconds: float = 0
+    steps: dict[Step, float] = field(default_factory=lambda: {"embedding": 0, "reranking": 0, "answer model": 0})
+    from_cache: bool = False
+
+    def stop_if_late(self, moment: datetime) -> None:
+        """`moment`: when the next step would start, so that nothing is waited for or paid that comes too late."""
+        if self.limit_seconds is not None and moment >= self.started_at + timedelta(seconds=self.limit_seconds):
+            raise AnswerStoppedError(self.limit_seconds)
 
 
 class _FromProvider(BaseModel):
@@ -185,6 +225,11 @@ class _Call:
     keep_reply: bool = True
 
     @property
+    def step(self) -> Step:
+        steps: dict[str, Step] = {EMBEDDING_MODEL: "embedding", RERANK_MODEL: "reranking"}
+        return steps.get(self.model, "answer model")
+
+    @property
     def request_hash(self) -> str:
         return hashlib.sha256(json.dumps([self.model, self.body], sort_keys=True).encode()).hexdigest()
 
@@ -206,6 +251,28 @@ class Gateway:
         self._clock = clock
         self._sleep = sleep
         self._tracer = Tracer()
+        # Only in a copy from `for_one_answer`.
+        self._one_answer: _OneAnswer | None = None
+
+    def for_one_answer(self, limit_seconds: float | None = None, fresh: bool = False) -> "Gateway":
+        """This gateway for the calls of one answer, whose clock starts now. The limits, the cache and the pacing stay common to
+        all, because they are kept in the database. After `limit_seconds`, waits for a turn included, a call raises
+        `AnswerStoppedError`. `fresh`: ask again also what was answered before."""
+        gateway = copy.copy(self)
+        gateway._one_answer = _OneAnswer(self._clock(), limit_seconds, fresh)
+        return gateway
+
+    def time(self) -> AnswerTime:
+        """How long the answer has taken until now."""
+        one_answer = self._one_answer
+        assert one_answer, "Only a gateway from for_one_answer has a time."
+        seconds = (self._clock() - one_answer.started_at).total_seconds() - one_answer.pacing_seconds
+        return AnswerTime(
+            seconds=seconds,
+            pacing_seconds=one_answer.pacing_seconds,
+            steps={**one_answer.steps, "rest": seconds - sum(one_answer.steps.values())},
+            from_cache=one_answer.from_cache,
+        )
 
     def embed_passages(self, passages: list[tuple[str, str]]) -> list[list[float]]:
         """One vector per (title, content). Not cached: the caller saves them, and twice would fill the database."""
@@ -248,30 +315,39 @@ class Gateway:
 
     def _ask[Reply: _Reply](self, call: _Call, shape: type[Reply]) -> Reply:
         """The provider's reply, from the cache when the same request was answered before."""
-        with psycopg.connect(self._database_url) as connection:
-            cached = connection.execute(
-                "SELECT reply FROM model_calls WHERE request_hash = %s AND reply IS NOT NULL LIMIT 1",
-                (call.request_hash,),
-            ).fetchone()
-        if cached:
-            return shape.model_validate(cached[0])
+        # A call outside an answer is timed too, and nobody asks for it.
+        one_answer = self._one_answer or _OneAnswer(self._clock())
+        one_answer.stop_if_late(self._clock())
+        if not one_answer.fresh:
+            with psycopg.connect(self._database_url) as connection:
+                # The oldest, so that a fresh answer never replaces a saved one.
+                cached = connection.execute(
+                    "SELECT reply FROM model_calls WHERE request_hash = %s AND reply IS NOT NULL ORDER BY id LIMIT 1",
+                    (call.request_hash,),
+                ).fetchone()
+            if cached:
+                one_answer.from_cache = True
+                return shape.model_validate(cached[0])
         for wait in (*RETRY_WAITS_SECONDS, None):
-            call_id, starts_at = self._book(call)
-            self._sleep(max(0.0, (starts_at - self._clock()).total_seconds()))
+            call_id, starts_at = self._book(call, one_answer)
+            booked_at = self._clock()
+            self._sleep(max(0.0, (starts_at - booked_at).total_seconds()))
+            one_answer.pacing_seconds += (self._clock() - booked_at).total_seconds()
             started = time.perf_counter()
             try:
-                raw_reply = self._send(call)
+                raw_reply = self._send_for(one_answer, call)
                 reply = shape.model_validate(raw_reply)
                 if not reply.answers(call.body):
                     raise ModelUnavailableError(f"{call.model} did not return what was asked for.")
             except ValidationError as error:
                 # Not asked again: it answered, so a paid model would charge again.
                 raise ModelUnavailableError(f"{call.model} replied in an unknown form.") from error
+            except LimitReachedError:
+                self._not_charged(call_id)
+                raise
             except HTTPError as error:
                 if _is_refused(error.code):
                     self._not_charged(call_id)
-                if call.provider == "cloudflare" and _is_day_used_up(error):
-                    raise LimitReachedError("Cloudflare says today's free limit is used up.") from None
                 if error.code not in BUSY_STATUSES or wait is None:
                     raise ModelUnavailableError(f"{call.model} answered HTTP {error.code}.") from None
             except URLError as error:
@@ -285,11 +361,15 @@ class Gateway:
                     raise ModelUnavailableError(f"{call.model} gave no reply: {type(error).__name__}.") from None
             else:
                 self._save(call, call_id, starts_at, time.perf_counter() - started, raw_reply, reply)
+                # Saved first: it is paid, and whoever asks again gets it at once.
+                one_answer.stop_if_late(self._clock())
                 return reply
+            one_answer.stop_if_late(self._clock() + timedelta(seconds=wait))
             self._sleep(wait)
+            one_answer.steps[call.step] += wait
         raise AssertionError("The last try either returns or raises.")
 
-    def _book(self, call: _Call) -> tuple[int, datetime]:
+    def _book(self, call: _Call, one_answer: _OneAnswer) -> tuple[int, datetime]:
         """Count this call at the most it can cost, before it is made. Returns its row and when it may start."""
         with psycopg.connect(self._database_url) as connection:
             connection.execute("SELECT pg_advisory_xact_lock(%s)", (MODEL_CALLS_LOCK,))
@@ -299,6 +379,8 @@ class Gateway:
             ).fetchall()[0][0]
             if newest:
                 starts_at = max(starts_at, newest + TIME_BETWEEN_CALLS[call.provider])
+            # Before its row is there: the calls of other answers would wait for a turn that nobody takes.
+            one_answer.stop_if_late(starts_at)
 
             if call.provider == "cloudflare":
                 counted_from = starts_at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -320,6 +402,27 @@ class Gateway:
             ).fetchall()[0][0]
         return call_id, starts_at
 
+    def _send_for(self, one_answer: _OneAnswer, call: _Call) -> Any:
+        """With a limit, waits only for the seconds that are left. `REQUEST_TIMEOUT_SECONDS` can't do that: it starts again
+        with every piece of a reply."""
+        started_at = self._clock()
+        try:
+            if one_answer.limit_seconds is None:
+                return self._send(call)
+            # A thread of its own, so that a call that hangs takes no place from another answer. It uses no database, and the
+            # row of a call that is left behind stays at its highest cost, because it may be charged.
+            with_own_thread = futures.ThreadPoolExecutor(1, thread_name_prefix="model call")
+            sending = with_own_thread.submit(self._send, call)
+            with_own_thread.shutdown(wait=False)
+            stops_at = one_answer.started_at + timedelta(seconds=one_answer.limit_seconds)
+            # Not `result(timeout)`, whose error looks the same as a time-out of the request itself.
+            futures.wait([sending], (stops_at - started_at).total_seconds())
+            if not sending.done():
+                raise AnswerStoppedError(one_answer.limit_seconds)
+            return sending.result()
+        finally:
+            one_answer.steps[call.step] += (self._clock() - started_at).total_seconds()
+
     def _send(self, call: _Call) -> Any:
         if call.provider == "cloudflare":
             url = f"{CLOUDFLARE_URL}/accounts/{self._cloudflare_account_id}/ai/run/{call.model}"
@@ -331,10 +434,16 @@ class Gateway:
             # Some sites refuse urllib's own name.
             "User-Agent": "model-gateway",
         }
-        with urlopen(
-            Request(url, json.dumps(call.body).encode(), headers), timeout=REQUEST_TIMEOUT_SECONDS
-        ) as response:
-            reply = json.load(response)
+        try:
+            with urlopen(
+                Request(url, json.dumps(call.body).encode(), headers), timeout=REQUEST_TIMEOUT_SECONDS
+            ) as response:
+                reply = json.load(response)
+        except HTTPError as error:
+            # Here and not where the other errors are handled, because reading the error page can hang too.
+            if call.provider == "cloudflare" and _is_day_used_up(error):
+                raise LimitReachedError("Cloudflare says today's free limit is used up.") from None
+            raise
         # A reply that is no object goes on as it is: the check of its form refuses it.
         return reply.get("result") if call.provider == "cloudflare" and isinstance(reply, dict) else reply
 

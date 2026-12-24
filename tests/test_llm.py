@@ -8,15 +8,27 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from datetime import timedelta
+from email.message import Message
+from io import BytesIO
 from itertools import pairwise
 from typing import Any, cast
+from urllib.error import HTTPError
+from urllib.request import Request
 
 import psycopg
 import pytest
 from conftest import FakeModels, FakeTime, eventually
 
 from company_search import llm, tracing
-from company_search.llm import ChatModel, ChatReply, Gateway, LimitReachedError, ModelUnavailableError, NoAnswerError
+from company_search.llm import (
+    AnswerStoppedError,
+    ChatModel,
+    ChatReply,
+    Gateway,
+    LimitReachedError,
+    ModelUnavailableError,
+    NoAnswerError,
+)
 from company_search.request_log import RequestLogRecord, start_request
 
 HAIKU: ChatModel = "anthropic/claude-haiku-5.5"
@@ -154,11 +166,11 @@ def test_a_provider_that_stays_busy_is_given_up(
     assert len(models.asked) == 4
 
 
-def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeModels) -> None:
+def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
     models.next = [(429, {"errors": [{"code": 3036, "message": "..."}]})]
     with pytest.raises(LimitReachedError):
         gateway.embed_question("Why?")
-    assert len(models.asked) == 1
+    assert (len(models.asked), costs(owner)) == (1, [0])
     models.next = [(429, {"errors": [{"code": 3040, "message": "..."}]})]
     gateway.embed_question("Why?")
     assert len(models.asked) == 3
@@ -413,6 +425,132 @@ def test_a_lost_trace_is_logged_with_its_request(
 
     request_id = copy_context().run(request)
     assert eventually(lambda: f"[{request_id}] Trace lost" in caplog.text)
+
+
+def takes(fake_time: FakeTime, seconds: dict[str, float]) -> Callable[[str], None]:
+    """A provider that is this slow, by model."""
+
+    def wait(model: str) -> None:
+        fake_time.now += timedelta(seconds=seconds.get(model, 0))
+
+    return wait
+
+
+def test_the_time_of_an_answer_is_split_into_its_steps(
+    gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.before_reply = takes(fake_time, {llm.EMBEDDING_MODEL: 1, llm.RERANK_MODEL: 2, HAIKU: 4})
+    one_answer = gateway.for_one_answer()
+    one_answer.embed_question("Why?")
+    fake_time.now += timedelta(seconds=0.5)
+    one_answer.rerank("Why?", ["a"], 1)
+    one_answer.ask(HAIKU, MESSAGES)
+    took = one_answer.time()
+    assert took.steps == pytest.approx({"embedding": 1, "reranking": 2, "answer model": 4, "rest": 0.5})
+    assert took.seconds == pytest.approx(7.5)
+
+
+def test_the_wait_for_pacing_is_kept_apart(gateway: Gateway, models: FakeModels, fake_time: FakeTime) -> None:
+    gateway.ask(HAIKU, MESSAGES)
+    models.before_reply = takes(fake_time, {HAIKU: 3})
+    one_answer = gateway.for_one_answer()
+    one_answer.ask(HAIKU, [*MESSAGES, *MESSAGES])
+    took = one_answer.time()
+    assert (took.seconds, took.pacing_seconds, took.steps["answer model"]) == (3, 1, 3)
+
+
+def test_a_wait_before_another_try_belongs_to_the_answer(gateway: Gateway, models: FakeModels) -> None:
+    models.next = [(503, {})]
+    one_answer = gateway.for_one_answer()
+    one_answer.ask(HAIKU, MESSAGES)
+    took = one_answer.time()
+    assert (took.seconds, took.pacing_seconds, took.steps["answer model"]) == (2, 0, 2)
+
+
+def test_a_reply_from_the_cache_is_marked(gateway: Gateway) -> None:
+    first, second = gateway.for_one_answer(), gateway.for_one_answer()
+    first.ask(HAIKU, MESSAGES)
+    second.ask(HAIKU, MESSAGES)
+    # One reply from the cache is enough.
+    second.embed_question("Why?")
+    assert (first.time().from_cache, second.time().from_cache) == (False, True)
+
+
+def test_a_fresh_answer_is_asked_again_and_changes_no_saved_one(gateway: Gateway, models: FakeModels) -> None:
+    gateway.ask(HAIKU, MESSAGES)
+    models.chat = lambda _: "Another answer."
+    fresh = gateway.for_one_answer(fresh=True)
+    assert fresh.ask(HAIKU, MESSAGES).text == "Another answer."
+    assert not fresh.time().from_cache
+    assert gateway.ask(HAIKU, MESSAGES).text == "A secret answer."
+    assert len(models.asked) == 2
+
+
+def test_no_other_try_starts_that_could_not_finish_in_time(
+    gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.next = [(503, {})] * 9
+    with pytest.raises(AnswerStoppedError, match="longer than 20 seconds"):
+        gateway.for_one_answer(limit_seconds=20).ask(HAIKU, MESSAGES)
+    # The third wait of 20 seconds would end after 30.
+    assert [wait for wait in fake_time.sleeps if wait > 0] == [2, 8]
+    assert len(models.asked) == 3
+
+
+def test_a_call_whose_turn_comes_too_late_takes_no_turn(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    add_past_call(owner, "aicredits", 0, fake_time, days_ago=-1)
+    with pytest.raises(AnswerStoppedError):
+        gateway.for_one_answer(limit_seconds=20).ask(HAIKU, MESSAGES)
+    # No row, so it neither costs anything nor holds up the calls of other answers.
+    assert (models.asked, costs(owner), fake_time.sleeps) == ([], [0], [])
+
+
+def test_a_call_that_hangs_is_left_behind(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
+    provider_goes_on = threading.Event()
+
+    def hang(asked: dict[str, Any]) -> str:
+        if asked["messages"] == MESSAGES:
+            assert provider_goes_on.wait(timeout=30)
+        return "A secret answer."
+
+    models.chat = hang
+    before = {*threading.enumerate()}
+    try:
+        # Real seconds: the clock of the tests stands still while the provider hangs.
+        with pytest.raises(AnswerStoppedError):
+            gateway.for_one_answer(limit_seconds=0.1).ask(HAIKU, MESSAGES)
+        left_behind = [thread for thread in {*threading.enumerate()} - before if thread.name.startswith("model call")]
+        # Another answer is not held up by it.
+        assert gateway.for_one_answer(limit_seconds=20).ask(HAIKU, [*MESSAGES, *MESSAGES]).text == "A secret answer."
+    finally:
+        provider_goes_on.set()
+    assert len(left_behind) == 1
+    left_behind[0].join(timeout=20)
+    assert not left_behind[0].is_alive()
+    # It may be charged, so it stays counted at the most it can cost, also after its reply came.
+    rows = owner.execute("SELECT cost > 0.1, reply IS NULL FROM model_calls ORDER BY id").fetchall()
+    assert rows == [(True, True), (False, False)]
+
+
+def test_an_error_page_that_hangs_is_left_behind_too(gateway: Gateway, monkeypatch: pytest.MonkeyPatch) -> None:
+    page_goes_on = threading.Event()
+
+    class HangingPage(BytesIO):
+        def read(self, *_: object) -> bytes:
+            page_goes_on.wait(timeout=30)
+            return b"{}"
+
+    def refuse(request: Request, **_: object) -> None:
+        raise HTTPError(request.full_url, 429, "", Message(), HangingPage())
+
+    monkeypatch.setattr(llm, "urlopen", refuse)
+    try:
+        with pytest.raises(AnswerStoppedError):
+            gateway.for_one_answer(limit_seconds=0.1).embed_question("Why?")
+    finally:
+        page_goes_on.set()
 
 
 def test_half_set_tracing_keys_stop_the_start(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
