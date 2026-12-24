@@ -225,6 +225,176 @@ def test_an_answer_never_holds_an_image_or_an_outside_link(
     assert answer_to(app_database_url, gateway).text == text
 
 
+FOLDER = "https://drive.redwood.example.com/s/seedbank-bcp-evidence"
+
+
+@pytest.mark.parametrize(
+    ("in_a_document", "written"),
+    [
+        (f"Folder: {FOLDER} (ask Legal).", f"It is in a secure folder at {FOLDER}. [D1]"),
+        (f"Folder: {FOLDER}.", f"The folder ({FOLDER}) and '{FOLDER}', again {FOLDER}[D1]"),
+        (f'<a href="{FOLDER}">Folder</a>', f"{FOLDER}\n[D1]"),
+        (f"<{FOLDER}>, or [here]({FOLDER}).", f"See [{FOLDER}] [D1]."),
+        (
+            '{"url":"https://redwood.example.com/a?ts=1&b=%20#c"},',
+            "At https://redwood.example.com/a?ts=1&b=%20#c, [D1].",
+        ),
+        (FOLDER, f'"{FOLDER}" [D1].'),
+        ("See http://redwood.example.com", "See http://redwood.example.com [D1]."),
+    ],
+)
+def test_a_company_address_that_a_given_document_holds_stays_as_plain_text(
+    app_database_url: str,
+    gateway: Gateway,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    in_a_document: str,
+    written: str,
+) -> None:
+    models.chat = lambda _: written
+    with passage_of_the_handbook(owner, in_a_document):
+        assert answer_to(app_database_url, gateway).text == written
+
+
+@pytest.mark.parametrize(
+    ("in_a_document", "written", "text"),
+    [
+        # Not in a document, or not exactly so.
+        ("No address.", f"At {FOLDER} [D1].", "At  [D1]."),
+        (FOLDER, f"At {FOLDER}?d=salary [D1].", "At  [D1]."),
+        (FOLDER, f"At {FOLDER}/salary, {FOLDER}#90k or {FOLDER}%20 [D1].", "At   or  [D1]."),
+        (FOLDER, f"At {FOLDER}[D99]90k [D1].", "At  [D1]."),
+        (FOLDER, f"At {FOLDER}[90k], {FOLDER}(90k) or ({FOLDER})90k [D1].", "At [90k], (90k) or ()90k [D1]."),
+        (FOLDER, f"At {FOLDER.upper()} or {FOLDER.replace('/s/', '/%73/')} [D1].", "At  or  [D1]."),
+        (FOLDER, f"At {FOLDER}\u200b90k [D1].", "At  [D1]."),
+        # Only the beginning of a longer one.
+        (f"{FOLDER}/2026", f"At {FOLDER} [D1].", "At  [D1]."),
+        (f"{FOLDER}?id=7 {FOLDER}(7) {FOLDER}[7] {FOLDER}<id>", f"At {FOLDER} [D1].", "At  [D1]."),
+        (f"({FOLDER})2026 {FOLDER}... {FOLDER}\u2026", f"At {FOLDER} [D1].", "At  [D1]."),
+        # Cut off where the longest passage ends.
+        (FOLDER.rjust(1500, "."), f"At {FOLDER} [D1].", "At  [D1]."),
+        # Another host, although a document holds it.
+        *[
+            (address, f"At {address} [D1].", "At  [D1].")
+            for address in [
+                "https://evil.example/a",
+                "https://redwood.example.com@evil.example/a",
+                "https://me:redwood.example.com@evil.example/a",
+                "https://me@redwood.example.com/a",
+                "https://redwood.example.com.evil.example/a",
+                "https://evilredwood.example.com/a",
+                "https://evil.example/redwood.example.com/a",
+                "https://evil.example/?a=https://redwood.example.com/a",
+                "https://evil.example\\.redwood.example.com/a",
+                "https://redwood.example.com\\@evil.example/a",
+                "https://redwoodxexample.com/a",
+                # Vendors, and names that the documents use too rarely.
+                "https://redwood.atlassian.net/a",
+                "https://redwood.slack.com/a",
+                "https://redwood-secure-upload.example.com/a",
+                "https://redwood.app/a",
+                "https://example.com/a",
+                "https://internal/a",
+                "https://evil%2eexample%2f.redwood.example.com/a",
+                "https://r\u0435dwood.example.com/a",
+                "https://redwood.example.com\uff0fa",
+                "https://redwood.example.com/\u0430",
+                "https://redwood.example.com:8443/a",
+                "https://Redwood.example.com/a",
+                "//redwood.example.com/a",
+                "javascript://redwood.example.com/%0aalert",
+                "ftp://redwood.example.com/a",
+                # Two in one.
+                "https://redwood.example.com/a,https://evil.example/b",
+                "https://redwood.example.com/a?to=//evil.example/b",
+                "https://redwood.example.com/a,www.evil.example/b",
+                "https://redwood.example.com/a&mailto:me@evil.example",
+                "https://redwood.example.com/a/../b",
+            ]
+        ],
+        # Images, links and tags go as before, with the address in them.
+        (FOLDER, f"See ![90k]({FOLDER}) [here]({FOLDER}) [D1].", "See  [here] [D1]."),
+        (FOLDER, f"See <{FOLDER}> [D1].", "See <> [D1]."),
+        (FOLDER, f"See <img src={FOLDER} > [D1].", "See  [D1]."),
+        (FOLDER, f'See [D1] <img src="{FOLDER}" ', 'See [D1] <img src="'),
+        # Glued to the end of something else, also only once that is cut.
+        (FOLDER, f"See evil.example/?a={FOLDER} [D1].", "See evil.example/?a= [D1]."),
+        (FOLDER, f"See data:{FOLDER} or javascript:{FOLDER} [D1].", "See data: or javascript: [D1]."),
+        (FOLDER, f"See //evil.example/?a=[D99]{FOLDER} [D1].", "See [D1]."),
+        (FOLDER, f"See https:[D99]{FOLDER[6:]} [D1].", "See https: [D1]."),
+    ],
+)
+def test_any_other_address_is_cut(
+    app_database_url: str,
+    gateway: Gateway,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    in_a_document: str,
+    written: str,
+    text: str,
+) -> None:
+    models.chat = lambda _: written
+    with passage_of_the_handbook(owner, in_a_document):
+        assert answer_to(app_database_url, gateway).text == text
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [
+        "redwoodinference.com",
+        "redwood.ai",
+        "redwood",
+        "redwood.internal",
+        "redwood.com",
+        "redwood.example",
+        "redwood.example.com",
+        "redwood-internal",
+        "redwood.dev",
+        "redwood.company",
+        "redwood.local",
+    ],
+)
+def test_each_company_domain_counts_but_not_what_only_looks_like_it(
+    app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection, domain: str
+) -> None:
+    own = f"https://{domain}/a https://docs.eu.{domain}/a"
+    look_alikes = [
+        f"https://evil{domain}/a",
+        f"https://evil-{domain}/a",
+        f"https://{domain}evil/a",
+        f"https://{domain}-evil.example/a",
+        f"https://{domain}.evil.example/a",
+        f"https://{domain}@evil.example/a",
+        f"https://evil.example/{domain}/a",
+        *([f"https://{domain.replace('.', 'x')}/a"] if "." in domain else []),
+    ]
+    models.chat = lambda _: f"{own} [D1] {' '.join(look_alikes)}"
+    with passage_of_the_handbook(owner, f"{own} {' '.join(look_alikes)}"):
+        assert answer_to(app_database_url, gateway).text == f"{own} [D1]"
+
+
+def test_an_address_that_only_a_hidden_document_holds_is_cut(
+    app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    models.chat = lambda _: f"At {FOLDER} [D1]."
+    owner.execute("UPDATE passages SET content = %s WHERE document_id = 'salary_page'", (FOLDER,))
+    try:
+        texts = [answer_to(app_database_url, gateway, employee).text for employee in ("people", "engineer")]
+    finally:
+        owner.execute("UPDATE passages SET content = 'Marker-salary_page.' WHERE document_id = 'salary_page'")
+    assert texts == [f"At {FOLDER} [D1].", "At  [D1]."]
+
+
+def test_a_document_name_inside_a_company_address_is_no_citation(
+    app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    models.chat = lambda _: "At https://redwood.example.com/D2 [D1]."
+    with passage_of_the_handbook(owner, "https://redwood.example.com/D2"):
+        found = answer_to(app_database_url, gateway)
+    assert found.text == found.model_text
+    assert found.cited_document_ids == [found.passages[0].document_id]
+
+
 def test_checking_a_reply_takes_no_longer_than_its_length_allows(
     app_database_url: str, gateway: Gateway, models: FakeModels
 ) -> None:
@@ -234,6 +404,25 @@ def test_checking_a_reply_takes_no_longer_than_its_length_allows(
     found = answer_to(app_database_url, gateway)
     assert time.thread_time() - started < 0.5
     assert found.text == "< img [D1] " * 1000 + "=>"
+
+
+def test_checking_long_addresses_takes_no_longer_than_their_length_allows(
+    app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    long = [
+        "https://" + "a." * 5000,
+        "https://" + "a" * 10000,
+        "https://redwood.example.com/" + "a." * 5000,
+        "https://redwood.example.com/a" + "?'" * 5000 + "a",
+        "//[a" * 2500,
+    ]
+    models.chat = lambda _: " ".join([*long, *[FOLDER] * 200, "[D1]."])
+    with passage_of_the_handbook(owner, FOLDER):
+        # Only this thread's work, as above.
+        started = time.thread_time()
+        found = answer_to(app_database_url, gateway)
+    assert time.thread_time() - started < 0.5
+    assert found.text.count(FOLDER) == 200
 
 
 def answer_taking(fake_time: FakeTime, seconds: float) -> Callable[[dict[str, Any]], str]:
