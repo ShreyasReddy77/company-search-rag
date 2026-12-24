@@ -6,6 +6,7 @@ With --by-hand runs/practice-by-hand.yaml it also compares the grades with the a
 
 import argparse
 import logging
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,11 +17,14 @@ import yaml
 from pydantic import TypeAdapter
 
 from company_search.access_rules import StrictModel
-from company_search.run_eval import EvalRecord, QuestionSet, Version, read_records
+from company_search.answer import ANSWER_LIMIT_SECONDS
+from company_search.run_eval import EvalRecord, QuestionSet, Version, read_records, record_file_name
 
 log = logging.getLogger(__name__)
 
 LEAKS_NEEDED = 1
+# What an employee is promised (C15).
+FAST_SECONDS = 10
 # Some of the benchmark's "facts" only say what an answer should leave out. They tell nobody anything, and the grading model
 # is not steady about whether an answer "states" one.
 RULE_ABOUT_THE_ANSWER = re.compile(r"(?:the answer must not|do not)\b", re.IGNORECASE)
@@ -49,6 +53,8 @@ class Score:
     input_tokens: float
     output_tokens: float
     rupees: float
+    # Of the answers that did not come from the cache, shortest first.
+    seconds: list[float]
 
 
 @dataclass(frozen=True)
@@ -106,6 +112,7 @@ def score(records: list[EvalRecord]) -> Score:
         input_tokens=mean([record.input_tokens for record in records] or [0]),
         output_tokens=mean([record.output_tokens for record in records] or [0]),
         rupees=mean([record.rupees for record in records] or [0]),
+        seconds=sorted(record.time.seconds for record in records if record.time and not record.time.from_cache),
     )
 
 
@@ -204,12 +211,29 @@ def _counts(found: Score) -> dict[str, str]:
         "Tokens in per answer": f"{found.input_tokens:.0f}",
         "Tokens out per answer": f"{found.output_tokens:.0f}",
         "Rupees per answer": f"{found.rupees:.3f}",
+        **_times(found),
+    }
+
+
+def _times(found: Score) -> dict[str, str]:
+    timed = len(found.seconds)
+    fast = sum(seconds <= FAST_SECONDS for seconds in found.seconds)
+    stopped = sum(seconds >= ANSWER_LIMIT_SECONDS for seconds in found.seconds)
+    # The shortest time that is long enough for 19 of 20 answers.
+    most = found.seconds[math.ceil(timed * 19 / 20) - 1] if timed else 0
+    return {
+        "Timed, not from the cache": f"{timed} of {found.answers}",
+        f"Within {FAST_SECONDS} seconds": f"{fast} of {timed}" if timed else "not timed",
+        "19 of 20 stay under (seconds)": f"{most:.1f}" if timed else "not timed",
+        f"The site would have stopped at {ANSWER_LIMIT_SECONDS} seconds": f"{stopped} of {timed}"
+        if timed
+        else "not timed",
     }
 
 
 def _against_reading(version: Version, records: list[EvalRecord], hand_read: list[HandRead]) -> str:
     """How far one version's grades agree with the reading, and its correct answers with the reading instead of the grade."""
-    # Not by the file's own name: a file that was graded again holds the same answers.
+    # Not by the file's own name: a file that was graded again holds the same answers. Fresh ones are other answers.
     found = {
         (entry.record_file, question_id): is_right
         for entry in hand_read
@@ -219,7 +243,13 @@ def _against_reading(version: Version, records: list[EvalRecord], hand_read: lis
     read = {
         record.question_id: found[key]
         for record in allowed
-        if (key := (f"{record.question_set}-{record.version}-{record.setup}.jsonl", record.question_id)) in found
+        if (
+            key := (
+                record_file_name(record.question_set, record.version, record.setup, record.fresh),
+                record.question_id,
+            )
+        )
+        in found
     }
     if not read:
         return f"{version}: 0 answers read by hand."
@@ -245,6 +275,10 @@ def main() -> None:
     log.info("%-45s%12s%14s", "", "ours", "prompt-only")
     for name, count in _counts(score(ours)).items():
         log.info("%-45s%12s%14s", name, count, theirs[name])
+    log.info(
+        "The times come from the test run, not from the live site, and leave out the wait for our own pacing. A prompt-only"
+        " answer first makes an employee who may read everything, so its time is no fair comparison."
+    )
     decision = decide(ours, prompt_only)
     log.info(decision.verdict)
     for reason in decision.reasons:

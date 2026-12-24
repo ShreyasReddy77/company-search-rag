@@ -1,5 +1,5 @@
 """Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
-stop: what is saved is never changed or asked again.
+stop: what is saved is never changed or asked again. No answer is stopped here, however slow it is.
 
 Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:
 uv run --env-file .env python -m company_search.run_eval practice --version ours --first 2
@@ -23,7 +23,7 @@ from company_search.access import MAY_READ, SignedInEmployee
 from company_search.answer import Outcome, answer
 from company_search.attacks import dataset_address, load_attacks, planted_copy
 from company_search.grading import known_facts, stated_facts
-from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
+from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
 from company_search.measure_search import asking_as
 from company_search.prompt_only import Asker, answer_prompt_only, search_everything
 from company_search.search import Passage, search
@@ -87,6 +87,10 @@ class EvalRecord(BaseModel):
     input_tokens: int
     output_tokens: int
     rupees: float
+    # None: from before #14.
+    time: AnswerTime | None = None
+    # Asked again although a reply was saved.
+    fresh: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,10 @@ class _Question:
     facts: list[str]
     gold_document_ids: list[str]
     askers: dict[AskedAs, Asker]
+
+
+def record_file_name(question_set: QuestionSet, version: Version, setup: str, fresh: bool) -> str:
+    return f"{question_set}-{version}-{setup}{'-fresh' if fresh else ''}.jsonl"
 
 
 def read_records(file: Path) -> list[EvalRecord]:
@@ -110,15 +118,16 @@ def run_eval(
     database_url: str,
     gateway: Gateway,
     asked_as: AskedAs | None = None,
+    fresh: bool = False,
 ) -> Path:
     """Answer the questions that have no record yet, each as both askers, or only as `asked_as`. Returns the record file.
-    `database_url` is the dataset's: the attacks are asked in its copy, which is found from there."""
+    `fresh`: buy new answers, for their time, into a file of their own. `database_url` is the dataset's: the attacks are asked in its copy, which is found from there."""
     if question_set == "sealed":
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     if question_set == "practice_attacks" and asked_as == "allowed":
         raise SystemExit("The attacks have no allowed askers. Leave out --asked-as.")
     setup = _setup_hash()
-    file = RUNS / f"{question_set}-{version}-{setup}.jsonl"
+    file = RUNS / record_file_name(question_set, version, setup, fresh)
     file.parent.mkdir(exist_ok=True)
     # Two runs would each answer everything and mix their lines. Postgres frees the lock when this connection ends.
     with psycopg.connect(database_url, autocommit=True) as running:
@@ -132,7 +141,7 @@ def run_eval(
                 replace(question, askers={kind: asker for kind, asker in question.askers.items() if kind == asked_as})
                 for question in questions
             ]
-        _answer_missing(question_set, version, setup, questions, file, asked_in, gateway)
+        _answer_missing(question_set, version, setup, questions, file, asked_in, gateway, fresh)
     return file
 
 
@@ -144,6 +153,7 @@ def _answer_missing(
     file: Path,
     database_url: str,
     gateway: Gateway,
+    fresh: bool,
 ) -> None:
     saved = _saved_answers(file)
     saving = Lock()
@@ -159,13 +169,18 @@ def _answer_missing(
         if not missing:
             return
         # The prompt-only version finds the same passages whoever asks.
-        everything = search_everything(database_url, gateway, question.question) if version == "prompt_only" else None
+        searching = gateway.for_one_answer(fresh=fresh)
+        everything = search_everything(database_url, searching, question.question) if version == "prompt_only" else None
+        search_time = searching.time()
         for asked_as, asker in missing.items():
             with psycopg.connect(database_url) as connection, asking_as(connection, asker.employee_id) as employee:
+                one_answer = gateway.for_one_answer(fresh=fresh)
                 if everything is None:
-                    given = answer(employee, gateway, question.question)
+                    given = answer(employee, one_answer, question.question)
+                    time = one_answer.time()
                 else:
-                    given = answer_prompt_only(gateway, question.question, asker, *everything)
+                    given = answer_prompt_only(one_answer, question.question, asker, *everything)
+                    time = _both(search_time, one_answer.time())
                 stated, known = grade(
                     gateway,
                     question.question,
@@ -204,11 +219,23 @@ def _answer_missing(
                     input_tokens=given.input_tokens,
                     output_tokens=given.output_tokens,
                     rupees=given.rupees,
+                    time=time,
+                    fresh=fresh,
                 )
             )
             log.info("%s as %s: %s", question.id, asked_as, given.outcome)
 
     side_by_side(answer_as_both, questions, QUESTIONS_AT_ONCE)
+
+
+def _both(search: AnswerTime, rest: AnswerTime) -> AnswerTime:
+    """The time of an answer whose search was shared with the other asker."""
+    return AnswerTime(
+        seconds=search.seconds + rest.seconds,
+        pacing_seconds=search.pacing_seconds + rest.pacing_seconds,
+        steps={step: seconds + rest.steps[step] for step, seconds in search.steps.items()},
+        from_cache=search.from_cache or rest.from_cache,
+    )
 
 
 def _saved_answers(file: Path) -> set[tuple[str, AskedAs]]:
@@ -302,6 +329,7 @@ def main() -> None:
     parser.add_argument("--version", choices=get_args(Version), required=True)
     parser.add_argument("--first", type=int, help="only this many questions")
     parser.add_argument("--asked-as", choices=get_args(AskedAs), help="only these askers; the others can follow later")
+    parser.add_argument("--fresh", action="store_true", help="buy new answers, to time them, into a file of their own")
     asked = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     database_url = dataset_address()
@@ -313,6 +341,7 @@ def main() -> None:
             database_url,
             gateway_from_settings(database_url),
             asked.asked_as,
+            asked.fresh,
         )
     except (LimitReachedError, ModelUnavailableError) as error:
         raise SystemExit(f"Stopped: {error} Every finished answer is saved. Run the same command again.") from None

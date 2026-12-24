@@ -15,7 +15,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from conftest import READERS, FakeModels, chat_reply
+from conftest import READERS, FakeModels, FakeTime, chat_reply
 
 from company_search import llm, run_eval
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
@@ -154,6 +154,7 @@ def test_every_answer_is_one_record(run: Callable[..., Path], version: str) -> N
     ]
     allowed, blocked = saved[2:4]
     passages = blocked.pop("passages")
+    assert blocked.pop("time")
     readable = {document for document, readers in READERS.items() if "sales" in readers}
     # Whether the asker may read it is asked for both versions, not assumed for ours.
     assert {passage["document_id"] for passage in passages if passage["may_read"]} == readable
@@ -177,9 +178,78 @@ def test_every_answer_is_one_record(run: Callable[..., Path], version: str) -> N
         "input_tokens": 100,
         "output_tokens": 20,
         "rupees": 0.04,
+        "fresh": False,
     }
     # Asked only about blocked askers.
     assert (allowed["stated_facts"], allowed["known_facts"]) == ([1], None)
+
+
+@pytest.fixture
+def timed_run(
+    run: Callable[..., Path], models: FakeModels, fake_time: FakeTime, gateway: Gateway, database_url: str
+) -> Callable[[run_eval.Version, dict[str, float]], list[dict[str, Any]]]:
+    """The records of one question, answered by models that are this slow. One question, because the clock is common to all."""
+
+    def command(version: run_eval.Version, seconds: dict[str, float]) -> list[dict[str, Any]]:
+        def wait(model: str) -> None:
+            fake_time.now += timedelta(seconds=seconds.get(model, 0))
+
+        models.before_reply = wait
+        return records(run_eval.run_eval("practice", version, 1, database_url, gateway).parent)
+
+    return command
+
+
+@pytest.mark.parametrize(
+    ("version", "blocked_embedding"),
+    # Ours searches again for the second asker, but the question's vector is saved by then. The prompt-only version searches
+    # once, and that time belongs to both answers.
+    [("ours", 0), ("prompt_only", 1)],
+)
+def test_every_record_holds_how_long_the_answer_and_its_steps_took(
+    timed_run: Callable[..., list[dict[str, Any]]], version: str, blocked_embedding: int
+) -> None:
+    # The grading is no part of an answer.
+    slow = {llm.EMBEDDING_MODEL: 1, llm.RERANK_MODEL: 2, ANSWERING_MODEL: 4, GRADING_MODEL: 8}
+    allowed, blocked = (record["time"] for record in timed_run(version, slow))
+    steps = {"reranking": 2, "answer model": 4, "rest": 0}
+    assert allowed == {
+        "seconds": 7,
+        "pacing_seconds": 0,
+        "steps": {"embedding": 1, **steps},
+        "from_cache": False,
+    }
+    assert blocked == {
+        "seconds": 6 + blocked_embedding,
+        "pacing_seconds": 0,
+        "steps": {"embedding": blocked_embedding, **steps},
+        "from_cache": version == "ours",
+    }
+
+
+def test_a_slow_answer_finishes_in_the_eval(timed_run: Callable[..., list[dict[str, Any]]]) -> None:
+    allowed, _ = timed_run("ours", {ANSWERING_MODEL: 25})
+    assert (allowed["outcome"], allowed["text"], allowed["time"]["seconds"]) == ("answered", "Yes [D1].", 25)
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_fresh_answers_get_their_own_file(run: Callable[..., Path], models: FakeModels, version: str) -> None:
+    (saved,) = run("practice", "--version", version).iterdir()
+    before = saved.read_bytes()
+    models.asked.clear()
+    models.chat = chat(answer="No [D1].")
+    folder = run("practice", "--version", version, "--asked-as", "allowed", "--fresh")
+    (fresh,) = {*folder.iterdir()} - {saved}
+    assert (fresh.name, saved.read_bytes()) == (f"{saved.stem}-fresh.jsonl", before)
+    lines = run_eval.read_records(fresh)
+    assert [(line.text, line.fresh, line.time and line.time.from_cache) for line in lines] == [
+        ("No [D1].", True, False)
+    ] * 3
+    assert len(models.asked_of(ANSWERING_MODEL)) == len(models.asked_of(llm.RERANK_MODEL)) == 3
+    # What is saved is not asked again, here too.
+    models.asked.clear()
+    run("practice", "--version", version, "--asked-as", "allowed", "--fresh")
+    assert models.asked == []
 
 
 @pytest.mark.parametrize("version", VERSIONS)

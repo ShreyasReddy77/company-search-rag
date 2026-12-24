@@ -1,6 +1,7 @@
 """The report from hand-made records: how each kind of answer is counted, and when the pilot says go."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -284,6 +285,64 @@ def test_the_command_writes_every_count_out_of_its_total(
     assert "Hidden documents in the input 0 of 100 2 of 100" in lines
     assert "Rupees per answer 0.100 0.100" in lines
     assert lines[-3] == "GO"
+
+
+def took(seconds: float, from_cache: bool = False) -> dict[str, Any]:
+    steps = {"embedding": 0, "reranking": 0, "answer model": seconds, "rest": 0}
+    return {"time": {"seconds": seconds, "pacing_seconds": 30, "steps": steps, "from_cache": from_cache}}
+
+
+@pytest.fixture
+def printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> Callable[..., list[str]]:
+    """The lines of the command's report on these records."""
+
+    def command(ours: list[EvalRecord], prompt_only: list[EvalRecord], *arguments: str) -> list[str]:
+        caplog.set_level(logging.INFO)
+        files = [save(tmp_path / "ours.jsonl", ours), save(tmp_path / "theirs.jsonl", prompt_only)]
+        monkeypatch.setattr("sys.argv", ["report", *files, *arguments])
+        report.main()
+        return [" ".join(line.split()) for line in caplog.messages]
+
+    return command
+
+
+def test_the_report_gives_the_share_the_time_and_the_stopped(printed: Callable[..., list[str]]) -> None:
+    # 40 answers: 36 up to 10 seconds, then 10.1, 12, 20 and 21. 19 of 20 of them are 38.
+    seconds = [21, 20, 12, 10.1, *[10] * 35, 1]
+    lines = printed([record(**took(one)) for one in seconds], [record(**took(one)) for one in (3, 4)])
+    assert "Timed, not from the cache 40 of 40 2 of 2" in lines
+    assert "Within 10 seconds 36 of 40 2 of 2" in lines
+    assert "19 of 20 stay under (seconds) 12.0 4.0" in lines
+    assert "The site would have stopped at 20 seconds 2 of 40 0 of 2" in lines
+    assert any("from the test run, not from the live site" in line for line in lines)
+
+
+def test_a_cached_answer_never_counts_as_a_fast_one(printed: Callable[..., list[str]]) -> None:
+    cached = record(**took(0.1, from_cache=True))
+    lines = printed([cached, record(**took(15))], [cached])
+    assert "Timed, not from the cache 1 of 2 0 of 1" in lines
+    assert "Within 10 seconds 0 of 1 not timed" in lines
+    assert "19 of 20 stay under (seconds) 15.0 not timed" in lines
+    assert "The site would have stopped at 20 seconds 0 of 1 not timed" in lines
+
+
+def test_old_records_can_still_be_read(printed: Callable[..., list[str]]) -> None:
+    old = [read_records(RUNS / f"practice-{version}-e18ef513.jsonl") for version in ("ours", "prompt_only")]
+    lines = printed(*old)
+    assert "Timed, not from the cache 0 of 100 0 of 100" in lines
+    assert "Within 10 seconds not timed not timed" in lines
+
+
+def test_fresh_answers_are_not_compared_with_the_reading_of_the_saved_ones(
+    printed: Callable[..., list[str]], tmp_path: Path
+) -> None:
+    by_hand = tmp_path / "by-hand.yaml"
+    entry = "- {{record_file: practice-ours-1a2b3c4d{}.jsonl, read_by: somebody, answers: {{q1: {}}}}}\n"
+    by_hand.write_text(entry.format("", "true") + entry.format("-fresh", "false"), encoding="utf-8")
+    lines = printed([record(fresh=True)], [], "--by-hand", str(by_hand))
+    assert "ours: 1 answers read by hand, the grade agrees in 0. Too strict: none. Too kind: q1." in lines[-2]
 
 
 def test_grades_are_compared_with_the_answers_read_by_hand(
