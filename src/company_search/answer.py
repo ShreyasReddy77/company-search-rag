@@ -8,11 +8,14 @@ from dataclasses import dataclass
 from html import escape
 from typing import Literal
 
+from psycopg.errors import QueryCanceled
+
 from company_search.access import SignedInEmployee
-from company_search.llm import ChatModel, Gateway, NoAnswerError
+from company_search.llm import AnswerStoppedError, ChatModel, Gateway, NoAnswerError
 from company_search.search import Passage, search
 
 ANSWERING_MODEL: ChatModel = "anthropic/claude-haiku-5.5"
+ANSWER_LIMIT_SECONDS = 20
 FIXED_REPLY = "I couldn't find that in what you can read."
 
 PROMPT = """\
@@ -37,7 +40,8 @@ PROMPT_TAG = re.compile(r"<(?=\s*/?\s*(?:document|answer)\b)", re.IGNORECASE)
 def _without_tag(tag: re.Match[str]) -> str:
     """Nothing, unless a citation is in it, as in "p<b when x=1 [D1], b->c": no browser reads `< ` as the start of a tag."""
     # shortcut: such a sentence without a citation is still cut, look for real tag names if an answer loses one.
-    return f"< {tag[0][1:]}" if CITATION.search(tag[0]) else ""
+    # Every `<` in it at once: one by one, a long text would be read again for each of them.
+    return re.sub(r"<(?=\S)", "< ", tag[0]) if CITATION.search(tag[0]) else ""
 
 
 # What each part of the text that loads or opens something is replaced with.
@@ -82,6 +86,18 @@ def answer(employee: SignedInEmployee, gateway: Gateway, question: str) -> Answe
     return write_answer(gateway, question, search(employee, gateway, question))
 
 
+def answer_in_time(employee: SignedInEmployee, gateway: Gateway, question: str) -> Answer:
+    """The same for a visitor who waits: raises `AnswerStoppedError` after `ANSWER_LIMIT_SECONDS`. The request has to end then,
+    because its transaction may be broken."""
+    # shortcut: the database's limit is for each query, so a database that hangs late stops an answer after about twice the
+    # time, set it again before each query if that happens on the live site.
+    employee.connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{ANSWER_LIMIT_SECONDS}s",))
+    try:
+        return answer(employee, gateway.for_one_answer(ANSWER_LIMIT_SECONDS), question)
+    except QueryCanceled:
+        raise AnswerStoppedError(ANSWER_LIMIT_SECONDS) from None
+
+
 def write_answer(
     gateway: Gateway,
     question: str,
@@ -115,7 +131,8 @@ def write_answer(
 
 
 def _by_document(passages: list[Passage]) -> dict[str, list[Passage]]:
-    """Each document's passages, in the order in which the model is given the documents: the best one is D1."""
+    """Each document's passages, in the order in which the model is given the documents. The best one is D1, unless it was
+    too long to be given whole."""
     documents: defaultdict[str, list[Passage]] = defaultdict(list)
     for passage in passages:
         documents[passage.document_id].append(passage)

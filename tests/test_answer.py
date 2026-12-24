@@ -2,17 +2,20 @@
 
 import json
 import re
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import timedelta
 from typing import Any
 
 import psycopg
 import pytest
-from conftest import EMPLOYEES, READERS, FakeModels, asking
+from conftest import EMPLOYEES, READERS, FakeModels, FakeTime, asking
 
+from company_search import answer as answering
 from company_search.access import delete_document
-from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer
-from company_search.llm import Gateway
+from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer, answer_in_time
+from company_search.llm import AnswerStoppedError, Gateway
 from company_search.passages import embed_passages, fill_passages
 
 QUESTION = "How many vacation days are there?"
@@ -220,6 +223,80 @@ def test_an_answer_never_holds_an_image_or_an_outside_link(
 ) -> None:
     models.chat = lambda _: written
     assert answer_to(app_database_url, gateway).text == text
+
+
+def test_checking_a_reply_takes_no_longer_than_its_length_allows(
+    app_database_url: str, gateway: Gateway, models: FakeModels
+) -> None:
+    models.chat = lambda _: "<img [D1] " * 1000 + "=>"
+    # Only this thread's work, so that a busy machine changes nothing.
+    started = time.thread_time()
+    found = answer_to(app_database_url, gateway)
+    assert time.thread_time() - started < 0.5
+    assert found.text == "< img [D1] " * 1000 + "=>"
+
+
+def answer_taking(fake_time: FakeTime, seconds: float) -> Callable[[dict[str, Any]], str]:
+    def write(_: dict[str, Any]) -> str:
+        fake_time.now += timedelta(seconds=seconds)
+        return "25 days [D1]."
+
+    return write
+
+
+def test_an_answer_that_is_not_ready_after_20_seconds_is_stopped(
+    app_database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.chat = answer_taking(fake_time, 20)
+    with (
+        pytest.raises(AnswerStoppedError, match="took longer than 20 seconds and was stopped. Please ask again."),
+        asking(app_database_url, "engineer") as asker,
+    ):
+        answer_in_time(asker, gateway, QUESTION)
+
+
+def test_an_answer_that_is_ready_in_time_is_given(
+    app_database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.chat = answer_taking(fake_time, 19)
+    with asking(app_database_url, "engineer") as asker:
+        assert answer_in_time(asker, gateway, QUESTION).text == "25 days [D1]."
+
+
+def test_no_step_starts_after_the_time_is_over(
+    app_database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.before_reply = lambda _: fake_time.sleep(20)
+    with pytest.raises(AnswerStoppedError), asking(app_database_url, "engineer") as asker:
+        answer_in_time(asker, gateway, "How many days off?")
+    assert models.asked_of(ANSWERING_MODEL) == []
+
+
+def test_a_stopped_answer_can_be_asked_again(
+    app_database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.chat = answer_taking(fake_time, 25)
+    with pytest.raises(AnswerStoppedError), asking(app_database_url, "engineer") as asker:
+        answer_in_time(asker, gateway, QUESTION)
+    with asking(app_database_url, "engineer") as asker:
+        assert answer_in_time(asker, gateway, QUESTION).outcome == "answered"
+    # Its reply came too late but was paid, so it is not bought again.
+    assert len(models.asked_of(ANSWERING_MODEL)) == 1
+
+
+def test_a_database_that_hangs_stops_the_answer_too(
+    app_database_url: str, gateway: Gateway, models: FakeModels, database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(answering, "ANSWER_LIMIT_SECONDS", 0.2)
+    models.asked.clear()
+    with psycopg.connect(database_url) as locked:
+        locked.execute("LOCK TABLE passages")
+        with (
+            pytest.raises(AnswerStoppedError, match="Please ask again"),
+            asking(app_database_url, "engineer") as asker,
+        ):
+            answer_in_time(asker, gateway, QUESTION)
+    assert models.asked == []
 
 
 def test_a_citation_inside_a_link_that_is_cut_does_not_count(

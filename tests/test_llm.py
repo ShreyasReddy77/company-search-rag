@@ -507,6 +507,15 @@ def test_a_call_whose_turn_comes_too_late_takes_no_turn(
     assert (models.asked, costs(owner), fake_time.sleeps) == ([], [0], [])
 
 
+def test_a_saved_reply_comes_too_late_as_well(gateway: Gateway, fake_time: FakeTime) -> None:
+    gateway.ask(HAIKU, MESSAGES)
+    one_answer = gateway.for_one_answer(limit_seconds=20)
+    # Spent outside the gateway, by Postgres.
+    fake_time.now += timedelta(seconds=20)
+    with pytest.raises(AnswerStoppedError):
+        one_answer.ask(HAIKU, MESSAGES)
+
+
 def test_a_call_that_hangs_is_left_behind(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
     provider_goes_on = threading.Event()
 

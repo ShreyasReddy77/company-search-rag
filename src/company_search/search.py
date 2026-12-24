@@ -1,5 +1,6 @@
-"""Finds the best passages for a question among the documents one employee may read. Hides the two searches, the merge,
-the reranking and reading the best documents whole. The access rule sits inside each query, so nothing else reaches a model or changes the order."""
+"""Finds the best passages for a question among the documents one employee may read. Hides the two searches, the merge, the
+reranking and reading the best documents whole. The access rule sits inside each query, so nothing else reaches a model or
+changes the order."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -131,6 +132,7 @@ def _with_whole_documents(employee: access.SignedInEmployee, best: list[Passage]
     for document in documents.values():
         if sum(len(passage.content) for passage in [*given, *document]) <= WHOLE_DOCUMENTS_LENGTH:
             given += document
-    # Access to a document may have been removed while the reranker was reading.
+    # Access to one of these first documents may have been removed while the reranker was reading. The other passages are not
+    # read again.
     removed = {*first} - documents.keys()
     return given + [passage for passage in best if passage not in given and passage.document_id not in removed]
