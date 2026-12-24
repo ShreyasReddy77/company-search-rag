@@ -340,7 +340,8 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   - **Second round (24 Dec 2026).** A fresh run of the same system was read as 38 of 50, so one run can be off by 2 or more. The new search order,
     four whole documents and the new answer rules were compared with the old version on **40 new questions**, written by an agent that knew neither
     prompt, and read blind: 34 right against 30. The answer rules had not seen these questions; the search change was chosen with them, so for it
-    they are practice. The practice set is asked again before this counts.
+    they are practice. 3 of the 4 extra right answers come from that search change, the four changes were tested together, an earlier trial of nearly the same answer
+    rules on 40 practice questions they were not tuned on showed 38 against 38, and "couldn't find that" rose from 2 to 4 of 40. The practice set is asked again before this counts.
 - **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
   the number of correct practice answers.
 - **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**

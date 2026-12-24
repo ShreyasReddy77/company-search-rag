@@ -195,6 +195,9 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Result of the trial:** on 40 new questions, read blind, 34 right against 30, and 3 answers with an unsupported statement against 11. The rule for taking it was
   written before the answers were bought.
 - **Given up:** cheaper answers: one costs about 1.2 times as much. Also the smaller tidier input.
-- **Limit:** the search order was chosen with these 40 questions among others, so only the answer rules were tested on unseen ones. The remedy for the embedding was not
+- **Limit:** the search order was chosen with these 40 questions among others, so only the answer rules were tested on unseen ones. 3 of the 4 extra right answers
+  come from the search. Four changes were tested together, so no single one can be given the credit. An earlier trial of nearly the same rules, on 40 practice
+  questions they were not tuned on, showed 38 against 38. "I couldn't find that" rose from 2 to 4 of 40 (`NOTES.md`).
+- **Limit:** the remedy for the embedding was not
   tested in a spell as slow as the one that made the speed run miss.
 - **Interview:** "The reranker was throwing away what the search had already found. I found it by checking the model's input, before paying for one answer."

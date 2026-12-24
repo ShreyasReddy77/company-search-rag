@@ -783,6 +783,7 @@ for version in ('before', 'after'):
     answers = [question['answers'][version] for question in questions]
     last = [answer['readings'][-1] for answer in answers]
     print(version, sum(reading['right'] for reading in last), 'of', len(last), 'right,', sum(bool(reading['unsupported']) for reading in last), 'with an unsupported statement, Rs', round(sum(answer['rupees'] for answer in answers) / len(answers), 3), 'each')
+    print('  wrong:', [question['question_id'] for question, reading in zip(questions, last) if not reading['right']], 'not found:', [question['question_id'] for question, answer in zip(questions, answers) if answer['outcome'] == 'not_found'])
 "
 ```
 
@@ -793,6 +794,12 @@ for version in ('before', 'after'):
 - **How they were read.** By AI models, not by a person: both answers in random order, without knowing which was which. Ten questions, where the first reading differed
   between the two or was close, went to another reader, whose verdict counts. That was settled before the reading.
 - **What it does not prove.** The search order was chosen with these questions among others, so only the answer rules met them unseen. And one run can be off by 2 or more.
+- **Most of the gain comes from the search.** Three of the four extra right answers (`new_002`, `new_012`, `new_015`) are the three questions whose whole evidence only the
+  new search gives to the model, and that search was chosen with these questions. Only `new_038` is left for the answer rules.
+- **Four changes at once:** the search order, four documents instead of three, the answer rules, and the low effort. No single one can be given the credit.
+- **An earlier trial showed no gain.** Nearly the same rules (only the last one differs) with low effort, on the old search and the 40 of the 50 practice questions they were
+  not tuned on: 38 right against 38. Only 2 of the 40 were wrong before, so it could hardly show a gain. Its files are not in the repo.
+- **"I couldn't find that" rose from 2 to 4 of 40,** though all these askers may read the answer: `new_006`, `new_020` and `new_036` are new, `new_023` is gone, `new_004` stays.
 - The rule for taking the new version was written before the answers were bought: at least as many right, and not over 2 more answers with an unsupported statement.
 
 ## The new search with the real models (#14, 24 Dec): the whole evidence for 81 of 90
