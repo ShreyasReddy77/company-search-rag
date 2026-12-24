@@ -79,7 +79,8 @@ REQUEST_TIMEOUT_SECONDS = 60
 RETRY_WAITS_SECONDS = (2, 8, 20)
 # What an answer whose time is over may still use to write down a call that was made: a paid reply is not bought again.
 SAVING_SECONDS = 2
-BUSY_STATUSES = {429, 502, 503, 504}
+# 529 is Anthropic's "overloaded".
+BUSY_STATUSES = {429, 502, 503, 504, 529}
 CLOUDFLARE_DAY_USED_UP = 3036
 
 # Any fixed number: whoever holds this lock may count the limits and add a call.
@@ -519,16 +520,17 @@ class Gateway:
     def _first_good_reply[Reply: _Reply](
         self, one_answer: _OneAnswer, call: _Call, shape: type[Reply]
     ) -> tuple[Any, Reply]:
-        """As it came, and checked. When every copy of the call fails, raises the first one's error. With a limit, waits only for
-        the seconds that are left: `REQUEST_TIMEOUT_SECONDS` can't do that, it starts again with every piece of a reply."""
+        """As it came, and checked. When every copy of the call fails, raises the error of one that was busy, if there is
+        one, so that it is asked again. With a limit, waits only for the seconds that are left: `REQUEST_TIMEOUT_SECONDS` can't do
+        that, it starts again with every piece of a reply."""
         started_at = self._clock()
         left = one_answer.seconds_left(started_at)
         # Threads of their own, so that a call that hangs takes no place from another answer. They use no database, and the row
         # of a call that is left behind stays at its highest cost, because it may be charged.
         # shortcut: a thread stays until its request ends, up to `REQUEST_TIMEOUT_SECONDS` for each piece of a reply, close
         # its connection if a provider hangs so often that these threads add up.
-        # shortcut: when all copies fail and the first one was refused, none is counted, though another may be charged, about 0.01
-        # neurons for a usual question, count each copy if a dearer call ever gets more than one.
+        # shortcut: when all copies fail and the one whose error is raised was refused, none is counted, though another may be
+        # charged, about 0.01 neurons for a usual question, count each copy if a dearer call ever gets more than one.
         own_threads = futures.ThreadPoolExecutor(call.copies, thread_name_prefix="model call")
         copies = [own_threads.submit(self._send, call, shape) for _ in range(call.copies)]
         own_threads.shutdown(wait=False)
@@ -542,7 +544,7 @@ class Gateway:
             raise AnswerStoppedError(one_answer.limit_seconds) from None
         finally:
             one_answer.steps[call.step] += (self._clock() - started_at).total_seconds()
-        return copies[0].result()
+        return next((one for one in copies if _is_busy(one.exception())), copies[0]).result()
 
     def _send[Reply: _Reply](self, call: _Call, shape: type[Reply]) -> tuple[Any, Reply]:
         headers = {
@@ -654,7 +656,14 @@ def _used(call: _Call, reply: _Reply) -> tuple[int, int, float]:
 
 def _is_refused(status: int) -> bool:
     """Turned away before any work, so not charged. After any other error the model may have run: also after 408, a time-out."""
-    return status == 503 or (400 <= status < 500 and status != 408)
+    return status in (503, 529) or (400 <= status < 500 and status != 408)
+
+
+def _is_busy(error: BaseException | None) -> bool:
+    """Whether `_ask` tries again after it. A reply in another form is a `ValueError` too, but it answered."""
+    if isinstance(error, HTTPError):
+        return error.code in BUSY_STATUSES
+    return isinstance(error, OSError | HTTPException | ValueError) and not isinstance(error, ValidationError)
 
 
 def _is_day_used_up(error: HTTPError) -> bool:

@@ -178,7 +178,9 @@ def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
     assert sum(costs(owner)) <= llm.SPENDING_CAP_RUPEES
 
 
-@pytest.mark.parametrize("failure", [(429, {}), (502, {}), (503, b"<html>"), (504, {}), "drop", (200, b"not JSON")])
+@pytest.mark.parametrize(
+    "failure", [(429, {}), (502, {}), (503, b"<html>"), (504, {}), (529, {}), "drop", (200, b"not JSON")]
+)
 def test_a_busy_provider_is_retried(gateway: Gateway, models: FakeModels, fake_time: FakeTime, failure: Any) -> None:
     models.next = [failure] * 3
     assert gateway.ask(HAIKU, MESSAGES).text == "A secret answer."
@@ -223,7 +225,7 @@ def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeMode
         ((500, {}), True),
         ((200, {"error": "secret"}), True),
         # A time-out, and Cloudflare's own errors in front of a provider: the model may have done the work.
-        *(((status, {}), True) for status in (408, 520, 522, 524, 529)),
+        *(((status, {}), True) for status in (408, 520, 522, 524)),
     ],
 )
 def test_other_failures_are_not_retried(
@@ -239,7 +241,7 @@ def test_other_failures_are_not_retried(
 
 @pytest.mark.parametrize(
     ("failure", "may_be_charged"),
-    [((429, {}), False), ((503, {}), False), ((502, {}), True), ((504, {}), True), ("drop", True)],
+    [((429, {}), False), ((503, {}), False), ((529, {}), False), ((502, {}), True), ((504, {}), True), ("drop", True)],
 )
 def test_a_try_that_may_be_charged_stays_counted(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, failure: Any, may_be_charged: bool
@@ -739,6 +741,26 @@ def test_only_when_all_three_fail_is_the_question_asked_again(
     models.next = [(503, {})] * 3
     gateway.embed_question("Why?")
     assert (len(models.asked), [wait for wait in fake_time.sleeps if wait > 0]) == (6, [2])
+
+
+@pytest.mark.parametrize("busy", [(503, {}), (529, {}), "drop", (200, b"not JSON")])
+@pytest.mark.parametrize("place", range(3))
+@pytest.mark.parametrize("other", [(400, {}), (200, {"result": {}})])
+def test_one_busy_copy_of_three_that_fail_is_enough_to_ask_again(
+    gateway: Gateway, models: FakeModels, busy: Any, place: int, other: Any
+) -> None:
+    models.next = [other] * 3
+    models.next[place] = busy
+    assert len(gateway.embed_question("Why?")) == llm.VECTOR_SIZE
+    assert len(models.asked) == 6
+
+
+@pytest.mark.parametrize("failure", [(400, {}), (200, {"result": {}})])
+def test_three_copies_that_are_not_busy_are_not_asked_again(gateway: Gateway, models: FakeModels, failure: Any) -> None:
+    models.next = [failure] * 3
+    with pytest.raises(ModelUnavailableError):
+        gateway.embed_question("Why?")
+    assert len(models.asked) == 3
 
 
 def test_a_late_query_gets_only_the_seconds_that_are_left(

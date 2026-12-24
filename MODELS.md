@@ -58,9 +58,10 @@ print(len(rates), 'calls, Rs', round(min(rates), 2), 'to', round(max(rates), 2),
 
 **Both**
 
-- Busy (429, 502, 503, 504) or no reply: asked again after 2, 8 and 20 seconds, always the same model.
-- A refused call (4xx or 503), or one that never got through, counts as free. After any other error, a time-out (408 too) or no
-  reply, the full estimate stays counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 529, are not asked again.
+- Busy (429, 502, 503, 504, and 529, Anthropic's "overloaded") or no reply: asked again after 2, 8 and 20 seconds, always the same model. When all three copies of a
+  question's embedding fail, one busy copy is enough to ask again.
+- A refused call (4xx, 503 or 529), or one that never got through, counts as free. After any other error, a time-out (408 too) or no
+  reply, the full estimate stays counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 500, are not asked again.
 - A reply that is not what we asked for (a missing or double text, a vector of the wrong size, a negative cost, NaN) is an error. It
   stays counted and is not saved, so the next request asks again. An empty, refused or cut-off chat answer is an error too (`NoAnswerError`), but it is saved, so that
   it is not paid for twice.
