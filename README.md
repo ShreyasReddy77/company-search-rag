@@ -206,8 +206,8 @@ No page or API uses it yet. The pilot below ran it with the real models.
 
 1. **Two searches.** By the question's words, where a rare word counts more, and by closeness in meaning. Both locks sit inside
    both queries.
-2. **Merged by rank**, and the best 50 go to a reranking model, which picks 10.
-3. **The first three documents whole**, up to 15,000 characters together, read again behind both locks, because the answer is
+2. **Merged by rank**, and the best 50 go to a reranking model. Its order and the merged one count the same; the best 10 stay.
+3. **The first four documents whole**, up to 25,000 characters together, read again behind both locks, because the answer is
    often in another passage than the one that was found.
 
 A passage the employee may not read never reaches a model. It also can't change the order: how rare a word is gets counted

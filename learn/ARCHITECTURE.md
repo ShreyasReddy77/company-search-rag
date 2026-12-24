@@ -12,7 +12,7 @@ flowchart LR
     V -->|"signed cookie"| API
     API --> ACC["Access check and sandbox<br/>lock 1: app code"]
     ACC --> S["Hybrid search<br/>filters inside the query"]
-    S -.->|"question as a vector"| LLM
+    S -.->|"question as a vector,<br/>beside the keyword search"| LLM
     S <--> DB[("Neon Postgres<br/>lock 2: row level security")]
     BENCH["Benchmark files<br/>+ access_rules.yaml"] -->|"load_dataset, once"| DB
     DB -->|"documents"| PASS["passages command<br/>splits, adds vectors"]
@@ -25,8 +25,8 @@ flowchart LR
     RUNS -->|"regrade: a new file"| RUNS
     HAND["practice-by-hand.yaml"] --> REP
     RUNS --> REP["report<br/>leaks, wrongly blocked, GO or STOP"]
-    S -->|"best 50 passages"| RR["Rerank to 10"]
-    RR --> WHOLE["First 3 documents whole,<br/>read again behind both locks"]
+    S -->|"best 50 passages"| RR["Rerank<br/>its order and the searches' count the same,<br/>best 10 stay"]
+    RR --> WHOLE["First 4 documents whole,<br/>read again behind both locks"]
     WHOLE --> ANS["Answer with citations<br/>or refusal"]
     EVID["practice_evidence.yaml<br/>the words behind each fact"] --> MEAS["measure_evidence<br/>is the answer given to the model?"]
     S --> MEAS

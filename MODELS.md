@@ -19,6 +19,8 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
   `title: ... | text: ...` for a document. Its reply gives tokens, not neurons. The reranker's reply gives its real neurons
   (`meta.neurons`).
 - Before an embedding call we count one token per 3 characters, on purpose rather too many. Calls start at least 30 ms apart.
+- embeddinggemma-2 has slow spells of minutes, and nothing on our side causes them (`NOTES.md`, "Why the embedding is slow"). So a question's
+  embedding is sent as three copies at once: one row in `model_calls`, with the neurons of all three. Passages are sent once.
 - The reranker reads at most 512 tokens per text, question included, ignores the rest without an error, and bills every text as if
   it were as long as the longest. So before a call we count 512 tokens per text, and after it the reply's own number.
 - Not stated, but tried: 100 texts in one embedding call and 10 calls at once both work.
@@ -30,6 +32,10 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
 - Prepaid by UPI, no card, no auto top-up. 60 requests a minute. It keeps request content for 7 days.
 - It holds the price of the longest possible answer while a call runs, so `max_tokens` is capped.
 - Each reply says what it cost in rupees (`usage.cost`).
+- **Two addresses.** Grading goes to `POST /v1/chat/completions`. The answering model goes to `POST /v1/messages`, Anthropic's own form, with the header
+  `anthropic-version: 2023-06-01`, because only there `"output_config": {"effort": "low"}` changes anything: the first one accepts it and ignores it
+  (`learn/plans/slice-08.md`). Its `input_tokens` leave out what a cache wrote or read, so we add those; hidden thinking is inside `output_tokens`.
+  Any `stop_reason` other than `end_turn`, such as `refusal` or `max_tokens`, is no answer.
 - **Spending cap Rs 127**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
@@ -56,7 +62,7 @@ print(len(rates), 'calls, Rs', round(min(rates), 2), 'to', round(max(rates), 2),
 - A refused call (4xx or 503), or one that never got through, counts as free. After any other error, a time-out (408 too) or no
   reply, the full estimate stays counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 529, are not asked again.
 - A reply that is not what we asked for (a missing or double text, a vector of the wrong size, a negative cost, NaN) is an error. It
-  stays counted and is not saved, so the next request asks again. An empty or cut-off chat answer is an error too (`NoAnswerError`), but it is saved, so that
+  stays counted and is not saved, so the next request asks again. An empty, refused or cut-off chat answer is an error too (`NoAnswerError`), but it is saved, so that
   it is not paid for twice.
 
 ## Measured

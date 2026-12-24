@@ -743,3 +743,87 @@ docker exec company-search-db psql -U postgres -d company_search -c "WITH found 
 | `redwood.slack.com`, `redwood-inference.com`, `redwood.inference`, `redwood.atlassian.com` | 10 to 12 | 1 to 11 | no: too few documents, or a vendor |
 
 The two cut-offs were chosen after seeing this table, so that a domain with many services counts and a single name does not.
+
+## 40 new practice questions (#14, 24 Dec): 34 right against 30
+
+**These are practice questions, not the sealed set.** The 50 practice questions had been used to tune the answer rules, so 40 new ones were made. Both
+versions answered each one once, and the answers were read blind: `runs/practice-40-new.yaml` has the questions, both answers and every reading.
+
+| 40 new practice questions, allowed askers | Before (setup `752fc2b5`) | After |
+|---|---|---|
+| **Right, read blind** | 30 of 40 | **34 of 40** |
+| Answers with an unsupported statement | 11 of 40 | 3 of 40 |
+| Rupees per answer | 0.128 | 0.155 |
+
+```powershell
+uv run python -c "
+import yaml
+from pathlib import Path
+questions = yaml.safe_load(Path('runs/practice-40-new.yaml').read_text(encoding='utf-8'))
+for version in ('before', 'after'):
+    answers = [question['answers'][version] for question in questions]
+    last = [answer['readings'][-1] for answer in answers]
+    print(version, sum(reading['right'] for reading in last), 'of', len(last), 'right,', sum(bool(reading['unsupported']) for reading in last), 'with an unsupported statement, Rs', round(sum(answer['rupees'] for answer in answers) / len(answers), 3), 'each')
+"
+```
+
+- **"After" is a trial, not a run of the code in the repo.** It has the new search order, four whole documents and the new answer rules with low effort (C21). The
+  code was built from it afterwards and sends the same 40 requests, byte for byte (checked once with the trial's own files, which are not in the repo).
+- **How the questions were made.** An AI model that had seen neither prompt wrote them from documents that no benchmark question needs, drawn by a script, with
+  the practice set's mix of sources and types. Each fact has the words in the documents that hold it. No person has checked the questions.
+- **How they were read.** By AI models, not by a person: both answers in random order, without knowing which was which. Ten questions, where the first reading differed
+  between the two or was close, went to another reader, whose verdict counts. That was settled before the reading.
+- **What it does not prove.** The search order was chosen with these questions among others, so only the answer rules met them unseen. And one run can be off by 2 or more.
+- The rule for taking the new version was written before the answers were bought: at least as many right, and not over 2 more answers with an unsupported statement.
+
+## The new search with the real models (#14, 24 Dec): the whole evidence for 81 of 90
+
+The 50 and the 40 practice questions, 8 at once, each searched twice on the laptop with fresh requests: once with the code in the repo ("after"), once
+as before and without the reranker ("before": one embedding request, then the keyword search). Which came first changed from question to question. No answer was bought, 650 neurons.
+
+| 90 searches | Middle | 95 of 100 stay under | Slowest |
+|---|---|---|---|
+| Embedding, before | 0.80 s | 2.12 s | 4.72 s |
+| Embedding, three copies at once | 0.54 s | 1.17 s | 1.69 s |
+| Search without the reranker, before | 1.18 s | 2.57 s | 4.92 s |
+| Search without the reranker, keyword search beside the embedding | 0.74 s | 1.61 s | 1.88 s |
+
+The documents given to the model hold the whole evidence for 81 of 90 questions: 47 of 50 and 34 of 40. With Docker running:
+
+```powershell
+uv run python -c "
+import json, math, psycopg, yaml
+from pathlib import Path
+from company_search.measure_evidence import EVIDENCE_FILE, _holds_every_quote, read_evidence
+from company_search.search import Passage
+new = {q['question_id']: q for q in yaml.safe_load(Path('runs/practice-40-new.yaml').read_text(encoding='utf-8'))}
+old = read_evidence(EVIDENCE_FILE)
+searches = [json.loads(line) for line in Path('runs/practice-search-90.jsonl').read_text(encoding='utf-8').splitlines()]
+with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_search') as db:
+    texts = {(d, n): Passage(d, n, title, content) for d, n, title, content in db.execute('SELECT document_id, position, title, passages.content FROM passages JOIN documents ON id = document_id')}
+    gold = dict(db.execute('SELECT question_id, array_agg(document_id) FROM question_gold_documents GROUP BY 1').fetchall())
+def is_whole(search):
+    name = search['question_id']
+    given = [texts[tuple(key)] for key in search['passages']]
+    if name in old:
+        return _holds_every_quote([p for p in given if p.document_id in gold[name]], old[name])
+    quotes = [e for fact in new[name]['facts'] for e in fact['evidence']]
+    return all(_holds_every_quote([p for p in given if p.document_id == e['document_id']], {1: [e['quote']]}) for e in quotes)
+without = [s['question_id'] for s in searches if not is_whole(s)]
+print(len(searches) - len(without), 'of', len(searches), 'not for', without)
+for version in ('before', 'after'):
+    for part, seconds in (('embedding', [s[version]['embedding'] for s in searches]), ('search without the reranker', [s[version]['search'] - s[version]['reranking'] for s in searches])):
+        seconds.sort()
+        print(version, part, *(round(seconds[math.ceil(len(seconds) * share) - 1], 2) for share in (0.5, 0.95, 1)))
+"
+```
+
+- The order of the passages is the trial's: from the saved replies of the reranker, the code gives the same passages in the same order for 90 of 90 questions. That
+  file is not in the repo. In this fresh run 4 of 90 differ, because the embedding of one question is not the same each time.
+- The script that made `runs/practice-search-90.jsonl` is not in the repo either. The laptop is not the live site, so there the times can differ.
+
+### Why the embedding is slow
+
+Cloudflare's embedding model has slow spells of minutes; nothing on our side causes them. In 156 requests to each in the same seconds, another embedding model there
+never took over 1 second, ours did in 48 of 100. Our own work around a request took 0.08 seconds, and 1 or 8 at once made no difference. So the remedy is luck: of three copies,
+one is often fast. **Not shown:** that this helps in a spell as slow as the one that made the paid run miss. The scripts are not in the repo.

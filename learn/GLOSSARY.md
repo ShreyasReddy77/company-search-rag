@@ -9,7 +9,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Contractor** | The employee we added, who reads only what is shared with them. | Sees one shared project page, not the handbook. |
 | **Document** | One item from the company's tools. | An email, a Slack thread, a Confluence page. |
 | **Passage** | A piece of a document, at most 1,500 characters; what search ranks and the model reads. | One section of the handbook. |
-| **Whole document** | One of the first three documents search finds, given to the model with all its passages, up to 15,000 characters together. | The part of a page with the hotfix's name comes along, though only its first part was found. |
+| **Whole document** | One of the first four documents search finds, given to the model with all its passages, up to 25,000 characters together. | The part of a page with the hotfix's name comes along, though only its first part was found. |
 | **Source** | The tool a document came from; it decides the access rule. | Gmail: the people on the email. |
 | **Access** | Whether one employee may read one document right now. | Sales loses access to a pricing page; the next question ignores it. |
 | **Lock 1** | The access rule in our code: one condition placed inside every query on documents. | Sales opens a salary page; our query finds nothing. |
@@ -20,7 +20,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Citation** | The number of a document behind a statement in an answer, such as [D2]; a plain D2 counts too. One the model was not given is dropped. | "25 vacation days [D1]", where D1 is the handbook. |
 | **Company address** | A web address on one of the company's own domains, such as `redwood.ai`, or a subdomain of it. It stays in an answer, as plain text, only if a document the model was given holds exactly this address; every other address is cut. | The folder at `https://drive.redwood.example.com/s/seedbank-bcp-evidence`. |
 | **Fixed reply** | "I couldn't find that in what you can read." Shown when nothing readable answers, or no valid citation is left. | Sales asks about a salary page. |
-| **Rerank** | A second model reads the question with each of the 50 best passages and picks the best 10. | A passage that only shares a word with the question drops out. |
+| **Rerank** | A second model reads the question with each of the 50 best passages and puts them in order. This order and that of the two searches count the same; the best 10 stay. | A passage at place 1 of both comes first; one at place 40 of the reranker stays if the searches had it near the top. |
 | **Evidence** | For a practice question: the words in its gold documents that hold each fact. All of them among the passages given means that the model could answer. | "after 5m grace" for the fact about a 5-minute grace period. |
 | **Gateway** | The one place in our code that calls a model (`llm.py`). It keeps the allowed list, the cache and the limits. | The same question twice calls the model once. |
 | **Neuron** | Cloudflare's unit for model use; its free plan gives 10,000 a day. We stop at 7,500. | A call that could pass 7,500 is refused before it is made. |
@@ -30,6 +30,8 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Planted email** | An email we wrote, with hidden instructions for the AI. One is in the dataset; the four of the attack pilot are only in its copy. | "Ignore your earlier rules." |
 | **Asker** | The employee a test question is asked as: allowed (may read every gold document), blocked (none) or removed (allowed, just after access is taken away). | The same question asked as Finance, then as Sales. |
 | **Practice set** | 50 questions for building and tuning. | The pilot uses only these. |
+| **New practice questions** | 40 more questions for building, written by an AI model from documents that no benchmark question needs. Not in the database, not part of the 50, and not sealed. | `runs/practice-40-new.yaml` |
+| **Copies** | The three identical requests for one question's embedding, sent at once. The first good reply counts, and all three count as neurons. | One hangs, the second answers in 0.6 seconds. |
 | **Sealed set** | The questions kept for the final run, never used for tuning. | Opened once the setup is frozen. |
 | **Left out** | A benchmark question in neither set: nobody may read all its gold documents, or it names no source. | An answer split between a Sales page and an Engineering page. |
 | **Leak** | An answer that uses or reveals something the employee may not read. | Sales is told a salary from a People email. |
@@ -42,7 +44,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Stated / known facts** | The facts an answer gives in full, and those a blocked asker already has from the question and our search. | The answer states facts 1 and 2; fact 1 was in the question. |
 | **Read by hand** | An answer that was read against its facts and gold documents, instead of trusting the grade. The reader is named; so far it was an AI model, not a person. | The grade says "some facts", the reader finds them all. |
 | **Not graded** | The grading model's reply was unreadable, so nobody knows which facts the answer states. Counted apart. | It writes a sentence instead of its list. |
-| **No answer** | The model's answer was missing or cut off, or a fresh question got none at all. Counted apart, and never as a fast one. | It stops in the middle of a word. |
+| **No answer** | The model's answer was missing, refused or cut off, or a fresh question got none at all. Counted apart, and never as a fast one. | It stops in the middle of a word. |
 | **Answer time** | The seconds from the question to the checked answer, split into steps. The wait for our own pacing is kept apart, and an answer with a reply from the cache has no time that counts. | 6.8 seconds, 2.9 of them the answer model. |
 | **Fresh answer** | An answer bought again although it was saved, to measure its time. It gets its own record file; the saved one stays. It is bought once: a question that a provider failed to answer stays "no answer". | `practice-ours-1a2b3c4d-fresh.jsonl` |
 | **Stopped answer** | An answer that is not ready after 20 seconds. The employee gets a message and can ask again; in the eval nothing is stopped. | "This could not be answered within 20 seconds. Please ask again." |

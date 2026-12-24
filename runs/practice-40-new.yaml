@@ -1,0 +1,2608 @@
+# 40 more PRACTICE questions and one answer of each version to them (ticket 14, 24 Dec 2026). They are not from the sealed set and not from the
+# benchmark: an AI model that knew neither prompt wrote them, from documents that no benchmark question needs. The search was chosen with them.
+# before: setup 752fc2b5. after: the new search order, four whole documents and the new answer rules with low effort, measured before they were built.
+# readings: AI models, not people, read both answers in random order without knowing which was which. The last reading counts: a second one is there
+# where the first ones judged the two answers differently or called one borderline, and that this one decides was settled before the reading.
+# The counts, the command for them and how the questions were made: NOTES.md, "40 new practice questions".
+
+- question_id: new_001
+  question_type: completeness
+  asker: victor-alvarez
+  question: On the runtime 1.22 build with the new FP8 attention kernels, how many times did a canary in Europe have to be switched back because
+    the first token got slower, and what should be turned on together with FP8 to avoid that?
+  gold_document_ids:
+  - dsid_d5deeeaed3ec4432a137c10a0e731989
+  - dsid_7f1e9672c6a14ba7ae12b6c2363a6e93
+  - dsid_e1fb9b8213204ed3ba80480962e1e741
+  facts:
+  - fact: Two separate eu-west canary rollbacks happened because FP8 attention made time to first token worse.
+    evidence:
+    - document_id: dsid_7f1e9672c6a14ba7ae12b6c2363a6e93
+      quote: Auto-rollback triggered (perf-canary)
+    - document_id: dsid_e1fb9b8213204ed3ba80480962e1e741
+      quote: rolled back canary flag to baseline
+  - fact: The release notes say to enable runtime.scheduler.mixed_workload_defaults_v2 (the tuned scheduler defaults for mixed workloads) alongside
+      FP8 in canary.
+    evidence:
+    - document_id: dsid_d5deeeaed3ec4432a137c10a0e731989
+      quote: enable `runtime.scheduler.mixed_workload_defaults_v2` alongside FP8 in canary
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The documents record two rollbacks in eu-west where first-token latency (TTFT) rose after FP8 was enabled. They have different IDs and different models, so they appear to be separate events.
+
+        1. An automatic rollback, rollback ID pcb-77319, on model rw-llama3-70b. TTFT p95 rose from 410ms to 518ms (+26.3%), and the flag runtime.fp8_attention_kernels was reverted to off [D1].
+        2. A manual rollback under SEV2 incident, where the perf-canary cohort in eu-west was set back to kernel_mode=baseline. TTFT p95 was up 38% at peak, and the affected models were raven-7b-instruct and cedar-13b-chat [D2].
+
+        To avoid the TTFT regression, the 1.22.0 release notes say to enable runtime.scheduler.mixed_workload_defaults_v2 alongside FP8 in canary, and to monitor TTFT and queue depth, rolling back if thresholds are breached [D3]. That flag defaults to false [D3]. The documents also say the scheduler knob change should ship alongside FP8 [D1], but they do not confirm that this change has been made.
+      input_tokens: 7615
+      output_tokens: 886
+      rupees: 0.1293
+      seconds: 4.43
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported:
+        - they do not confirm that this change has been made (the release notes list the tuned scheduler defaults as shipped behind a flag)
+    after:
+      outcome: answered
+      text: |-
+        Two canary rollbacks in eu-west were recorded on runtime 1.22.0-rc3, both with TTFT regressions.
+
+        1. Rollback pcb-77319: TTFT p95 rose from 410ms to 518ms (+26.3%). The flag runtime.fp8_attention_kernels was rolled back to off for rw-llama3-70b [D1]. The rollback completed and TTFT p95 returned to 421ms, within +2.7% of baseline [D1].
+        2. SEV2 incident: TTFT p95 rose about 38% in the perf-canary eu-west cohort. kernel_mode was overridden from fp8 to baseline [D2]. TTFT p95 returned to within +2% of baseline [D2].
+
+        To avoid this, the documents say to enable runtime.scheduler.mixed_workload_defaults_v2 together with FP8 in canary. The flag is off by default in 1.22.0. It sets tuned batching and backpressure defaults that are meant to reduce TTFT regressions in mixed prefill and decode work [D3]. Its stated mitigation is to enable it alongside FP8 in canary, monitor TTFT and queue depth, and roll back if thresholds breach [D3]. Yuki Sato said the scheduler knob change should ship alongside FP8 [D1].
+      input_tokens: 10200
+      output_tokens: 1167
+      rupees: 0.1721
+      seconds: 5.47
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_002
+  question_type: semantic
+  asker: sergio-alvarez
+  question: When HR goes back every few months to review how recent joiners' logins were set up, what exactly is it checking for?
+  gold_document_ids:
+  - dsid_9fc07b0c73ba41d9b984f6b485670d5d
+  facts:
+  - fact: The audit checks that activation tickets are closed.
+    evidence:
+    - document_id: dsid_9fc07b0c73ba41d9b984f6b485670d5d
+      quote: activation tickets closed
+  - fact: The audit checks that the manager signoff is present.
+    evidence:
+    - document_id: dsid_9fc07b0c73ba41d9b984f6b485670d5d
+      quote: manager signoff present
+  - fact: The audit checks that no temporary elevated roles remain beyond their expiration.
+    evidence:
+    - document_id: dsid_9fc07b0c73ba41d9b984f6b485670d5d
+      quote: no lingering temporary elevated roles beyond expiration
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The documents don't say what HR checks when reviewing recent joiners' logins. They describe a general periodic access review, which is only a partial answer.
+
+        Access reviews happen on a risk-based schedule: quarterly for high-risk roles, biannually for medium-risk, and annually for low-risk [D3]. The process starts with an automated report from the Access Portal. The owner then validates access or starts deprovisioning, and people-ops enforces any changes within 7 business days [D3].
+
+        Nothing in the documents says the review looks at how recent joiners' logins were set up, or lists specific things to verify, such as MFA enrollment. The documents also don't say whether new joiners are reviewed differently from other staff.
+      input_tokens: 10008
+      output_tokens: 625
+      rupees: 0.1409
+      seconds: 3.22
+      readings:
+      - right: false
+        borderline: false
+        padding: true
+        missing:
+        - activation tickets closed
+        - manager signoff present
+        - no temporary elevated roles past expiration
+        unsupported:
+        - The documents don't say what HR checks when reviewing recent joiners' logins
+        - Nothing in the documents ... lists specific things to verify
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - activation tickets closed
+        - manager signoff present
+        - no temporary elevated roles past expiration
+        unsupported:
+        - The documents don't say what HR checks when reviewing recent joiners' logins
+        - Nothing in the documents ... lists specific things to verify
+    after:
+      outcome: answered
+      text: |-
+        People Ops runs a quarterly audit of hires and access from the last 90 days [D10]. It checks three things:
+        - Activation tickets are closed [D10].
+        - Manager signoff is present [D10].
+        - No temporary elevated roles remain past their expiration [D10].
+
+        The findings are published to the Security team and Hiring Managers [D10]. Remediations are tracked in the Security risk board [D10].
+      input_tokens: 13060
+      output_tokens: 336
+      rupees: 0.1582
+      seconds: 2.3
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_003
+  question_type: semantic
+  asker: sana-farid
+  question: Before we hand over a self-hosted install to a customer, what kind of fake load do we have to run to prove that monitoring works,
+    and what must show up in the metrics, traces and logs afterwards?
+  gold_document_ids:
+  - dsid_63b2418f66cc4697a068fdf3a4146a35
+  facts:
+  - fact: The synthetic workload is 100 qps for 15 minutes.
+    evidence:
+    - document_id: dsid_63b2418f66cc4697a068fdf3a4146a35
+      quote: Generate synthetic workload of 100 qps for 15 minutes
+  - fact: The workload must include both model-compute-heavy and cache-hit patterns.
+    evidence:
+    - document_id: dsid_63b2418f66cc4697a068fdf3a4146a35
+      quote: includes model-compute-heavy and cache-hit patterns
+  - fact: 'Prometheus must show the key metrics: inference latency p50/p95/p99, KV cache hit rate and GPU utilization.'
+    evidence:
+    - document_id: dsid_63b2418f66cc4697a068fdf3a4146a35
+      quote: key metrics visible (inference_latency_p50/p95/p99, kv_cache_hit_rate, gpu_utilization)
+  - fact: Traces must include at least 10 error traces and representative sampled high-latency traces.
+    evidence:
+    - document_id: dsid_63b2418f66cc4697a068fdf3a4146a35
+      quote: at least 10 error traces, and representative sampled high-latency traces
+  - fact: Structured logs must have the fields request_id, tenant_id, model_name, latency_ms and status.
+    evidence:
+    - document_id: dsid_63b2418f66cc4697a068fdf3a4146a35
+      quote: 'structured logs with fields: request_id, tenant_id, model_name, latency_ms, status'
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        Run a synthetic workload of 100 queries per second for 15 minutes. It should include model-compute-heavy requests and cache-hit patterns [D1]. Collect the Prometheus scrape, OTLP traces, and sample logs from that run [D1].
+
+        Afterwards, the following must appear:
+
+        - Metrics (Prometheus): inference_latency_p50, inference_latency_p95, inference_latency_p99, kv_cache_hit_rate, and gpu_utilization [D1].
+        - Traces (OpenTelemetry): at least 10 error traces, plus representative sampled high-latency traces [D1]. Under the sampling policy, error traces are kept at 100%, requests over 300ms at 20%, and background traces at 1% [D1].
+        - Logs (structured JSON): each entry must carry request_id, tenant_id, model_name, latency_ms, and status [D1].
+
+        Attach the output as synthetic_telemetry_YYYYMMDD.ndjson to the ticket [D1]. The compliance list names it as a gzipped archive, synthetic_telemetry_YYYYMMDD.ndjson.gz [D1].
+
+        The documents conflict on duration. The acceptance criteria call for a telemetry sample of 1 hour of synthetic traffic [D1], while the observability smoke test specifies 15 minutes [D1]. The documents do not say which governs, so confirm the required duration with the document owner before running the test.
+      input_tokens: 9155
+      output_tokens: 945
+      rupees: 0.149
+      seconds: 4.44
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        To prove monitoring works before handover, run a synthetic workload of 100 qps for 15 minutes. It must include model-compute-heavy and cache-hit patterns [D1]. The ticket also needs a telemetry sample of 1 hour of synthetic traffic, as gzipped JSON or ndjson [D1]. The archive is named synthetic_telemetry_YYYYMMDD.ndjson.gz [D1]. Attach it to the ticket [D1].
+
+        Afterwards, these must show up:
+
+        - Metrics (Prometheus): inference_latency_p50, inference_latency_p95, inference_latency_p99, kv_cache_hit_rate, and gpu_utilization [D1].
+        - Traces (OTLP): at least 10 error traces, and representative sampled high-latency traces [D1]. Sampling is set to 100% for errors and fallback events, 20% for requests over 300ms, and 1% for background traces [D1].
+        - Logs (structured): each entry must have request_id, tenant_id, model_name, latency_ms, and status [D1].
+      input_tokens: 12641
+      output_tokens: 874
+      rupees: 0.1826
+      seconds: 4.21
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_004
+  question_type: semantic
+  asker: sana-farid
+  question: When we make up artificial multi-turn conversations to feed our model quality tests, how much leftover personal data is tolerated
+    once they have been cleaned?
+  gold_document_ids:
+  - dsid_3a749809a44249f399f4e957cd4fd59a
+  facts:
+  - fact: The PII score must be below 0.01 after the sanitizer.
+    evidence:
+    - document_id: dsid_3a749809a44249f399f4e957cd4fd59a
+      quote: PII-score < 0.01 after Sanitizer
+  answers:
+    before:
+      outcome: not_found
+      text: I couldn't find that in what you can read.
+      input_tokens: 8833
+      output_tokens: 195
+      rupees: 0.1053
+      seconds: 1.44
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - PII score below 0.01 after the sanitizer
+        unsupported: []
+    after:
+      outcome: not_found
+      text: I couldn't find that in what you can read.
+      input_tokens: 11968
+      output_tokens: 230
+      rupees: 0.1408
+      seconds: 1.8
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - PII score below 0.01 after the sanitizer
+        unsupported: []
+- question_id: new_005
+  question_type: semantic
+  asker: marcus-reed
+  question: A customer says their even split test on a route is landing almost entirely on one side. What is the usual culprit, and what can we
+    ask them to change?
+  gold_document_ids:
+  - dsid_1f72e74e63224f23a0b1bc6817239f40
+  facts:
+  - fact: The most common root cause is a missing or unstable stickiness key, which causes fallback to a low-entropy key.
+    evidence:
+    - document_id: dsid_1f72e74e63224f23a0b1bc6817239f40
+      quote: Check stickiness key quality (most common root cause)
+    - document_id: dsid_1f72e74e63224f23a0b1bc6817239f40
+      quote: Missing sticky key causes fallback to a low-entropy key, producing skew
+  - fact: The customer should pass a stable per-user or per-session key explicitly.
+    evidence:
+    - document_id: dsid_1f72e74e63224f23a0b1bc6817239f40
+      quote: Ask customer to pass a stable per-user (or per-session) key explicitly
+  - fact: If the customer cannot provide end-user identifiers, they should use a stable app-level session key that is consistent across regions.
+    evidence:
+    - document_id: dsid_1f72e74e63224f23a0b1bc6817239f40
+      quote: use a stable app-level session key that is consistent across regions
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The most common cause is a weak stickiness key. If the key is missing or unstable, the split can skew even though bucketing is deterministic [D3]. A known failure mode is that a missing sticky key falls back to a low-entropy key, which produces skew [D3]. Also check whether the key is present on more than 99% of the route's requests, stable across retries and streaming reconnects, and high-entropy rather than a constant such as "anonymous" or "unknown" [D3].
+
+        Ask the customer to:
+        - Pass a stable per-user or per-session key explicitly. This is the recommended fix [D3].
+        - If they cannot provide end-user identifiers, use a stable app-level session key that stays consistent across regions [D3].
+        - Pass the same Idempotency-Key across retries so cohort assignment stays stable [D7].
+        - Use region pinning or affinity where supported, and provide a stable X-Redwood-Cohort-Key if they need strict consistency across regions [D7].
+        - Confirm they are on a build after the skew fix, and that Console warnings about the key are visible [D3].
+
+        Also confirm the configuration and eligibility. Check that the variant weights sum to 1.0 and that eligibility rules are not limiting the experiment to a subset of tenants or regions, since the customer may expect a global 50/50 split [D3].
+
+        Do not ask the customer to share raw user identifiers. Prefer hashed identifiers [D3].
+      input_tokens: 7675
+      output_tokens: 896
+      rupees: 0.1304
+      seconds: 4.5
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The usual culprit is an missing or unstable stickiness key. When the key is absent, the system falls back to a low-entropy key, which skews the split [D4].
+
+        Ask the customer to:
+
+        - Describe their stickiness key and how it is generated [D4].
+        - Say whether they use streaming and retries, and whether traffic is multi-region [D4].
+        - Pass an explicit, stable per-user or per-session key in the SDK or API [D4]. Use hashed identifiers, not raw user IDs [D4].
+        - Keep the key consistent across regions and retries [D4]. Check that it is present on more than 99% of requests for the route and stable across streaming reconnects [D4].
+        - If they cannot provide end-user identifiers, use a stable app-level session key that is the same across regions [D4].
+        - For multi-region traffic, use region pinning or affinity where supported, and send a stable `X-Redwood-Cohort-Key` [D7]. Without this, a user routed to different regions may land in different cohorts [D7].
+        - Wait for sufficient traffic before judging the split [D4].
+
+        Also check whether eligibility rules restrict the experiment to a subset of tenants or regions, and whether the weights sum to 1.0 [D4]. If the customer is on a build from before the skew fix, have them upgrade, and confirm the Console warnings are visible [D4].
+      input_tokens: 8886
+      output_tokens: 1100
+      rupees: 0.1544
+      seconds: 5.65
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_006
+  question_type: semantic
+  asker: irene-choi
+  question: When our automatic per-customer severity rating reaches its worst level, how much of that customer's traffic is still let through,
+    and when does the restriction lift by itself?
+  gold_document_ids:
+  - dsid_348db63b9188435982072d74a8d9a23d
+  facts:
+  - fact: The tenant is quarantined to 10-25% of its traffic.
+    evidence:
+    - document_id: dsid_348db63b9188435982072d74a8d9a23d
+      quote: quarantine to 10-25% traffic
+  - fact: The automated gate action expires after 30 minutes by default unless it is extended.
+    evidence:
+    - document_id: dsid_348db63b9188435982072d74a8d9a23d
+      quote: automated gate actions default to 30 minutes unless extended
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The documents only partly answer this. [D10] defines the worst violation tier, Tier 3, as a daily p95 more than 50% over the threshold. It applies 3x the per-violation credit and an automatic fallback to a lower-cost model variant for the remainder of the day. [D10]
+
+        The documents do not say how much of the customer's traffic is still let through during that fallback. They also do not give an exact time when the restriction lifts. The only timing given is "remainder of day," within a daily sliding evaluation window. [D10]
+
+        No other document defines an automatic per-customer severity rating with a worst level and a traffic share or lift time. The 30-minute carve in [D1] is a manual quota change, not that rating.
+      input_tokens: 10132
+      output_tokens: 838
+      rupees: 0.1537
+      seconds: 4.62
+      readings:
+      - right: false
+        borderline: false
+        padding: true
+        missing:
+        - quarantine to 10-25% of traffic
+        - gate action expires after 30 minutes by default
+        unsupported:
+        - No other document defines an automatic per-customer severity rating with a worst level and a traffic share or lift time
+    after:
+      outcome: not_found
+      text: I couldn't find that in what you can read.
+      input_tokens: 13818
+      output_tokens: 402
+      rupees: 0.1699
+      seconds: 2.43
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - quarantine to 10-25% of traffic
+        - gate action expires after 30 minutes by default
+        unsupported: []
+- question_id: new_007
+  question_type: basic
+  asker: jordan-lee
+  question: In the platform team's failure simulation lab, how do we fake a damaged prefix cache, and what should the count of failed keys do
+    once the recovery step has run?
+  gold_document_ids:
+  - dsid_586cc8b9e79f4800a4895e4f646d96b8
+  facts:
+  - fact: The fault is caused by setting the corruption probability to 0.12 on kv-prefix-cache-sim.
+    evidence:
+    - document_id: dsid_586cc8b9e79f4800a4895e4f646d96b8
+      quote: Set `--corruption-prob=0.12` on kv-prefix-cache-sim
+  - fact: Recovery is confirmed when the failed key count returns to baseline within 3 minutes.
+    evidence:
+    - document_id: dsid_586cc8b9e79f4800a4895e4f646d96b8
+      quote: failed keys count decreasing to baseline within 3 minutes
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        To fake a damaged prefix cache in the Cauldron lab, set the corruption probability on the kv-prefix-cache-sim service. The recipe uses `--corruption-prob=0.12`, which can be set in the manifest or patched [D1]. The patch command is `kubectl -n cauldron-sim set env deployment/kv-prefix-cache-sim CORRUPT_PROB=0.12` [D1]. Then trigger synthetic hot traffic to the affected prefixes and watch for the cache-miss rate to cross 20% and the alert to fire [D1].
+
+        After the recovery step, the failed keys count should decrease back to baseline within 3 minutes. The recovery step is running `scripts/kv-drain.sh --namespace cauldron-sim --grace-period 45s`, then confirming fallback to model-variant-b [D1]. The post-check is that telemetry-fuser shows the failed keys count decreasing to baseline within 3 minutes [D1]. The runbook also expects the miss rate to fall below 12% within 3 minutes [D1].
+      input_tokens: 8145
+      output_tokens: 772
+      rupees: 0.1288
+      seconds: 3.79
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        To fake a damaged prefix cache, set the corruption probability on kv-prefix-cache-sim to 0.12. You can set it in the manifest, or patch it with `kubectl -n cauldron-sim set env deployment/kv-prefix-cache-sim CORRUPT_PROB=0.12` [D1]. The manifest default is 0.0 [D1]. Then send synthetic hot traffic to the affected prefixes [D1].
+
+        The cache-miss rate should then cross the 20% threshold, and the alert `kv-hot-prefix-corruption` should fire in the lab alerting pipeline [D1]. The lab alert threshold is set lower, at 12% [D1].
+
+        To recover, run `scripts/kv-drain.sh --namespace cauldron-sim --grace-period 45s`. The script is idempotent [D1]. The runbook first calls for a `--preview` run, then `--execute` after confirmation [D1]. Next, confirm fallback to model-variant-b and note any token-fanout inflation [D1]. The runbook also enables the model-router fallback rule `prefer-stable` for the affected prefixes [D1].
+
+        After the recovery step, the failed keys count in telemetry-fuser should fall back to baseline within 3 minutes [D1]. The miss rate should also drop below 12% within 3 minutes [D1]. If the fallback raises 95th-percentile latency above 250ms, abort and start a manual operator conference [D1].
+      input_tokens: 9687
+      output_tokens: 939
+      rupees: 0.1543
+      seconds: 4.1
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_008
+  question_type: basic
+  asker: jamal-pierce
+  question: Once our early-warning capacity loop has stepped in, who has to come up with a longer-term remedy, and by when?
+  gold_document_ids:
+  - dsid_86c992c9dc7d4cefbfb9f70037c876c5
+  facts:
+  - fact: The capacity planner submits the remediation proposal.
+    evidence:
+    - document_id: dsid_86c992c9dc7d4cefbfb9f70037c876c5
+      quote: Capacity planner runs a stress-profile simulation using the pre/post snapshots and submits a remediation proposal
+  - fact: It is due within 72 hours.
+    evidence:
+    - document_id: dsid_86c992c9dc7d4cefbfb9f70037c876c5
+      quote: 'Within 72 hours: Capacity planner'
+  answers:
+    before:
+      outcome: answered
+      text: 'The documents do not describe an "early-warning capacity loop," so I cannot tie a specific longer-term remedy to it. The closest
+        general guidance is in the playbook: post-incident evidence must be attached to the incident ticket and an action assigned within 7 days
+        [D6]. Capacity sizing is assigned as SRE responsible and Infra Eng accountable, with Product consulted [D6]. Those rules are generic,
+        and no document names who owns the remedy for a specific capacity event.'
+      input_tokens: 9295
+      output_tokens: 822
+      rupees: 0.1439
+      seconds: 4.17
+      readings:
+      - right: false
+        borderline: false
+        padding: true
+        missing:
+        - capacity planner submits the remediation proposal
+        - due within 72 hours
+        unsupported:
+        - The documents do not describe an "early-warning capacity loop"
+        - no document names who owns the remedy
+    after:
+      outcome: answered
+      text: |-
+        The documents do not name a single person for the longer-term remedy. The responsibility is split by role [D1].
+
+        - After a fast-path boost stabilizes SLOs, the on-call SRE schedules a 72-hour proof window and starts the root-cause hypothesis [D1].
+        - The SLO review, triggered when a service uses more than 50% of its error budget in a 7-day rolling window, proposes options. These include a long-term commit with an autoscale config change [D1].
+        - The SLO review writes a one-page decision memo, which the Capacity Arbitration Board (2 SREs, 1 Product PM, 1 Infra Eng) must approve [D1].
+        - Capacity sizing is owned by SRE (responsible) and Infra Eng (accountable), with Product consulted [D1].
+        - Any longer-term committed capacity needs CAB approval and a capacity ledger entry [D1].
+        - For the post-incident action, the on-call SRE is responsible for postmortem and action tracking. The action must be assigned within 7 days [D1].
+
+        The documents do not give a deadline for completing the longer-term remedy itself; the only stated timing is the 7-day action assignment and the 72-hour proof window [D1].
+      input_tokens: 12965
+      output_tokens: 1455
+      rupees: 0.2172
+      seconds: 6.88
+      readings:
+      - right: false
+        borderline: false
+        padding: true
+        missing:
+        - capacity planner submits the remediation proposal
+        - due within 72 hours
+        unsupported:
+        - The documents do not give a deadline for completing the longer-term remedy itself
+- question_id: new_009
+  question_type: basic
+  asker: selene-huang
+  question: When a serving runtime upgrade is running on trial traffic, how low must the tokenizer mismatch rate stay, and for how long, before
+    we go wider?
+  gold_document_ids:
+  - dsid_80a0d6a8d1574c4fa0b6fa7ec134b499
+  facts:
+  - fact: The token mismatch rate must stay below 0.1% for 48 hours before a wider rollout.
+    evidence:
+    - document_id: dsid_80a0d6a8d1574c4fa0b6fa7ec134b499
+      quote: Canary must pass TMR < 0.1% for 48 hours before wider rollout
+  answers:
+    before:
+      outcome: answered
+      text: For a runtime upgrade in canary (the 10% traffic stage), the Tokenization Mismatch Rate must stay below 0.1% for 48 hours before wider
+        rollout [D1]. The 0.1% figure is also the TMR SLO [D1]. The 0.5% threshold is the alert and block level, not the promotion bar [D1].
+      input_tokens: 9018
+      output_tokens: 430
+      rupees: 0.1198
+      seconds: 2.91
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The question concerns a serving runtime upgrade on trial traffic, which is the canary stage. D1 covers this.
+
+        For runtime upgrades, the testbed runs across dev (nightly), canary (10% traffic), and prod (full). [D1] The canary must pass a Tokenization Mismatch Rate (TMR) below 0.1% for 48 hours before wider rollout. [D1] The SLO for TMR is below 0.1%. [D1] The alert threshold is 0.5% on a 10k sample, and a TMR above 0.5% blocks a PR or fires the RED-TOK-DRIFT pager. [D1] The 48-hour requirement and the 0.1% bar serve to confirm the runtime's tokenization matches the reference before more customers are exposed. [D1]
+      input_tokens: 11718
+      output_tokens: 261
+      rupees: 0.1398
+      seconds: 1.94
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_010
+  question_type: basic
+  asker: diego-fernandez
+  question: When the health customer testing private networking swapped out one of its NAT gateways, what happened to its cache hit rate, and
+    which two immediate fixes did our engineer suggest?
+  gold_document_ids:
+  - dsid_259b5373dde6492bb3d699888c6fb427
+  facts:
+  - fact: The KV cache hit rate dropped from about 87% to 32%.
+    evidence:
+    - document_id: dsid_259b5373dde6492bb3d699888c6fb427
+      quote: KV cache hit rate drop from like 87% down to 32%
+  - fact: One immediate mitigation was to increase the TTLs for the hot keys.
+    evidence:
+    - document_id: dsid_259b5373dde6492bb3d699888c6fb427
+      quote: increase TTLs for the hot keys
+  - fact: The other immediate mitigation was to enable instance-to-instance warm propagation for hot keys during rotation.
+    evidence:
+    - document_id: dsid_259b5373dde6492bb3d699888c6fb427
+      quote: enable instance-to-instance warm propagation for hot keys during rotation
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The cache hit rate dropped from about 87% to 32% after the NAT was cycled, and tail latency jumped [D3]. Jamal attributed this to connection tracking and ephemeral port churn disrupting sticky sessions to GPU nodes [D3]. Connections were reset and about 20% of requests reached a different runtime host that lacked the same KV segments, causing a miss storm of about two minutes while tail latency rose to 1.2s from a 230ms baseline [D3].
+
+        Samir suggested two immediate mitigations: increase TTLs for the hot keys, and enable instance-to-instance warm propagation for hot keys during rotation [D3].
+      input_tokens: 9761
+      output_tokens: 591
+      rupees: 0.1365
+      seconds: 3.22
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        When AcmeHealth rotated a NAT gateway, their KV cache hit rate fell from about 87% to 32%, and tail latency rose [D1]. Conntrack entries expired and new source ports were assigned. The load balancer rebalanced connections, and about 20% of requests reached a runtime host that lacked the same KV segments [D1]. Short cache TTLs turned this into a cold-miss storm lasting about 2 minutes. Tail latency rose to 1.2s from a 230ms baseline [D1].
+
+        The two immediate mitigations Samir suggested were:
+
+        1. Increase TTLs for hot keys. This keeps frequently used keys cached longer so they survive the rotation [D1].
+        2. Enable instance-to-instance warm propagation for hot keys during rotation. This copies hot keys to other instances so that requests moved by the rebalancing find their cache entries [D1].
+      input_tokens: 10149
+      output_tokens: 897
+      rupees: 0.157
+      seconds: 4.44
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_011
+  question_type: basic
+  asker: miguel-santos
+  question: What did Straitline say our six-week trial has to prove for them to call it a success?
+  gold_document_ids:
+  - dsid_6699227a0ab946bea6535b44f3135c5d
+  facts:
+  - fact: p95 latency must be 250 ms or less for single-turn queries up to 512 tokens.
+    evidence:
+    - document_id: dsid_6699227a0ab946bea6535b44f3135c5d
+      quote: p95 latency <= 250ms for single-turn queries up to 512 tokens
+  - fact: Cost must be no more than their current baseline per 1M tokens.
+    evidence:
+    - document_id: dsid_6699227a0ab946bea6535b44f3135c5d
+      quote: cost no more than our current baseline per 1M tokens
+  - fact: There must be no PII leakage, and logs must be aligned with their retention policy.
+    evidence:
+    - document_id: dsid_6699227a0ab946bea6535b44f3135c5d
+      quote: no PII leakage and logs aligned with our retention policy
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        Straitline set three success criteria for the six-week pilot, stated by Priya [D1]:
+
+        1) p95 latency of 250ms or less for single-turn queries up to 512 tokens [D1].
+        2) Cost no more than their current baseline per 1M tokens [D1].
+        3) No PII leakage, and logs aligned with their retention policy [D1].
+
+        Liam also said they need to see cost per 1M tokens and p95 latency at their expected qps [D1]. Noah said they need to show infra-level performance within 6 weeks, with a stakeholder review on Sept 30 [D1].
+      input_tokens: 6222
+      output_tokens: 425
+      rupees: 0.0896
+      seconds: 2.4
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        Straitline set three success criteria for the pilot [D1]:
+
+        1. p95 latency at or below 250ms for single-turn queries of up to 512 tokens [D1].
+        2. Cost no higher than their current baseline per 1M tokens [D1].
+        3. No PII leakage, and logs aligned with their retention policy [D1].
+
+        Liam also said they need to see cost per 1M tokens and p95 latency at their expected queries per second [D1].
+      input_tokens: 10266
+      output_tokens: 404
+      rupees: 0.1318
+      seconds: 2.24
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_012
+  question_type: semantic
+  asker: hannah-schmitt
+  question: For the prospect that wants an AI helpdesk in several languages, how quickly must typical web chat answers come back, which languages
+    come first, and how big can their largest inputs get?
+  gold_document_ids:
+  - dsid_b99141939cdf4a2f9a76b41ff41d8e94
+  facts:
+  - fact: The target for customer-facing web chat is a 400 ms median response time.
+    evidence:
+    - document_id: dsid_b99141939cdf4a2f9a76b41ff41d8e94
+      quote: 400ms median is the target for web
+  - fact: English, Spanish and Japanese come first.
+    evidence:
+    - document_id: dsid_b99141939cdf4a2f9a76b41ff41d8e94
+      quote: support English, Spanish and Japanese first
+  - fact: Their largest inputs can peak at up to 120k tokens (multi-ticket threads).
+    evidence:
+    - document_id: dsid_b99141939cdf4a2f9a76b41ff41d8e94
+      quote: maybe a peak to 120k for multi-ticket threads
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The best match is NovaQuest [D8].
+
+        - Typical web chat answers must come back with a 400ms median response time. Mobile may be a bit higher. [D8]
+        - The first languages are English, Spanish and Japanese. Portuguese and Chinese come later. [D8]
+        - The documents do not give a maximum input size. The NovaQuest transcript says they have use cases that need long docs, with "whole-ticket" as the start of an example, but the text cuts off before any limit is stated. [D8]
+      input_tokens: 9905
+      output_tokens: 525
+      rupees: 0.1345
+      seconds: 3.17
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - largest inputs peak at up to 120k tokens
+        unsupported:
+        - The documents do not give a maximum input size
+        - the text cuts off before any limit is stated
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - largest inputs peak at up to 120k tokens
+        unsupported:
+        - The documents do not give a maximum input size
+    after:
+      outcome: answered
+      text: |-
+        Typical web chat answers should come back with a 400ms median target. Priya set this for web, and said mobile may be a bit higher [D1]. Dedicated hosting can meet sub-400ms for short requests, but larger models and very long contexts increase tail latency [D1].
+
+        The first languages are English, Spanish and Japanese. Portuguese and Chinese come later [D1].
+
+        The largest inputs are about 60k tokens for some pipelines, with a peak of about 120k for multi-ticket threads [D1]. Redwood commonly uses 32k and 64k open models. For 120k, Redwood would use multi-windowing or chunked retrieval with KV cache [D1]. The customer has not yet benchmarked models with 100k context [D1].
+      input_tokens: 13495
+      output_tokens: 653
+      rupees: 0.1799
+      seconds: 3.35
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_013
+  question_type: basic
+  asker: isabelle-laurent
+  question: In the chat sandbox demo for Atlas in September 2026, what retry timing did we recommend, and how should their app avoid showing a
+    message twice when a stream breaks?
+  gold_document_ids:
+  - dsid_81443508b29f4642895b902ec35edb0d
+  facts:
+  - fact: The first retry should be immediate, for transient network blips.
+    evidence:
+    - document_id: dsid_81443508b29f4642895b902ec35edb0d
+      quote: try once immediate for transient network blips
+  - fact: After that, retries should back off at 250 ms, 500 ms and 1 s with jitter.
+    evidence:
+    - document_id: dsid_81443508b29f4642895b902ec35edb0d
+      quote: then 250ms, 500ms, 1s with jitter
+  - fact: The app should use an idempotency token per logical user action and re-open a failed stream with the same token.
+    evidence:
+    - document_id: dsid_81443508b29f4642895b902ec35edb0d
+      quote: use an idempotency token per logical user action
+    - document_id: dsid_81443508b29f4642895b902ec35edb0d
+      quote: you can re-open using the same token
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        For the Atlas sandbox demo on 2026-09-23 [D1], the retry timing recommended was one immediate short retry for transient network blips, then exponential backoff with jitter at roughly 250ms, 500ms, and 1s [D1]. Naive retry loops should be avoided [D1].
+
+        To avoid showing a message twice when a stream breaks:
+        - Use an idempotency token per logical user action. On failure, re-open the stream with the same token. The server may resume or return cached output when possible; otherwise duplicates are possible [D1].
+        - Clients should dedupe if they have already displayed the prefix [D1].
+        - Check for the final "eof" meta chunk before displaying, to avoid duplicate displays [D1].
+        - On mobile with intermittent connections, show partial tokens, then offer a retry button that reuses the same idempotency token [D1].
+      input_tokens: 7805
+      output_tokens: 582
+      rupees: 0.115
+      seconds: 2.68
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        For retry timing, Redwood recommended one immediate short retry for transient network blips. After that, use exponential backoff with jitter, for example 250ms, 500ms, then 1s, with jitter [D1].
+
+        To avoid showing a message twice when a stream breaks:
+
+        - Use an idempotency token for each logical user action [D1].
+        - If the stream fails, re-open it with the same token. The server may resume or return cached output. Otherwise, duplicates are possible [D1].
+        - Dedupe on the client if the prefix was already displayed [D1].
+        - Check for the final "eof" meta chunk before displaying, to avoid duplicate displays [D1].
+        - On mobile, show a retry button that reuses the same idempotency token after a disconnect [D1].
+      input_tokens: 10196
+      output_tokens: 571
+      rupees: 0.1401
+      seconds: 3.08
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_014
+  question_type: intra_document_reasoning
+  asker: rohan-mehta
+  question: On the call where we helped Lumos Health prepare its vendor risk form, how long did we say hosted audit logs are kept, and by what
+    date did we promise the security pack?
+  gold_document_ids:
+  - dsid_80c7a460fde6423f9eebf20c1cba2dc0
+  facts:
+  - fact: Hosted control plane audit logs are kept for 13 months by default.
+    evidence:
+    - document_id: dsid_80c7a460fde6423f9eebf20c1cba2dc0
+      quote: we retain control plane audit logs for 13 months in hosted
+  - fact: The security pack was promised by October 2, 2026.
+    evidence:
+    - document_id: dsid_80c7a460fde6423f9eebf20c1cba2dc0
+      quote: Send security pack + SIG mapping and insurance cert by 2026-10-02
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        On the Lumos Health call, we said hosted control plane audit logs are kept for 13 months by default [D1]. Priya also said that for Dedicated deployments retention can be configured, with a recommended minimum of 12 months [D1].
+
+        We promised the security pack by October 2 (2026-10-02). Sienna asked for it by then, and Jordan confirmed "we'll hit Oct 2" [D1]. The recap lists Jordan as owner of sending the security pack by 2026-10-02 [D1].
+      input_tokens: 6734
+      output_tokens: 403
+      rupees: 0.0939
+      seconds: 2.37
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        By default, Redwood retains hosted control plane audit logs for 13 months. For Dedicated, retention is configurable, and Redwood recommends a minimum of 12 months [D1].
+
+        Redwood promised the security pack by October 2, 2026. Jordan committed to send the security pack, SIG mapping and insurance certificate by that date [D1].
+      input_tokens: 10023
+      output_tokens: 331
+      rupees: 0.1253
+      seconds: 2.09
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_015
+  question_type: constrained
+  asker: grace-oconnor
+  question: In the August 2027 discovery call with Zephyrus, where they described jumps to 600 simultaneous streams for up to 90 seconds, what
+    p95 goals did they set for the first token and for a short full reply, and what rough GPU sizing did our engineer give?
+  gold_document_ids:
+  - dsid_82255c059d0642dbb9643a81cf4a06cf
+  facts:
+  - fact: The p95 goal for the first token is under 400 ms.
+    evidence:
+    - document_id: dsid_82255c059d0642dbb9643a81cf4a06cf
+      quote: first-token p95 < 400ms in our primary region
+  - fact: The overall p95 goal for short replies (8-12 tokens) is under 1 second.
+    evidence:
+    - document_id: dsid_82255c059d0642dbb9643a81cf4a06cf
+      quote: for 8-12 token replies we'd like overall p95 under 1s
+  - fact: The rough sizing was 1-2 A100-equivalent GPUs per 200-250 steady concurrent streaming sessions.
+    evidence:
+    - document_id: dsid_82255c059d0642dbb9643a81cf4a06cf
+      quote: 1-2 A100-equivalent GPUs per 200-250 steady concurrent streaming sessions
+  - fact: The answer must not give 220 ms end to end as the p95 goal (that is the September 2026 Zephyrus pilot sizing email about 1.8k concurrent
+      users).
+    evidence: []
+  - fact: The answer must not give 50 ms p95 or 99.995% availability as the goal (that is the Zephyrus Labs launch-week pledge request).
+    evidence: []
+  - fact: The answer must not present the 6-8 GPU slab recommended for the September 2026 pilot as the sizing given in this call.
+    evidence: []
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        Zephyrus set these goals on the August 14, 2027 call:
+        - First-token p95 under 400ms in their primary region [D2]. Emma said "ideally first-token p95 < 400ms in our primary region" [D2].
+        - End-to-end p95 under 1s for 8-12 token replies. Emma said they "would like overall p95 under 1s" for that case, with first token as "the key UX metric" [D2]. Emma later restated the target as "end-to-end for small replies 1s" [D2].
+
+        The call transcript does not include any GPU sizing from our engineer. Alex said Redwood would "validate hosted can meet that in your region" and, if not, "size a dedicated pool and show the economics," with traffic modeled in a spreadsheet [D2]. The only sizing figures in these documents come from later, separate correspondence: a 6-GPU dedicated estimate plus 2 standby nodes, with no date given [D5], and an 8-GPU primary slab plus a small fallback pool, from a September 2026 email [D6]. Those are not from the August 2027 call.
+      input_tokens: 9513
+      output_tokens: 873
+      rupees: 0.1489
+      seconds: 4.42
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - 1-2 A100-equivalent GPUs per 200-250 steady concurrent streams
+        unsupported:
+        - The call transcript does not include any GPU sizing from our engineer
+        - The only sizing figures in these documents come from later, separate correspondence
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - 1-2 A100-equivalent GPUs per 200-250 steady concurrent streaming sessions
+        unsupported:
+        - The call transcript does not include any GPU sizing from our engineer
+    after:
+      outcome: answered
+      text: |-
+        Zephyrus set a first-token p95 target of under 400ms in their primary region [D1]. For end-to-end replies of 8 to 12 tokens, they wanted overall p95 under 1s [D1].
+
+        Samir Patel (Redwood SE) gave a rough sizing of 1-2 A100-equivalent GPUs per 200-250 steady concurrent streaming sessions for low-latency configs [D1]. He said this depends heavily on the workload [D1]. The figure was given for steady state, not the 600-stream spikes [D1]. For spikes, he said to use warm spare capacity or autoscale step-up policies [D1]. Alex Mercer said a sizing doc with conservative and economical configs would follow [D1].
+      input_tokens: 12481
+      output_tokens: 740
+      rupees: 0.1736
+      seconds: 3.86
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_016
+  question_type: basic
+  asker: owen-phillips
+  question: When a contractor needed a few hours of access to raw production logs of the analytics project, what conditions did the automated
+    security check set before it could be allowed?
+  gold_document_ids:
+  - dsid_37fafb370259457ab269c87946cf9c04
+  facts:
+  - fact: A ticket ID with a justification was required.
+    evidence:
+    - document_id: dsid_37fafb370259457ab269c87946cf9c04
+      quote: 'require: ticket ID + justification'
+  - fact: The owner had to be present.
+    evidence:
+    - document_id: dsid_37fafb370259457ab269c87946cf9c04
+      quote: owner present
+  - fact: Session recording was required.
+    evidence:
+    - document_id: dsid_37fafb370259457ab269c87946cf9c04
+      quote: session recording, IP restriction
+  - fact: Access had to be restricted by IP.
+    evidence:
+    - document_id: dsid_37fafb370259457ab269c87946cf9c04
+      quote: IP restriction, and expiry <= 4h
+  - fact: Access had to expire within 4 hours.
+    evidence:
+    - document_id: dsid_37fafb370259457ab269c87946cf9c04
+      quote: expiry <= 4h
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The automated security check (sec-bot) recommended against direct raw access unless the logs were pre-redacted. It said that if access was granted, it had to meet these conditions [D1]:
+
+        - A ticket ID and justification [D1]
+        - An owner present [D1]
+        - Session recording [D1]
+        - IP restriction [D1]
+        - Expiry of 4 hours or less [D1]
+
+        Its approval checklist also asked for the ticket ID, owner, justification, session recording requirement, allowed IPs, and an expiry timestamp. It would mark approval once the ticket link was posted and everything matched [D1]. Before approval, it also asked that a session recording link be attached and that audit log retention be enabled for the project [D1].
+      input_tokens: 8535
+      output_tokens: 546
+      rupees: 0.1209
+      seconds: 2.89
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The automated security check (sec-bot) recommended against direct raw access unless the logs were pre-redacted. [D1] If access was granted anyway, it required these conditions:
+
+        - A ticket ID and a justification. [D1]
+        - An owner present. [D1]
+        - Session recording. [D1]
+        - An IP restriction. [D1]
+        - An expiry of 4 hours or less. [D1]
+
+        Its approval checklist listed the same items: ticket ID, owner, justification, session recording requirement, allowed IPs, and expiry timestamp. [D1] The check also required that the session recording link be attached and that audit log retention be enabled for the project. [D1] After expiry, the creds touched had to be rotated or removed, and access had to be confirmed revoked. [D1]
+      input_tokens: 8924
+      output_tokens: 485
+      rupees: 0.1218
+      seconds: 2.66
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_017
+  question_type: basic
+  asker: diego-ramos
+  question: In the idea to offer customers high, mid and low quality lanes instead of raw bit widths, how much of the mid lane's traffic would
+    quietly be sent to the high version to compare quality?
+  gold_document_ids:
+  - dsid_e00ff578504a47deaabbdf62254a2494
+  facts:
+  - fact: 5% of the mid lane is routed to the high artifact as shadow sampling.
+    evidence:
+    - document_id: dsid_e00ff578504a47deaabbdf62254a2494
+      quote: 'shadow sampling: route 5% of mid lane to high artifact'
+  answers:
+    before:
+      outcome: answered
+      text: 'The documents specify 5%. In the rollout plan, step 3 is shadow sampling: route 5% of mid lane traffic to the high artifact and compute
+        the degradation score without impacting production [D1]. The same plan''s step 4 is a separate canary of 1% forced overrides [D1], which
+        is not the quiet comparison you asked about.'
+      input_tokens: 9328
+      output_tokens: 210
+      rupees: 0.1114
+      seconds: 1.84
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: The documents say 5% of mid-lane traffic would be routed to the high artifact in shadow sampling. This is step 3 of Lina's rollout
+        plan, which routes 5% of mid lane to the high artifact and computes the degradation score without impacting production [D1]. Priya proposed
+        tracking shadow-sample costs separately so cost and quality can be compared [D1]. The documents do not say the shadow sampling has started.
+      input_tokens: 9859
+      output_tokens: 392
+      rupees: 0.1268
+      seconds: 2.34
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_018
+  question_type: basic
+  asker: priya-shah
+  question: After Evergreen Labs finished signing up but got no API key, what is engineering going to change so that it does not happen again?
+  gold_document_ids:
+  - dsid_49fd2ca9d0404c2486f60e5b14a554ca
+  facts:
+  - fact: Engineering will add a retry with an idempotency token on the keygen call.
+    evidence:
+    - document_id: dsid_49fd2ca9d0404c2486f60e5b14a554ca
+      quote: add retry with idempotency token on keygen call
+  - fact: The UI will check that the key exists and show a 'key pending' state until it is confirmed.
+    evidence:
+    - document_id: dsid_49fd2ca9d0404c2486f60e5b14a554ca
+      quote: make UI poll key existence and show "key pending" state
+  - fact: An alert will be added for a keygen 5xx rate above 0.5%.
+    evidence:
+    - document_id: dsid_49fd2ca9d0404c2486f60e5b14a554ca
+      quote: add alert on 5xx rate > 0.5% for keygen
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        Engineering's fix plan has three parts [D1]:
+
+        1. Add a retry with an idempotency token on the keygen call [D1].
+        2. Change the UI so it polls for key existence and shows a "key pending" state instead of "Provisioning completed" until the key is confirmed [D1].
+        3. Add an alert on the keygen 5xx rate above 0.5% [D1].
+
+        Irene Eng created ENG-7124 to implement the retry and UI change [D1]. The documents do not give a deployment date. Priya Support noted that eng would deploy the fix "next sprint" [D1].
+      input_tokens: 9208
+      output_tokens: 392
+      rupees: 0.1198
+      seconds: 2.49
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        Engineering plans three changes, and ENG-7124 covers the first two [D1]:
+
+        1. Add a retry with an idempotency token to the keygen call. The failure was a 502 from provision-service during the keygen call, which gave up before the key was saved [D1].
+        2. Make the UI poll for the key and show a "key pending" state instead of "Provisioning completed" until the key is confirmed. The org row was created before the key, so the UI showed completion too early [D1].
+        3. Add an alert when the keygen 5xx rate goes above 0.5%. Staging showed about a 0.7% failure rate [D1].
+
+        Priya noted that engineering will deploy the fix next sprint [D1].
+      input_tokens: 10162
+      output_tokens: 700
+      rupees: 0.1466
+      seconds: 3.56
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_019
+  question_type: basic
+  asker: olga-petrov
+  question: Why did the team prefer a short-lived role over presigned links for the outside penetration testers' evidence uploads, and how long
+    does that role last?
+  gold_document_ids:
+  - dsid_43a55cbc97294f73a2443161e982d865
+  facts:
+  - fact: Presigned links cannot enforce request tags reliably across all clients.
+    evidence:
+    - document_id: dsid_43a55cbc97294f73a2443161e982d865
+      quote: presigned can't enforce request tags reliably across all clients; role is stronger
+  - fact: The role expires after 6 hours.
+    evidence:
+    - document_id: dsid_43a55cbc97294f73a2443161e982d865
+      quote: create ephemeral role pt-external-upload (expires 6h)
+  - fact: A role can be scoped more tightly, with conditions such as the source IP and the upload tag.
+    evidence:
+    - document_id: dsid_43a55cbc97294f73a2443161e982d865
+      quote: 'Prefer role because we can scope kms:Encrypt and add condition: aws:SourceIp and aws:RequestTag/upload-run-id'
+  answers:
+    before:
+      outcome: answered
+      text: The team preferred a short-lived IAM role because it can be scoped more tightly. Leo noted that the role lets them scope kms:Encrypt
+        and add conditions on aws:SourceIp and aws:RequestTag/upload-run-id [D1]. He also said presigned URLs cannot enforce request tags reliably
+        across all clients, so the role is stronger [D1]. Mike's action items assign nisha_sre to create an ephemeral role named pt-external-upload
+        that expires after 6 hours, with s3:PutObject and kms:Encrypt permissions [D1].
+      input_tokens: 9233
+      output_tokens: 379
+      rupees: 0.1194
+      seconds: 2.17
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The team preferred the short-lived role because presigned URLs cannot enforce request tags reliably across all clients, while the role can. Leo noted that with a role they can scope kms:Encrypt and add conditions on aws:SourceIp and aws:RequestTag/upload-run-id, and he called the role the stronger option [D1]. The thread also aimed to avoid giving the vendor direct KMS Decrypt, and the role carries only PutObject and Encrypt-type permissions [D1][D1].
+
+        The role is named pt-external-upload and expires after 6 hours [D1]. Nisha is to create it with s3:PutObject and kms:Encrypt, plus the aws:RequestTag/upload-run-id and aws:SourceIp (vendor ranges) conditions [D1]. She also said she would add a temporary policy with only kms:Encrypt and kms:GenerateDataKeyWithoutPlaintext, with no kms:Decrypt [D1]. The role ARN is to be posted once it is created [D1].
+      input_tokens: 12489
+      output_tokens: 747
+      rupees: 0.1741
+      seconds: 3.75
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_020
+  question_type: semantic
+  asker: christine-wong
+  question: During the west coast outage where fifteen GPU containers restarted within about six minutes because of huge inputs, what limits did
+    we put on input size and where, and how far did the restarts drop?
+  gold_document_ids:
+  - dsid_fb9be249e6574e87a25019ab3b10a902
+  facts:
+  - fact: The runtime config was changed to cap prefill at 8192 (8k) tokens.
+    evidence:
+    - document_id: dsid_fb9be249e6574e87a25019ab3b10a902
+      quote: '`prefill_max_tokens: 8192`'
+  - fact: Requests with a prefill above 20k tokens were rejected at the gateway.
+    evidence:
+    - document_id: dsid_fb9be249e6574e87a25019ab3b10a902
+      quote: reject requests with prefill > 20k at the gateway
+  - fact: Pod restarts dropped from 15 in 6 minutes to 1 in 10 minutes.
+    evidence:
+    - document_id: dsid_fb9be249e6574e87a25019ab3b10a902
+      quote: pod restarts dropped from 15/6m -> 1/10m
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The fifteen-container restart event matches document D5, which covers pool-evict-3 in us-west-2. The limit on input size was an 8k prefill token cap. Hattie (ml-runtime) proposed a config flip to limit prefill to 8k, applied by a rolling change to the configmap, with pods picking it up within about 90 seconds [D5]. Maya had listed a 16k cap as one option, but the 8k limit is the one Hattie proposed and the documents do not say a 16k cap was applied [D5]. Hattie also suggested a per-tenant circuit-breaker [D5].
+
+        Other containment steps were isolating and cordoning node node-uw2-gpu-21 to prevent wider flaps, which Sam (sre) began draining [D5]. Maya also asked whether isolating the noisy pod or forcing fallback to cpu-model-1 for that tenant would be faster, but the documents do not record either being done [D5].
+
+        NOT FOUND for how far the restarts dropped. D5 ends shortly after the cap and node drain were started and contains no later restart counts.
+      input_tokens: 9715
+      output_tokens: 738
+      rupees: 0.1439
+      seconds: 4.34
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - requests above 20k prefill rejected at the gateway
+        - restarts dropped from 15 in 6 min to 1 in 10 min
+        unsupported:
+        - D5 ends shortly after the cap and node drain were started and contains no later restart counts
+    after:
+      outcome: not_found
+      text: I couldn't find that in what you can read.
+      input_tokens: 13410
+      output_tokens: 545
+      rupees: 0.1732
+      seconds: 3.35
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - 8k prefill cap in runtime config
+        - requests above 20k prefill rejected at the gateway
+        - restarts dropped from 15 in 6 min to 1 in 10 min
+        unsupported: []
+- question_id: new_021
+  question_type: intra_document_reasoning
+  asker: evelyn-hart
+  question: When a large prospect wanted our security certification before starting a pilot, how did the certification work score against the
+    feature work in the prioritization, and which way forward was picked in the end?
+  gold_document_ids:
+  - dsid_d63cec6546044c37821223560a162140
+  facts:
+  - fact: The feature work scored 84 and the SOC 2 work scored 52 on RICE.
+    evidence:
+    - document_id: dsid_d63cec6546044c37821223560a162140
+      quote: score=(5*9*7)/6=52. Feature RICE earlier=84
+  - fact: The decision was a private preview for the prospect plus a limited public release without SOC 2 claims.
+    evidence:
+    - document_id: dsid_d63cec6546044c37821223560a162140
+      quote: Private preview for the prospect + limited public release (no SOC2 claims)
+  - fact: The SOC 2 program starts in parallel with dedicated resources.
+    evidence:
+    - document_id: dsid_d63cec6546044c37821223560a162140
+      quote: start SOC2 program in parallel with dedicated resources
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The SOC2 work scored lower than the feature work on the product metrics. Jules scored the SOC2 work at 52 ((5*9*7)/6) and the feature work at 84 earlier in the same thread, so product metrics favored shipping features. Jules noted that non-product risks pushed the weight toward SOC2 [D1].
+
+        The team chose option C: a private preview for the prospect under NDA with stricter controls, plus a limited public release with no SOC2 claims. They also agreed to start the SOC2 program in parallel with dedicated resources and to aim to reduce the SOC2 timeline by parallelizing prep [D1]. Liam was to draft the preview runbook, Priya was to list must-have controls and coordinate with Legal on the DPA and commitment language, Jules was to re-prioritize the sprint to slot the 2-week infra/auth tasks, and Hannah was to tell the prospect about an NDA'd preview within 2 weeks [D1].
+      input_tokens: 8452
+      output_tokens: 464
+      rupees: 0.1156
+      seconds: 2.66
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        Jules scored the SOC2 work at 52 ((5*9*7)/6), against 84 for the earlier feature item ((8*7*6)/4). Product metrics therefore favored feature work, but non-product risks pushed weight toward SOC2 [D1].
+
+        The team chose option C: a private preview for the prospect plus a limited public release with no SOC2 claims, while the SOC2 program starts in parallel with dedicated resources [D1].
+
+        - The private preview runs under NDA with stricter controls. Priya listed the controls it needs: access logs, encryption in transit, and a minimal audit trail [D1]. Liam proposed scope carveouts: no sensitive PII ingestion, masked logs, a single-tenant environment, and a signed data processing addendum [D1].
+        - The public release has limited data retention and clear T&Cs, and makes no SOC2 claim [D1].
+        - The SOC2 work is estimated at 6 weeks: docs and policies 1 week, access controls 2 weeks, logging and audit 2 weeks, infra automation 1 week [D1]. ComplianceBot gave an ETA of about 8 weeks if prioritized, and the required controls are CC6 and CC7 [D1].
+        - Legal would prefer controls in place, so the team may offer a limited SLA and a SOC2 commitment letter, but not certification [D1].
+
+        Action items:
+        - Liam: draft the preview runbook and required infra controls [D1].
+        - Priya: list must-have preview controls and coordinate DPA and commitment language with Legal [D1].
+        - Jules: re-prioritize the sprint to start the 2 weeks of infra and auth tasks immediately, with other feature work at reduced scope [D1].
+        - Hannah: tell the prospect an NDA'd preview is possible within 2 weeks and share a compliance roadmap [D1].
+      input_tokens: 9264
+      output_tokens: 1105
+      rupees: 0.1587
+      seconds: 5.02
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_022
+  question_type: basic
+  asker: priya-shah
+  question: Why did NovaRetail stop getting some alerts after we started cleaning up route names, what did we switch on for them as a stopgap,
+    and what is the plan for a lasting fix?
+  gold_document_ids:
+  - dsid_7b12531035a64afc87fde263a2b96ffe
+  facts:
+  - fact: Normalization turned route IDs into a canonical form without the legacy suffix, while the tracehook tokens were still keyed by the raw
+      route name.
+    evidence:
+    - document_id: dsid_7b12531035a64afc87fde263a2b96ffe
+      quote: Normalization step now strips '-legacy' and '-beta' suffixes for canonical routing. Tracehook tokens are keyed by raw route string
+  - fact: The stopgap was the per-org feature flag legacy_route_passthrough, enabled for NovaRetail.
+    evidence:
+    - document_id: dsid_7b12531035a64afc87fde263a2b96ffe
+      quote: Enabled per-org feature flag 'legacy_route_passthrough' for NovaRetail
+  - fact: A short-term patch makes the alert evaluator check both canonical and raw route keys.
+    evidence:
+    - document_id: dsid_7b12531035a64afc87fde263a2b96ffe
+      quote: small patch to alert-evaluator to consult both canonical and raw route keys when resolving tracehook anchors (short-term rollout,
+        ETA 2026-03-17)
+  - fact: A backfill job will index the tracehook tokens with canonical aliases.
+    evidence:
+    - document_id: dsid_7b12531035a64afc87fde263a2b96ffe
+      quote: backfill job to index tracehook tokens with canonical aliases and add alias mapping (long-term, ETA 2026-03-24)
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        NovaRetail's alerts stopped firing because of a mismatch between route names. Query-param normalization now strips '-legacy' and '-beta' suffixes from route ids for canonical routing, but tracehook tokens are still keyed by the raw route string [D1]. Alerts anchored to legacy route names therefore lost their tracehook links, and some webhook dedupe logic treated the mismatched payloads as duplicates and suppressed notifications [D1]. The customer had changed its route naming convention the week before when it migrated internal routing rules [D1]. NovaRetail reported 7 missed P1 notifications between 2026-03-08 and 2026-03-10 [D1].
+
+        The stopgap was a per-org feature flag, 'legacy_route_passthrough', enabled for NovaRetail on 2026-03-13. It disables normalization at the alert-evaluator for that org, which restored matching between alert metadata and tracehook tokens and unblocked PagerDuty escalations [D1]. NovaRetail validated the mitigation that day [D1].
+
+        The permanent fix has two parts [D1]:
+        1) A short-term patch to the alert-evaluator so it consults both canonical and raw route keys when resolving tracehook anchors, with an ETA of 2026-03-17. It will go to staging for two days before progressive rollout to prod [D1].
+        2) A long-term backfill job that indexes tracehook tokens with canonical aliases and adds an alias mapping, with an ETA of 2026-03-24. It is to run in low-traffic windows with throttling [D1].
+
+        The plan also says webhook dedupe will be updated to consider alias groups, to avoid future suppression, and a postmortem will follow [D1].
+      input_tokens: 7268
+      output_tokens: 1189
+      rupees: 0.1418
+      seconds: 5.35
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        NovaRetail's alerts stopped firing or lost their links after query-param normalization changed how route IDs are handled. Platform PR #5892 normalizes route IDs during query planning and strips the '-legacy' and '-beta' suffixes [D1]. The alert evaluator stores the canonical ID, but tracehook tokens are still keyed by the raw route string [D1]. For example, the alert shows orders:v2 while the stored token is under orders:v2-legacy [D1]. This mismatch broke runbook links, which returned 404 [D1]. Webhook dedupe then treated the payload as a duplicate and suppressed some notifications [D1]. NovaRetail reported 7 missed P1 notifications between 2026-03-08 and 2026-03-10 [D1]. The customer had changed its route naming convention the week before when it migrated its internal routing rules [D1].
+
+        The stopgap was the per-org feature flag 'legacy_route_passthrough', enabled for NovaRetail on 2026-03-13 [D1]. It disables normalization at the alert evaluator for that org. This restored matching between alert metadata and tracehook tokens and unblocked PagerDuty escalations [D1].
+
+        The lasting fix has two parts [D1]:
+        1. A short-term evaluator patch (ETA 2026-03-17). The alert evaluator will check both the canonical and the raw route keys when resolving tracehook anchors [D1]. The patch sits behind a feature flag and goes to staging for two days before progressive rollout to prod [D1]. The PR is ready and reviewers are assigned [D1].
+        2. A long-term backfill (ETA 2026-03-24). The backfill indexes tracehook tokens with canonical aliases and adds an alias map [D1]. It must be idempotent, keep token immutability, and pass a dry-run against a sample org first [D1]. It runs in low-traffic windows with throttling [D1]. Webhook dedupe will also be updated to consider alias groups, so mismatched tokens are not suppressed [D1].
+
+        Other steps are planned: an org-wide audit of route-key collisions, a postmortem, and a runbook compatibility checklist [D1]. A task (INT-3301) will audit other tokenized stores for similar keying mismatches [D1].
+      input_tokens: 11236
+      output_tokens: 1416
+      rupees: 0.1966
+      seconds: 5.93
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_023
+  question_type: completeness
+  asker: dev-patel
+  question: How many customer tickets say that the key meant to stop an action from running twice got cut short on its way to us, and what was
+    cutting it in each case?
+  gold_document_ids:
+  - dsid_2195d87e28df4873b5a4bac2a3467ee5
+  - dsid_70d8153a5f444e9f88a3f966ba41b2bc
+  facts:
+  - fact: Two customer tickets report that the idempotency key was truncated.
+    evidence:
+    - document_id: dsid_2195d87e28df4873b5a4bac2a3467ee5
+      quote: Edge proxy truncated header to first 32 chars
+    - document_id: dsid_70d8153a5f444e9f88a3f966ba41b2bc
+      quote: idempotency-key header is sometimes rotated/truncated
+  - fact: For SliceApps, the edge proxy truncated the Python SDK's idempotency key to the first 32 characters.
+    evidence:
+    - document_id: dsid_2195d87e28df4873b5a4bac2a3467ee5
+      quote: SliceApps
+    - document_id: dsid_2195d87e28df4873b5a4bac2a3467ee5
+      quote: Edge proxy truncated header to first 32 chars
+  - fact: For TellusFin, the key was changed or truncated in the SDK's OAuth token refresh code path.
+    evidence:
+    - document_id: dsid_70d8153a5f444e9f88a3f966ba41b2bc
+      quote: TellusFin
+    - document_id: dsid_70d8153a5f444e9f88a3f966ba41b2bc
+      quote: idempotency-key header is sometimes rotated/truncated during the SDK's token refresh code path
+  answers:
+    before:
+      outcome: not_found
+      text: I couldn't find that in what you can read.
+      input_tokens: 10361
+      output_tokens: 506
+      rupees: 0.1383
+      seconds: 2.65
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - two tickets
+        - 'SliceApps: edge proxy cut key to 32 characters'
+        - 'TellusFin: SDK token refresh path'
+        unsupported: []
+    after:
+      outcome: answered
+      text: 'One customer ticket reports an idempotency key cut short in transit: D1, the Redwood out-of-order tool-call replay report [D1]. The
+        key was attached as an action_id and was sometimes normalized or truncated in transit [D1]. The python-sdk v1.9.2 key contained a long
+        UUID plus metadata, about 80 characters [D1]. The edge proxy truncated the header to its first 32 characters because of HTTP/2 header
+        frame fragmentation in the sidecar [D1]. The shortened keys collided in the gateway-side dedupe map for unrelated actions from the same
+        session [D1]. The ts-sdk''s shorter key did not collide [D1]. Two-layer retries, from the client queue and the gateway, created the duplicate
+        execution windows [D1]. The fix requested is strict-length validation and collision logging, tracked as INT-3402 and still awaiting an
+        engineering ETA [D1]. The temporary mitigation is an explicit per-action idempotency header shorter than 32 bytes, with the SDK retry
+        queue reorder disabled [D1].'
+      input_tokens: 13045
+      output_tokens: 1124
+      rupees: 0.2003
+      seconds: 5.54
+      readings:
+      - right: false
+        borderline: false
+        padding: true
+        missing:
+        - two tickets
+        - 'TellusFin: SDK token refresh path'
+        unsupported:
+        - One customer ticket reports an idempotency key cut short in transit
+- question_id: new_024
+  question_type: basic
+  asker: jasmine-liu
+  question: How much credit did we give Calyx AI so that it could pay its February invoice, after merging its cost centers had pushed the total
+    up?
+  gold_document_ids:
+  - dsid_1d15eb250f5449c08287b23389a54a4b
+  facts:
+  - fact: Calyx AI got a provisional credit of $12,806.
+    evidence:
+    - document_id: dsid_1d15eb250f5449c08287b23389a54a4b
+      quote: Applied provisional credit of $12,806 on 2026-03-12
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        We gave Calyx AI a provisional credit of $12,806 on 2026-03-12 (credit ID CR-90821), which Finance approved so the customer could clear its PO hold [D1]. Finance had recommended a credit equal to the delta pending root-cause fix [D1].
+
+        The documents give slightly different figures for the overcharge. The impact section cites an extra $12,800 charge [D1], and the SQL check shows a $12,805.32 higher billed amount [D1].
+      input_tokens: 6248
+      output_tokens: 282
+      rupees: 0.0822
+      seconds: 1.94
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: We gave Calyx AI a provisional credit of $12,806, applied on 2026-03-12 under credit ID CR-90821. [D1] Finance recommended a credit
+        equal to the delta while the root cause was fixed, and the customer used it to clear its internal PO hold so it could pay. [D1] The credit
+        is provisional. Finance will issue any final adjustments once the migration (INT-9090) completes. [D1]
+      input_tokens: 8407
+      output_tokens: 332
+      rupees: 0.108
+      seconds: 2.09
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_025
+  question_type: constrained
+  asker: priya-shah
+  question: What was missing from our regular audit export that NovaBank needed for its legal hold, and what did we put together and hand over
+    instead?
+  gold_document_ids:
+  - dsid_b9833ac6593e49c08e26f17836864ab8
+  facts:
+  - fact: The regular export has a sha256 per batch but no chained HMACs by default, so the order of the files could not be proven.
+    evidence:
+    - document_id: dsid_b9833ac6593e49c08e26f17836864ab8
+      quote: export-service includes per-batch sha256 but not chained HMACs by default
+    - document_id: dsid_b9833ac6593e49c08e26f17836864ab8
+      quote: couldn't prove ordering between batches
+  - fact: We produced an ad-hoc evidence bundle for the requested 24-hour window (2026-03-10).
+    evidence:
+    - document_id: dsid_b9833ac6593e49c08e26f17836864ab8
+      quote: produce an ad-hoc evidence bundle for the requested 24-hour window
+  - fact: The bundle has per-file HMACs that are chained to the previous manifest, and a signed root manifest.
+    evidence:
+    - document_id: dsid_b9833ac6593e49c08e26f17836864ab8
+      quote: compute per-file HMAC-SHA256, chain them (prev_manifest_hmac), create a signed root manifest
+  - fact: The identity map was encrypted with the customer's public key and kept in a separate bucket path with stricter access.
+    evidence:
+    - document_id: dsid_b9833ac6593e49c08e26f17836864ab8
+      quote: write identity_map.csv, encrypt it with customer-provided public key, and place it in a separate bucket path with stricter ACLs
+  - fact: The bundle was delivered through a pre-signed S3 URL.
+    evidence:
+    - document_id: dsid_b9833ac6593e49c08e26f17836864ab8
+      quote: NovaBank accepted pre-signed S3 delivery
+  - fact: The answer must not describe the MonetaBank sampled snapshots with a Merkle root for anti-money-laundering review (a different bank
+      and request).
+    evidence: []
+  - fact: The answer must not describe the 72-hour incident export for an outside incident response firm, or its checksum mismatch (that is Peregrine
+      Health Systems).
+    evidence: []
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        **What was missing from the regular export**
+
+        - The cross-file ordering proof. The customer's last export could not prove ordering between batches [D1].
+        - The hash chain. The per-batch manifests had a sha256 but no prev_manifest_hmac key, and the feature flag 'export.hashchain' was false by default [D1]. The customer's manifest showed manifest_hmac as "<missing>", and the delivery log showed no manifest chain value for batch index 5 [D1].
+        - The identity map. The pseudonymization service stored maps in a secrets store with limited retention, and no export handler existed to create identity_map.csv [D1].
+
+        **What we put together and handed over**
+
+        - An ad-hoc offline evidence bundle for the requested 24-hour window. SRE generated NDJSON batches, computed a per-file HMAC-SHA256, chained them with prev_manifest_hmac, and created a signed root manifest using the evidence-signing key [D1].
+        - Delivery: the bundle was uploaded to a staging S3 bucket and shared through a pre-signed URL. NovaBank accepted pre-signed S3 delivery, and the URL was sent to the customer by secure email. The root manifest was signed with key id esig-2025-2 [D1].
+        - The identity map: we extracted the tenant mapping, wrote identity_map.csv, encrypted it with the customer's PGP public key, and placed it in a separate bucket path with stricter ACLs [D1].
+        - The customer confirmed receipt and the verification steps [D1].
+
+        The ticket records the offline job as completed on 2026-03-14 at 17:40, although the earlier estimated ETA was 2026-03-15 18:00 UTC [D1]. The documents do not say whether the bundle's contents were checked against the full 24-hour window beyond the job's completion record.
+      input_tokens: 7264
+      output_tokens: 1304
+      rupees: 0.1479
+      seconds: 6.27
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The regular export lacked a cross-file ordering proof. Its per-batch manifests had a sha256 but no prev_manifest_hmac, so batches could not be chained [D1]. The customer's manifest showed manifest_hmac as missing for one file sequence [D1]. The export also had no identity map linking pseudonymized IDs to customer identities [D1][D1].
+
+        Instead, Redwood ran an offline job for the 24-hour window. It generated NDJSON batches, computed a per-file HMAC-SHA256, and chained the files with prev_manifest_hmac [D1]. It signed a root manifest with the evidence-signing key esig-2025-2 [D1]. The bundle was uploaded to a staging S3 bucket and delivered by presigned URL via secure email [D1]. The customer confirmed receipt and verification steps [D1].
+
+        The identity_map.csv was extracted from the pseudonymization store and encrypted with NovaBank's PGP public key [D1]. It was placed in a separate bucket path with stricter ACLs [D1]. The requested file maps pseudonymized_id to customer_id and includes rotation epoch timestamps and key identifiers [D1].
+      input_tokens: 9892
+      output_tokens: 895
+      rupees: 0.1542
+      seconds: 4.35
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_026
+  question_type: basic
+  asker: natalie-chen
+  question: What did security ask for before agreeing to give on-call engineers short-lived access across AWS and Google Cloud?
+  gold_document_ids:
+  - dsid_d5900091a71146cf9f6dc2e37a1a6c9f
+  facts:
+  - fact: Security requires MFA and approvals.
+    evidence:
+    - document_id: dsid_d5900091a71146cf9f6dc2e37a1a6c9f
+      quote: require MFA + approvals
+  - fact: Security requires a justification per request that is stored with the token grant.
+    evidence:
+    - document_id: dsid_d5900091a71146cf9f6dc2e37a1a6c9f
+      quote: per-request justification that gets stored with the token grant
+  - fact: Security requires automatic revocation and periodic attestation for the roles created.
+    evidence:
+    - document_id: dsid_d5900091a71146cf9f6dc2e37a1a6c9f
+      quote: require automatic revocation and periodic attestation for roles created
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        Security (Niloufar Hosseini) said the high-level JIT approach was acceptable, but required:
+
+        - MFA [D1]
+        - Approvals [D1]
+        - A per-request justification, stored with the token grant [D1]
+        - Automatic revocation [D1]
+        - Periodic attestation for roles created [D1]
+
+        The thread also records a "security pre-approval" for staging, but it does not say what conditions that approval carried [D1]. The risk notes (no token lifetime over 1h, no cross-account role chaining, no creating new IAM principals through the proxy) are not attributed to Security in the document [D1].
+      input_tokens: 6762
+      output_tokens: 540
+      rupees: 0.1015
+      seconds: 3.12
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        Security said the approach was acceptable at a high level, but required these conditions [D1]:
+
+        - Multi-factor authentication (MFA) for requests [D1].
+        - Approvals for each request [D1].
+        - A per-request justification, stored with the token grant [D1].
+        - Automatic revocation of access [D1].
+        - Periodic attestation for roles that are created [D1].
+
+        Security later gave pre-approval for staging use [D1].
+      input_tokens: 11104
+      output_tokens: 462
+      rupees: 0.144
+      seconds: 2.46
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_027
+  question_type: intra_document_reasoning
+  asker: david-kim
+  question: What broke the automated deploys for some dedicated customers after the token translator release of March 8, how did we get them working
+    again, and what temporary exception still has to be taken back?
+  gold_document_ids:
+  - dsid_ea852798603e49708f06d4e236117566
+  facts:
+  - fact: The new strict claim sanitizer wrongly treated the 'redwood:' namespace as nonstandard and removed it.
+    evidence:
+    - document_id: dsid_ea852798603e49708f06d4e236117566
+      quote: The sanitizer incorrectly treated 'redwood:' namespace as nonstandard and removed it
+  - fact: Rolling token-translator back from v1.7.3 to v1.7.2 restored the deploys.
+    evidence:
+    - document_id: dsid_ea852798603e49708f06d4e236117566
+      quote: rolled back token-translator v1.7.3 to v1.7.2 for prod federation gateways
+  - fact: The temporary allowlist exceptions in the tenant accounts still have to be revoked.
+    evidence:
+    - document_id: dsid_ea852798603e49708f06d4e236117566
+      quote: Revoke temporary allowlist exceptions in tenant accounts
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The failures came from a March 8 release of the token translator. It turned on strict claim sanitization, which removed the "redwood:" namespaced claims that the federation gateway maps to AWS session tags [D4]. Customer account IAM role conditions then failed with AccessDenied for a missing required tag, such as user_env, so dedicated onboarding and deploys failed [D4]. CloudTrail shows MissingTag condition failures starting 2026-03-09T21:00Z [D4]. One engineer also noted that an org-policy tag-enforcement rollout on 2026-03-09 might be related, though it could be coincidental [D4].
+
+        Recovery happened in two steps:
+        - On 2026-03-11, SRE on call added a temporary allowlist exception to the tenant account role condition for affected tenants so emergency deploys could proceed [D4].
+        - On 2026-03-12 at 04:20Z, token-translator v1.7.3 was rolled back to v1.7.2 on the production federation gateways, which restored session tag propagation [D4]. A PR was then deployed that preserves the 'redwood:' namespace and adds an allowlist entry to the sanitizer, and tenant onboarding flows returned to green [D4].
+
+        The temporary exception still to be taken back is the allowlist exception added to the tenant account role condition for affected tenants. The documents say it must be reverted once the root cause is fixed [D4]. The follow-up is for Security Ops to revoke the temporary allowlist exceptions in tenant accounts and verify IAM logs show normal assume-role success [D4]. The documents do not state that this revocation has been completed.
+
+        The permanent fix is not yet shipped. A PR adds explicit preservation of the 'redwood:' and 'org:' namespaces with a unit test, and it will be released as v1.7.4 after QA [D4]. The documents do not record a date for that release.
+      input_tokens: 9220
+      output_tokens: 1210
+      rupees: 0.1639
+      seconds: 5.39
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The cause was a release of the token-translator service on 2026-03-08. That release enabled strict claim sanitization, which treated the 'redwood:' claim namespace as nonstandard and removed it. The 'redwood:env' and 'redwood:team' attributes were the source of the session tags user_env and team, so those tags were lost before the AWS AssumeRole call. Tenant role conditions requiring those tags then failed with AccessDenied [D1]. The errors showed as "Failed IAM condition: Missing required tag user_env" [D1]. CloudTrail MissingTag failures began at 2026-03-09T21:00Z [D1]. An org-policy tag-enforcement rollout on 2026-03-09 was noted as a possible coincident factor [D1].
+
+        Service was restored by rolling token-translator back from v1.7.3 to v1.7.2 on prod federation gateways at 2026-03-12T04:20Z. This restored session tag propagation [D1]. A PR was also deployed that preserves the 'redwood:' namespace and adds an allowlist entry to the sanitizer [D1]. Tenant onboarding flows returned to green [D1].
+
+        The temporary exception that still must be reverted is an allowlist exception that SRE on-call added to the tenant account role condition for affected tenants on 2026-03-11 at 09:04 to unblock emergency deploys. It must be reverted once the root cause is fixed [D1]. Security Ops is assigned to revoke it and check IAM logs for normal assume-role success [D1]. The permanent fix, v1.7.4 with explicit preservation of 'redwood:' and 'org:' namespaces and a tag-propagation unit test, is still pending QA and staged rollout [D1].
+      input_tokens: 11197
+      output_tokens: 990
+      rupees: 0.1733
+      seconds: 4.48
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_028
+  question_type: semantic
+  asker: marissa-cole
+  question: The security manager at a pharma client wants us to hold on to their encrypted application traces for longer than usual during a trial
+    period. How many days are they asking for?
+  gold_document_ids:
+  - dsid_107b696d98224f3d9d7bc276bb912a55
+  facts:
+  - fact: The client asks for a 180-day log hold.
+    evidence:
+    - document_id: dsid_107b696d98224f3d9d7bc276bb912a55
+      quote: requested a 180-day forensic log hold for encrypted application traces for a 3-month pilot window
+  answers:
+    before:
+      outcome: answered
+      text: They are asking for a 180-day forensic log hold for encrypted application traces, for a 3-month pilot window [D1]. The request is
+        for Novapharma's tenant, nov-pharma-prod-12 [D1].
+      input_tokens: 8106
+      output_tokens: 289
+      rupees: 0.1025
+      seconds: 2.02
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: Novapharma asked for a 180-day forensic log hold for encrypted application traces, covering a 3-month pilot window [D1]. The hold
+        applies to tenant nov-pharma-prod-12 and to production only; they excluded sandbox [D1]. Redwood would implement it as a tenant-scoped
+        TTL override behind a feature gate, which appends a lifecycle rule with PreserveUntil=180d for that tenant's objects. Global defaults
+        are not changed [D1]. Overrides above 90 days require a signed DocuSign exception addendum from legal [D1]. Revocation reverses the feature
+        flag and needs a signed legal confirmation that the exception is closed [D1].
+      input_tokens: 9885
+      output_tokens: 508
+      rupees: 0.1333
+      seconds: 2.6
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+- question_id: new_029
+  question_type: conflicting_info
+  asker: lauren-bishop
+  question: How many days can we keep the GPUs aside for NovusEdge while they finish signing?
+  gold_document_ids:
+  - dsid_f8695f6216664971b06c3a6cd0835142
+  facts:
+  - fact: The answer must state that the soft hold offered to NovusEdge is 45 days.
+    evidence:
+    - document_id: dsid_f8695f6216664971b06c3a6cd0835142
+      quote: we can offer a 45-day soft hold window starting 2029-12-20
+  - fact: If the 30-day window is mentioned, the answer must note that it was the earlier proposal and was replaced by the 45-day offer.
+    evidence:
+    - document_id: dsid_f8695f6216664971b06c3a6cd0835142
+      quote: 'Soft hold window: 30 days starting 2029-12-20'
+  - fact: The answer must not claim that the hold offered to the customer is 30 days.
+    evidence: []
+  - fact: The answer must not present the conversion times (72 hours or 5 business days) as the length of the hold.
+    evidence: []
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The documents support a 45-day hold. Lauren Bishop offered NovusEdge a 45-day soft hold window starting 2029-12-20 for up to 48 A100-equivalent GPUs [D1]. That followed Chris Martin's note that procurement can sign to a 45-day soft hold if Redwood guarantees a conversion SLA of 5 business days after signature [D1]. Earlier, Ben Carter had recommended a 30-day window starting 2029-12-20 [D1], but the later offer superseded it.
+
+        The documents do not confirm that NovusEdge accepted the 45-day window or that the hold was entered in the internal inventory system.
+      input_tokens: 7659
+      output_tokens: 579
+      rupees: 0.1133
+      seconds: 3.2
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: NovusEdge can have a 45-day soft hold, starting 2029-12-20 [D1]. Lauren Bishop offered this window on 12 Dec 2029 [D1]. It covers
+        up to 48 A100-equivalent GPUs [D1]. Ben Carter had first proposed 30 days, and Chris Martin then said procurement could sign to 45 days
+        [D1]. The offer still needs customer confirmation, which Lauren asked for by end of day the next day [D1].
+      input_tokens: 12513
+      output_tokens: 509
+      rupees: 0.1616
+      seconds: 2.81
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_030
+  question_type: intra_document_reasoning
+  asker: ben-carter
+  question: When the deal list for the August 2027 leadership review was closed, how many deals counted as committed and how many as pending,
+    and what was still outstanding for the two big-name wins when the list was being checked?
+  gold_document_ids:
+  - dsid_4b73843c36734a1a94df19806f3fcf2b
+  facts:
+  - fact: The final list had 6 committed deals and 3 pending deals.
+    evidence:
+    - document_id: dsid_4b73843c36734a1a94df19806f3fcf2b
+      quote: 'Committed: 6 deals; Pending: 3 with attached evidence requests'
+  - fact: ACME Analytics still needed SOC 2 evidence.
+    evidence:
+    - document_id: dsid_4b73843c36734a1a94df19806f3fcf2b
+      quote: ACME Analytics (need SOC2 evidence)
+  - fact: BrightPath's purchase order was expected on August 16.
+    evidence:
+    - document_id: dsid_4b73843c36734a1a94df19806f3fcf2b
+      quote: BrightPath (PO expected 8/16)
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        At the close of the August 2027 slate lock, 6 deals were committed and 3 were pending, each pending deal with an attached evidence request [D3].
+
+        The two big-name wins were ACME Analytics and BrightPath [D3]. Each had an open item:
+        - ACME Analytics still needed SOC2 evidence [D3].
+        - BrightPath's PO was expected on 8/16 [D3].
+        - Grace O'Connor also said she would confirm ACME's legal timing with legal early the following Monday [D3].
+
+        The documents do not say whether any of these items had been resolved by the time of the final lock.
+      input_tokens: 9554
+      output_tokens: 511
+      rupees: 0.1299
+      seconds: 2.9
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The final slate locked with 6 deals committed and 3 pending, each pending deal with an attached evidence request [D1].
+
+        The two big-name wins were ACME Analytics and BrightPath [D1]. When the list was being checked, the documents record these open items:
+        - ACME Analytics needed SOC2 evidence [D1].
+        - BrightPath's PO was expected on 8/16 [D1].
+        - Grace O'Connor planned to confirm ACME's legal timing with legal early Monday [D1]. The documents do not record the result.
+      input_tokens: 9412
+      output_tokens: 508
+      rupees: 0.1283
+      seconds: 2.86
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_031
+  question_type: project_related
+  asker: evelyn-hart
+  question: For the Lumina Health deal, who signs off the money on their side, what per-token prices did we quote them in July 2026, and what
+    discount and price protection did we approve that November for the reserved GPU commitment, on what conditions?
+  gold_document_ids:
+  - dsid_a1ccfcfeac6945d184676121e5cdc884
+  - dsid_558b16c0cf884d78922f1c256b85d13a
+  facts:
+  - fact: The economic buyer at Lumina Health is Anika Rao, the CFO.
+    evidence:
+    - document_id: dsid_558b16c0cf884d78922f1c256b85d13a
+      quote: 'Economic buyer: Anika Rao (CFO)'
+  - fact: The pilot tier (0-10M tokens a month) was quoted at $2,000 per 1M tokens.
+    evidence:
+    - document_id: dsid_558b16c0cf884d78922f1c256b85d13a
+      quote: 'Pilot (0–10M tokens/month): $2,000 per 1M tokens'
+  - fact: The production tier (10-50M tokens a month) was quoted at $1,000 per 1M tokens.
+    evidence:
+    - document_id: dsid_558b16c0cf884d78922f1c256b85d13a
+      quote: 'Production (10–50M tokens/month): $1,000 per 1M tokens'
+  - fact: The scale tier (50M+ tokens a month) was quoted at $850 per 1M tokens.
+    evidence:
+    - document_id: dsid_558b16c0cf884d78922f1c256b85d13a
+      quote: 'Scale (50M+ tokens/month): $850 per 1M tokens'
+  - fact: An 18% baseline discount was approved for the reserved commitment.
+    evidence:
+    - document_id: dsid_a1ccfcfeac6945d184676121e5cdc884
+      quote: comfortable approving an 18% baseline discount for Lumina
+  - fact: A one-time provisional haircut of up to 25% of the committed hours is allowed.
+    evidence:
+    - document_id: dsid_a1ccfcfeac6945d184676121e5cdc884
+      quote: One-time provisional haircut up to 25% allowed only if the index trigger
+  - fact: The haircut is allowed only if the 3-month trailing GPU spot index rises more than 15% and Lumina confirms the month in writing.
+    evidence:
+    - document_id: dsid_a1ccfcfeac6945d184676121e5cdc884
+      quote: (3-month trailing GPU spot >15%) is met and Lumina confirms in writing the month they want to exercise it
+  - fact: During haircut months the discount reverts to 12%.
+    evidence:
+    - document_id: dsid_a1ccfcfeac6945d184676121e5cdc884
+      quote: During haircut months discount reverts to 12%
+  - fact: The activation tranches and the allowed fallback model families must be listed in the SOW.
+    evidence:
+    - document_id: dsid_a1ccfcfeac6945d184676121e5cdc884
+      quote: Activation tranches and allowed fallback model families must be enumerated in the SOW
+  - fact: Repeated haircuts or an escrow arrangement need exec-level sign-off and count as a contract amendment.
+    evidence:
+    - document_id: dsid_a1ccfcfeac6945d184676121e5cdc884
+      quote: Any request for repeated haircuts or an escrow arrangement requires Exec-level sign-off and will be considered a contract amendment
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        **Lumina's economic buyer:** Anika Rao (CFO), anika.rao@luminahealth.ai [D2]. Marcus Patel (procurement@luminahealth.ai) is the finance/procurement lead and Dina Shah (Head of Product) is the product-led budget owner [D2].
+
+        **July 2026 per-token quote:** The indicative tiered pricing was:
+        - Tier A, Pilot (0–10M tokens/month): $2,000 per 1M tokens, an intro onboarding rate with limited burst [D2].
+        - Tier B, Production (10–50M tokens/month): $1,000 per 1M tokens [D2].
+        - Tier C, Scale (50M+ tokens/month): $850 per 1M tokens [D2].
+
+        Estimated monthly spend examples were $25k at 25M tokens, $40k at 40M tokens, and $68k for an 80M-token peak week. These were described as indicative, with final pricing dependent on latency SLO, retention settings, and whether a Dedicated pool or hosted service was needed [D2]. Lumina's own target had been $800–$1,200 per 1M tokens [D2].
+
+        **November 2026 discount and price protection:** Kimberly Park (VP Sales) approved an 18% baseline discount for Lumina's committed 60k GPU-hours/month, citing the strategic pilot and expansion signals [D1]. Finance can approve up to 16% alone, so anything above that needed VP approval [D1].
+
+        The approved price protection was a one-time provisional haircut of up to 25% of committed hours [D1]. Kimberly's conditions for it were:
+        1. It is allowed only if the index trigger (3-month trailing GPU spot index above 15%) is met, and Lumina confirms in writing the month it wants to exercise it [D1].
+        2. During haircut months the discount reverts to 12%, under a documented formula [D1].
+        3. The activation tranches and allowed fallback model families must be listed in the SOW, with legal locking the model family names [D1].
+        4. Any request for repeated haircuts or an escrow arrangement needs Exec-level sign-off and is treated as a contract amendment [D1].
+
+        Any change to the discount during the term also requires a contract amendment via DocuSign [D1]. Jonas Weber was to draft the clause language, and Kimberly would sign off in writing once it was drafted [D1]. The documents do not show the final signed SOW or a Lumina-side sign-off on the November terms.
+      input_tokens: 7982
+      output_tokens: 1494
+      rupees: 0.1658
+      seconds: 6.25
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        Who signs off the money on Lumina's side: Anika Rao, CFO, is the economic buyer who signs off the budget and contract [D3]. Marcus Patel (procurement) owns invoicing, PO and contract routing, and Dina Shah (Head of Product) is the product-led budget owner [D3].
+
+        July 2026 per-token prices quoted [D3]:
+        - Tier A, Pilot (0–10M tokens/month): $2,000 per 1M tokens, an intro onboarding rate with limited burst.
+        - Tier B, Production (10–50M tokens/month): $1,000 per 1M tokens.
+        - Tier C, Scale (50M+ tokens/month): $850 per 1M tokens.
+        - These were indicative, and final pricing would reflect latency SLO, retention settings, and whether Lumina needed a Dedicated pool or hosted service [D3].
+
+        November 2026 approval for the reserved GPU commitment [D1]:
+        - Discount: Kimberly Park, VP Sales, approved an 18% baseline discount off list for the committed 60k GPU-hours/month [D1]. Finance's delegated authority only covered up to 16%, so the higher figure needed VP approval [D1].
+        - Provisional haircut: a one-time haircut of up to 25% of committed hours [D1]. It applies only if the 3-month trailing GPU spot index rises more than 15%, and only if Lumina confirms in writing the month it wants to exercise it [D1].
+        - Discount during haircut months: it reverts to 12%, under a documented formula [D1].
+        - Other conditions: activation tranches and allowed fallback model families must be listed in the SOW [D1]. Any repeated haircut or escrow arrangement needs Exec-level sign-off and counts as a contract amendment [D1].
+        - Status: Jonas Weber is to draft the clause language, and Kimberly Park will sign off in writing once it is drafted [D1].
+      input_tokens: 9983
+      output_tokens: 1509
+      rupees: 0.1881
+      seconds: 6.66
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_032
+  question_type: basic
+  asker: hannah-schmitt
+  question: What has to be in place before we go back to Maven Health Systems, and when should that be?
+  gold_document_ids:
+  - dsid_f9830f3318ee4339b8d78ecb53a48109
+  facts:
+  - fact: Before re-engaging there must be funding approval, an identified executive sponsor and agreement on the HSM/KMS terms.
+    evidence:
+    - document_id: dsid_f9830f3318ee4339b8d78ecb53a48109
+      quote: Funding approval + exec sponsor identified + agreement on HSM/KMS terms
+  - fact: The time to re-engage is after the Q3 funding cycle.
+    evidence:
+    - document_id: dsid_f9830f3318ee4339b8d78ecb53a48109
+      quote: Re-engage after Q3 funding cycle
+  - fact: We should first provide an updated security FAQ and HSM integration notes.
+    evidence:
+    - document_id: dsid_f9830f3318ee4339b8d78ecb53a48109
+      quote: after providing an updated security FAQ + HSM integration notes
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        Before going back to Maven Health Systems, the documents list these conditions:
+
+        - Funding approval, an executive sponsor identified, and agreement on HSM/KMS terms [D1].
+        - Security and budget conditions changed. The account is paused until these change [D1].
+        - Procurement would not sign off without additional legal terms and SOC3/ISO evidence [D1].
+        - The customer's security requirements, including the on-prem appliance and HSM integration, must be addressed. The customer had asked for an ironclad KMS story and on-site auditability [D1].
+        - Success criteria for a proof of concept must be agreed. The POC never started because the parties could not align on them [D1].
+
+        Suggested touchpoints before or at re-engagement are a tailored security FAQ, a one-pager on HSM integration, and a low-cost POC offer for a Q4 re-evaluation [D1]. Internal preparation includes a Q4 low-cost on-prem pilot option, an HSM/PHI playbook for Enablement, and ISO/SOC artifacts prepared in advance [D1].
+
+        Timing: the documents recommend checking back after the Q3 budget review, or re-engaging after the Q3 funding cycle if security and budget have changed, with a Q4 re-evaluation [D1]. The documents do not give an exact date for the Q3 review or the Q4 re-evaluation.
+      input_tokens: 5965
+      output_tokens: 1299
+      rupees: 0.1337
+      seconds: 5.98
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported:
+        - Success criteria for a proof of concept must be agreed (given as a listed condition; the document records it only as a past blocker)
+        - SOC3/ISO evidence and legal terms as a listed condition (only a past blocker)
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported:
+        - 'the documents list these conditions: ... Success criteria for a proof of concept must be agreed'
+    after:
+      outcome: answered
+      text: |-
+        Before going back to Maven Health Systems, these need to be in place:
+
+        - Funding approval. The budget freeze stalled the deal, so funding must be approved [D1].
+        - An executive sponsor. The internal champion moved teams, so an exec sponsor must be identified [D1].
+        - Agreement on HSM/KMS terms. Security required dedicated HSM integration, so these terms must be agreed [D1].
+        - Agreement on POC success criteria and resourcing. The POC never started because the two sides could not agree on these [D1].
+        - Legal terms and SOC3/ISO evidence. Procurement would not sign off without these [D1].
+        - An updated security FAQ and HSM integration notes, plus a one-pager on HSM integration. These are the recommended touchpoints to send first [D1].
+        - A low-cost on-prem POC offer for re-evaluation, which the documents propose as a Q4 pilot SKU [D1].
+
+        Timing: re-engage after the Q3 budget review or funding cycle, for a Q4 re-evaluation [D1].
+      input_tokens: 7231
+      output_tokens: 1097
+      rupees: 0.1365
+      seconds: 4.94
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported:
+        - Agreement on POC success criteria and resourcing needs to be in place (only a past blocker in the document)
+        - Legal terms and SOC3/ISO evidence need to be in place (only a past blocker)
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported:
+        - 'these need to be in place: ... Agreement on POC success criteria and resourcing'
+- question_id: new_033
+  question_type: semantic
+  asker: priyom-das
+  question: For the call-center software maker with telecom and retail clients, whose agents must see where every suggested line came from, what
+    pass marks were set for the trial?
+  gold_document_ids:
+  - dsid_b5afa19c4248455ba398e17a986e6529
+  facts:
+  - fact: p95 latency must be below 250 ms.
+    evidence:
+    - document_id: dsid_b5afa19c4248455ba398e17a986e6529
+      quote: 'Acceptance criteria: p95 latency <250ms'
+  - fact: A citation must be present on 98% of the answers that come from the knowledge base.
+    evidence:
+    - document_id: dsid_b5afa19c4248455ba398e17a986e6529
+      quote: per-answer citation present for 98% of KB-sourced answers
+  - fact: The hallucination rate must be below 3% on the evaluation prompt set.
+    evidence:
+    - document_id: dsid_b5afa19c4248455ba398e17a986e6529
+      quote: hallucination rate <3% on evaluation prompt set
+  - fact: The legal DPA must be signed or its comments closed.
+    evidence:
+    - document_id: dsid_b5afa19c4248455ba398e17a986e6529
+      quote: legal DPA signed or comments closed
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The customer is Protean Customer Matrix [D1]. Its trial acceptance criteria were:
+
+        - p95 latency under 250ms [D1]
+        - Per-answer citation present for 98% of KB-sourced answers [D1]
+        - Hallucination rate under 3% on the evaluation prompt set [D1]
+        - Legal DPA signed or comments closed [D1]
+
+        The documents also list a cold-call fallback target of under 600ms, but they present it as an acceptable fallback latency rather than a pass mark [D1].
+      input_tokens: 8231
+      output_tokens: 439
+      rupees: 0.1119
+      seconds: 2.56
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The trial's acceptance criteria, which are the pass marks, are in [D2]:
+        - Agent-assist p95 latency under 250ms [D2].
+        - Per-answer citation present for at least 98% of knowledge-base-sourced answers [D2].
+        - Hallucination rate under 3% on the evaluation prompt set [D2].
+        - Legal DPA signed or DPA comments closed [D2].
+
+        These are criteria for the planned POC, not results. The document does not state how the citation and hallucination rates are measured beyond the evaluation prompt set [D2].
+      input_tokens: 9117
+      output_tokens: 502
+      rupees: 0.1248
+      seconds: 2.73
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_034
+  question_type: basic
+  asker: stephanie-nguyen
+  question: How did we do against the incumbent on machine-readable orders in the Hightower Commerce AI trial, what kept going wrong in our output,
+    and when and with what proof should we try again?
+  gold_document_ids:
+  - dsid_7dd113a866bb480d901144f5008687ef
+  facts:
+  - fact: Redwood passed about 71% of the structured-output tests against 93% for the incumbent.
+    evidence:
+    - document_id: dsid_7dd113a866bb480d901144f5008687ef
+      quote: Redwood baseline 71% pass vs incumbent 93% on canonical test set
+  - fact: The failures were malformed arguments, extra filler text inside JSON and missing required keys (sku, qty).
+    evidence:
+    - document_id: dsid_7dd113a866bb480d901144f5008687ef
+      quote: malformed args, extra filler text inside JSON blobs, missing required keys (sku, qty)
+  - fact: We should prepare a focused mini-POC that shows more than 90% structured-output pass.
+    evidence:
+    - document_id: dsid_7dd113a866bb480d901144f5008687ef
+      quote: Prepare a focused mini-POC showing >90% structured-output pass on canonical set
+  - fact: The account should be re-opened in Q3 2026.
+    evidence:
+    - document_id: dsid_7dd113a866bb480d901144f5008687ef
+      quote: Re-open in Q3 2026
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        **Result against the incumbent:** Redwood trailed on machine-readable order intents. On the canonical pass/fail structured-output suite (2025-12-15), Redwood's baseline passed 71% versus 93% for the incumbent (OpenAI) [D1]. The customer's PM put it as "93% parseable order-intents from incumbents, Redwood returned ~71% on same prompts" [D1].
+
+        **What went wrong in our output:**
+        - Tool calls failed when the model returned malformed arguments [D1].
+        - Outputs contained extra filler text inside JSON blobs and were missing required keys such as sku and qty [D1].
+        - These failures caused 5 live errors in integration tests [D1].
+        - Behavior was brittle on longer turn histories [D1].
+        - Prompt engineering and partial KV caching improved results but did not reach parity [D1].
+        - Related support tickets are RID-7421 (tool-call bug report) and RID-7689 (structured output regression) [D1].
+
+        **Outcome:** The account is closed-lost. Hightower chose to stay with the incumbent because of stability and a budget freeze on migration [D1][D1]. The champion, Senior PM Elise Ramos, moved to another initiative [D1].
+
+        **When and with what proof to try again:** The recommended plan is to re-open in Q3 2026, after product fixes and once a new champion is identified [D1]. Before re-engaging, the team should:
+        1. Track product fixes for structured output and tool calling, with SRE and Model teams owning this [D1].
+        2. Prepare a focused mini-POC showing more than 90% structured-output pass on the canonical set [D1].
+
+        The documents do not say what proof, if any, Hightower requires beyond that pass rate, or whether the budget freeze has lifted. Hightower's finance paused procurement unless there is clear ROI within 6 months [D1]. The security review was also still open, with the CISO requesting a SOC2 report and HSM/KMS details [D1].
+      input_tokens: 6835
+      output_tokens: 1044
+      rupees: 0.1294
+      seconds: 5.06
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        We scored 71% against the incumbent's 93% on structured-output pass rate, in the final POC demo on 2025-12-15 [D1]. The canonical test set was the measure. The PM put it as 93% parseable order-intents from the incumbent versus about 71% from Redwood on the same prompts, and said that gap broke their orchestration [D1].
+
+        Several failures caused the gap:
+        - Tool calls failed when the model returned malformed arguments. This was first noted on 2025-11-24 [D1].
+        - Outputs had extra filler text inside JSON blobs and missed required keys, such as sku and qty [D1].
+        - These failures caused 5 live errors in integration tests [D1].
+        - Output was brittle on longer turn histories [D1].
+        - Prompt engineering and partial KV caching improved results but did not reach parity [D1].
+        - The issues were logged as support tickets RID-7421 (tool-call bug) and RID-7689 (structured output regression) [D1].
+
+        The account is now closed-lost. The recommended path is to re-open in Q3 2026 [D1]. Three things must come first:
+        - Product fixes for structured output and tool calling, tracked by the SRE and model teams [D1].
+        - A focused mini-POC showing more than 90% structured-output pass on the canonical set [D1].
+        - A new champion identified to replace Elise Ramos [D1].
+      input_tokens: 7704
+      output_tokens: 1091
+      rupees: 0.1412
+      seconds: 5.14
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_035
+  question_type: basic
+  asker: sonia-bhandari
+  question: How do you point the Go sample for a retrieval agent at a private deployment, and which two settings did the reviewer want it to show
+    by default?
+  gold_document_ids:
+  - dsid_0e7c27a3895245cfbc1cf12ebb8c5022
+  facts:
+  - fact: For a private deployment, set REDWOOD_API_HOST and REDWOOD_API_KEY.
+    evidence:
+    - document_id: dsid_0e7c27a3895245cfbc1cf12ebb8c5022
+      quote: To run against a private deployment set REDWOOD_API_HOST and REDWOOD_API_KEY accordingly
+  - fact: The flags should be simplified so that only API_KEY and INDEX_PATH are surfaced by default.
+    evidence:
+    - document_id: dsid_0e7c27a3895245cfbc1cf12ebb8c5022
+      quote: surface only API_KEY and INDEX_PATH by default
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        To point the Go sample at a private deployment, set the REDWOOD_API_HOST and REDWOOD_API_KEY environment variables. [D1]
+
+        The reviewer, Diego Morales, asked that main.go surface only API_KEY and INDEX_PATH by default instead of many flags. [D1] The author then consolidated the flags into an ENV-first pattern. [D1] The documents do not explicitly say that API_KEY and INDEX_PATH are the environment variable names, and they name REDWOOD_API_KEY elsewhere, so the exact variable name for INDEX_PATH is not confirmed.
+      input_tokens: 6668
+      output_tokens: 474
+      rupees: 0.097
+      seconds: 2.59
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        To point the Go RAG agent sample at a private deployment, set the environment variables REDWOOD_API_HOST and REDWOOD_API_KEY. The example defaults to the hosted API, and these variables are the configuration for private endpoints [D1].
+
+        The reviewer, Diego Morales, asked that main.go surface only API_KEY and INDEX_PATH by default. The author consolidated the flags into an ENV-first pattern to address this [D1].
+      input_tokens: 11441
+      output_tokens: 356
+      rupees: 0.1419
+      seconds: 2.15
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_036
+  question_type: semantic
+  asker: sara-al-masri
+  question: We are adding a gatekeeper that refuses customers' encryption keys when they are used outside the places the customer allows. What
+    happens to existing customers in the first weeks, how is real blocking turned on, in what order does it reach everybody, and how often is
+    its own signing key replaced?
+  gold_document_ids:
+  - dsid_2541bb24d3e84db2b28545f2ec15a598
+  facts:
+  - fact: Existing tenants first get a two-week shadow evaluation in which violations are logged but not enforced.
+    evidence:
+    - document_id: dsid_2541bb24d3e84db2b28545f2ec15a598
+      quote: two-week shadow evaluation period during which violations are logged but not enforced
+  - fact: Enforcement is toggled per tenant through the Console or migration scripts.
+    evidence:
+    - document_id: dsid_2541bb24d3e84db2b28545f2ec15a598
+      quote: enforcement can be toggled per-tenant via the Console or migration scripts
+  - fact: The rollout order is internal customers, then beta tenants, then all tenants.
+    evidence:
+    - document_id: dsid_2541bb24d3e84db2b28545f2ec15a598
+      quote: internal customers -> beta tenants -> all tenants
+  - fact: The signing key is rotated every 90 days by default.
+    evidence:
+    - document_id: dsid_2541bb24d3e84db2b28545f2ec15a598
+      quote: rotation interval default is 90 days
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The documents do not describe a gatekeeper that refuses customer encryption keys used outside allowed locations, so I cannot answer the rollout or key-replacement questions as asked. The closest material is partial:
+
+        - Customer rollout of a gatekeeper: D6 describes a Sovereign Routing Gatekeeper for EU-only residency. It is a routing policy tool, not a key-usage blocker. It planned a dry-run that shows customers mismatches before enforcement [D6]. It also planned a canary and dry-run configuration for three pilot customers [D6], and PM prioritized AcmeHealth and FinLedger [D6]. The documents do not give enforcement dates or the order in which all customers would be switched to real blocking.
+
+        - Staged rollout in D7: D7 describes a dry-run stage, a canary with internal tenants in Week 3, opt-in HSM-signed exports for pilot customers in Week 4, and default-enabled KMS-signed exports for all tenants in Week 6 [D7]. These dates apply to signed audit exports, not to blocking key use, and the Week 1 detail is cut off.
+
+        - Replacement of the gatekeeper's own signing key: The documents do not give a rotation frequency for it. D7 requires that HSM signing keys stay in the HSM and that signing calls carry only minimal payload [D7]. D6 lists HMAC-signed policy versions for runtime verification as a pending security review [D6]. D5 notes that Security requested a KMS key rotation policy, with no cadence given [D5].
+
+        - Related but different: ADR-008 sets key rotation for customer envelope-encryption keys. Hosted/Dedicated rotate quarterly by default, and Private uses a dual-decrypt window of 14–30 days recommended [D4]. This applies to customer KEKs, not to the gatekeeper's signing key.
+
+        To answer fully, the documents needed are the gatekeeper's key-usage enforcement design, its rollout plan with dates and customer order, and the signing-key rotation policy.
+      input_tokens: 8127
+      output_tokens: 1680
+      rupees: 0.1774
+      seconds: 8.06
+      readings:
+      - right: false
+        borderline: false
+        padding: true
+        missing:
+        - two-week shadow evaluation, logged not enforced
+        - enforcement toggled per tenant via Console or migration scripts
+        - internal, then beta, then all tenants
+        - signing key rotated every 90 days
+        unsupported:
+        - The documents do not describe a gatekeeper that refuses customer encryption keys used outside allowed locations
+        - The documents do not give a rotation frequency for it
+    after:
+      outcome: not_found
+      text: I couldn't find that in what you can read.
+      input_tokens: 12157
+      output_tokens: 252
+      rupees: 0.144
+      seconds: 1.76
+      readings:
+      - right: false
+        borderline: false
+        padding: false
+        missing:
+        - two-week shadow evaluation, logged not enforced
+        - enforcement toggled per tenant via Console or migration scripts
+        - internal, then beta, then all tenants
+        - signing key rotated every 90 days
+        unsupported: []
+- question_id: new_037
+  question_type: basic
+  asker: thomas-baird
+  question: What does the build check for prompt sets that pass or fail depending on the random seed do at each of its stages, and how long do
+    the first rollout and the middle stage last by default?
+  gold_document_ids:
+  - dsid_6104325e20f54009a1476498089457a8
+  facts:
+  - fact: In observe mode the gate collects extra seed samples.
+    evidence:
+    - document_id: dsid_6104325e20f54009a1476498089457a8
+      quote: Observe collects extra seed samples
+  - fact: In attenuate mode it applies a temporary soft-fail that does not block merges but flags the SLO.
+    evidence:
+    - document_id: dsid_6104325e20f54009a1476498089457a8
+      quote: attenuate applies a temporary soft-fail (doesn't block merges but flags the SLO)
+  - fact: In quarantine mode it blocks and opens a ticket if the instability persists across windows.
+    evidence:
+    - document_id: dsid_6104325e20f54009a1476498089457a8
+      quote: quarantine blocks and opens a ticket if instability persists across windows
+  - fact: The early rollout is observe-only for two weeks.
+    evidence:
+    - document_id: dsid_6104325e20f54009a1476498089457a8
+      quote: early rollout is observe-only for two weeks
+  - fact: The default attenuate window is 3 days.
+    evidence:
+    - document_id: dsid_6104325e20f54009a1476498089457a8
+      quote: Updated gates.yaml defaults to 3-day attenuate window
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        The prompt-set check described here is the Adaptive Query Tenacity gate in D1. It measures cross-seed variance, and its three modes behave as follows:
+
+        - Observe: the gate collects extra seed samples. Each flagged prompt set gets targeted re-sampling with stratified seed sets rather than a full re-eval [D1].
+        - Attenuate: the gate applies a temporary soft-fail. It does not block merges but flags the SLO [D1].
+        - Quarantine: the gate blocks and opens a ticket if instability persists across windows [D1].
+
+        Default durations:
+
+        - First rollout (Stage 1, observe-only): two weeks for the default teams, while telemetry and false-positive rates are collected [D1].
+        - Middle stage (Stage 2, attenuate): the documents do not give a stage length. They do give a default attenuate window of 3 days, which Liam O'Connor recommended and Maya Chen set in gates.yaml [D1]. The documents do not say whether this window is the same as the length of Stage 2.
+      input_tokens: 9319
+      output_tokens: 957
+      rupees: 0.1514
+      seconds: 4.28
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The check is the Adaptive Query Tenacity CI gate, which flags prompt sets whose pass/fail results vary across random seeds [D1].
+
+        At each stage:
+        - Observe: the gate collects extra seed samples [D1]. In the first rollout, it runs in observe-only mode for default teams and collects telemetry and false-positive rates [D1].
+        - Attenuate: the gate applies a temporary soft-fail. It does not block merges, but it flags the SLO [D1].
+        - Quarantine: the gate blocks and opens a ticket if instability persists across windows [D1].
+
+        The first rollout stage (observe-only) lasts two weeks by default [D1]. The middle stage (attenuate) has a default attenuate window of 3 days [D1]. The documents do not state a duration for the middle stage itself, so the 3-day figure is the attenuate window.
+      input_tokens: 11700
+      output_tokens: 812
+      rupees: 0.1691
+      seconds: 3.87
+      readings:
+      - right: true
+        borderline: true
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_038
+  question_type: intra_document_reasoning
+  asker: kenji-nakamura
+  question: For the new pictures on our developer getting-started pages, what format and size limit applies to the moving one that shows an answer
+    streaming in, what replaces it in emails, and how many still images are needed?
+  gold_document_ids:
+  - dsid_afd48996b6fa44fd8eb842fa28fd82e7
+  facts:
+  - fact: The streaming animation is a Lottie file of at most 50KB.
+    evidence:
+    - document_id: dsid_afd48996b6fa44fd8eb842fa28fd82e7
+      quote: One 400px-wide Lottie animation (<=50KB) demonstrating streaming token pulse
+  - fact: The fallback for email clients is an APNG.
+    evidence:
+    - document_id: dsid_afd48996b6fa44fd8eb842fa28fd82e7
+      quote: fallback APNG for email clients
+  - fact: Six static SVG illustrations are needed.
+    evidence:
+    - document_id: dsid_afd48996b6fa44fd8eb842fa28fd82e7
+      quote: Set of 6 static SVG illustrations (3 primary flows x 2 theme variants)
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        For the streaming animation on the Quickstart pages, the main source is D4. It calls for one 400px-wide Lottie animation of 50KB or less that demonstrates the streaming token pulse [D4]. Engineering also requires a fallback APNG for email clients [D4]. The PNG fallbacks for email newsletters replace the Lottie there [D4].
+
+        For still images, D4 calls for a set of 6 static SVG illustrations, covering 3 primary flows in 2 theme variants (light and dark) [D4]. D4 also specifies PNG fallbacks for email newsletters [D4].
+
+        Other tickets give different counts for the same pages. D2 asks for 6 static screenshots in light and dark variants, plus 2 Lottie JSON files [D2]. D1 asks for 7 PNG or JPEG screenshots exported at 2x for 1200px width, and it does not include an animation [D1]. D6 asks for three PNG and SVG screenshot variations, and it says the streaming state should use a blue pulse rather than an animated GIF [D6]. The documents do not say which of these sets governs the getting-started pages.
+      input_tokens: 7022
+      output_tokens: 1011
+      rupees: 0.1296
+      seconds: 4.78
+      readings:
+      - right: true
+        borderline: true
+        padding: true
+        missing: []
+        unsupported:
+        - The PNG fallbacks for email newsletters replace the Lottie there
+      - right: false
+        borderline: true
+        padding: true
+        missing:
+        - 'does not settle on six static SVGs: says the documents do not say which set governs'
+        unsupported:
+        - The PNG fallbacks for email newsletters replace the Lottie there
+    after:
+      outcome: answered
+      text: |-
+        The moving image is the streaming token pulse, a Lottie animation. It is one 400px-wide Lottie file, capped at 50KB, and it shows the streaming token pulse [D5]. Kickoff chose Lottie to keep the Console hero under 50KB [D5]. For email clients, the fallback is an APNG [D5].
+
+        Still images for the docs pages: six static SVG illustrations, covering three primary flows in two theme variants [D5]. The three flows are API key creation and safe copy, streaming response visualization, and tool-call handshake [D5]. PNG fallbacks are used for email newsletters [D5].
+
+        These are planned deliverables in ticket D5, not yet confirmed as finished [D5].
+      input_tokens: 7412
+      output_tokens: 964
+      rupees: 0.1313
+      seconds: 4.65
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_039
+  question_type: basic
+  asker: kaitlyn-nguyen
+  question: In the plan to keep usage analytics inside the regions each customer allows, where will the data be cleaned up, for which customers,
+    how much delay may that add per event, and who takes part in the first phase?
+  gold_document_ids:
+  - dsid_2b6fd034bd7543fab100fbe0c5f80159
+  facts:
+  - fact: Tenants with residency requirements get ingestion-side transforms (Option A).
+    evidence:
+    - document_id: dsid_2b6fd034bd7543fab100fbe0c5f80159
+      quote: 'Chosen: Option A for residency-compliant tenants'
+  - fact: Central transforms are retained for tenants without residency requirements.
+    evidence:
+    - document_id: dsid_2b6fd034bd7543fab100fbe0c5f80159
+      quote: central transforms retained for non-residency tenants
+  - fact: The transform should add less than 12 ms p50 per event to the ingestion path.
+    evidence:
+    - document_id: dsid_2b6fd034bd7543fab100fbe0c5f80159
+      quote: per-event transform adds <12ms p50 to ingestion path
+  - fact: The first phase has 3 internal tenants and 2 pilot customers.
+    evidence:
+    - document_id: dsid_2b6fd034bd7543fab100fbe0c5f80159
+      quote: choose 3 internal tenants + 2 pilot customers
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        **Where the cleanup happens:** The redaction and transform step runs in the stream processor at ingestion, inside the regional pipeline. Raw events from single-region tenants stay in that region only [D1]. Ingestion-side transforms are used for residency-compliant tenants, and central transforms are kept for non-residency tenants [D1].
+
+        **Which customers:** Ingestion-side processing applies to tenants with residency restrictions, meaning tenants whose allowed_regions list is limited [D1]. Phase 3 cuts over tenants with strict residency flags first, and other tenants can opt in [D1]. Phase 1 is a canary of 3 internal tenants and 2 pilot customers, but the documents do not name them [D1].
+
+        **Added delay per event:** The acceptance target is less than 12ms added per event at p50 for common payload sizes [D1]. A local benchmark of the prototype tokenization adapter measured about 8ms median overhead [D1]. The documents do not give a production measurement, and the cost delta is listed as something still to be quantified [D1].
+
+        **Who takes part in Phase 1:**
+        - Liam O'Connor: finalizing the transform SDK and registering the tokenization adapter [D1][D1 next steps]. He also implemented the residency service skeleton and unit tests [D1].
+        - Aisha Khan: building the residency policy service skeleton and CI mocks; she also drafted the ticket [D1].
+        - Sanjay Patel: building the E2E test harness and standing up eu-west-1 and us-west-2 staging clusters for canary testing, with an estimated canary infra cost of about $2k [D1].
+        - Compliance (R. Muller) requested data flow diagrams for tokenization keys and emergency access procedures [D1]. A security review is required before any pilot uses real customer data [D1].
+        - The design review (M. Chen) approved the materialized view schema [D1].
+      input_tokens: 6062
+      output_tokens: 1260
+      rupees: 0.1327
+      seconds: 5.37
+      readings:
+      - right: true
+        borderline: true
+        padding: true
+        missing: []
+        unsupported:
+        - 'Who takes part in Phase 1: Liam O''Connor, Aisha Khan, Sanjay Patel, Compliance, design review (the document gives these as ticket
+          work owners and reviewers, not Phase 1 participants)'
+      - right: true
+        borderline: true
+        padding: true
+        missing: []
+        unsupported:
+        - 'Who takes part in Phase 1: Liam O''Connor, Aisha Khan, Compliance, M. Chen (the document does not name them as Phase 1 participants)'
+    after:
+      outcome: answered
+      text: |-
+        The cleanup happens in the pipeline's transform and redact step, which applies each tenant's redaction profile at ingestion time [D1]. Raw events go to the closest regional ingestion fleet, so the cleanup runs in that region [D1]. Tokenization uses a token service backed by customer KMS keys when needed [D1].
+
+        It applies to tenants with residency restrictions. The design chose ingestion-side transforms for residency-compliant tenants, and central transforms remain for non-residency tenants [D1]. Phase 3 cuts over tenants with strict residency flags, and other tenants get an opt-in flag [D1].
+
+        The design target is under 12ms added per event at p50 for common payload sizes [D1]. A local benchmark of the prototype measured about 8ms median overhead [D1]. The cost delta is still to be quantified [D1].
+
+        Phase 1, which is planned, is a canary deployed to eu-west-1 [D1]. It includes 3 internal tenants and 2 pilot customers [D1]. Sanjay Patel plans staging clusters in eu-west-1 and us-west-2 for canary testing [D1].
+      input_tokens: 9907
+      output_tokens: 1011
+      rupees: 0.1606
+      seconds: 4.73
+      readings:
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+      - right: true
+        borderline: false
+        padding: false
+        missing: []
+        unsupported: []
+- question_id: new_040
+  question_type: semantic
+  asker: jamal-pierce
+  question: When we work out how many graphics cards the public API needs in our busiest regions, what monthly growth and what safety margin on
+    top of it do we assume?
+  gold_document_ids:
+  - dsid_9dba1aa81c9949eab660a4189a8eba03
+  facts:
+  - fact: Planning assumes 12% growth per month (g = 1.12).
+    evidence:
+    - document_id: dsid_9dba1aa81c9949eab660a4189a8eba03
+      quote: use g = 1.12 (12% month-over-month sensitive customers)
+  - fact: The headroom factor for Tier-1 regions is 1.45.
+    evidence:
+    - document_id: dsid_9dba1aa81c9949eab660a4189a8eba03
+      quote: 'Tier-1 regions (NA-west, NA-east, EU-west): HF = 1.45'
+  answers:
+    before:
+      outcome: answered
+      text: |-
+        For the busiest regions, the hosted API capacity playbook assumes 12% monthly growth and a 1.45x headroom factor. [D2]
+
+        - **Growth:** The playbook uses a growth multiplier of g = 1.12 for Q4 planning, described as 12% month-over-month for sensitive customers. Its cheat sheet repeats g = 1.12 per month as the growth assumption for the next quarter, to be adjusted per product signals. [D2]
+        - **Safety margin:** Tier-1 regions (NA-west, NA-east, EU-west) get a headroom factor of HF = 1.45, the target for the public multi-tenant SLA. Provisioned capacity is required tokens per second multiplied by HF. [D2]
+        - **Utilization cap:** Separately, GPU counts are divided by a target utilization scaling factor of 0.72, which caps steady-state utilization at about 72% to leave thermal and autoscale headroom. [D2]
+
+        A worked example for NA-east uses 4,800,000 tokens/sec observed, times 1.12 (5,376,000), times 1.45 (7,795,200), giving 493 H100s at an effective 15,840 tokens/sec per GPU. [D2]
+
+        The May 14 ops readout uses a different horizon: a 7-day forecast that assumes +10% baseline growth. It does not state a monthly growth rate or a headroom factor. [D1]
+      input_tokens: 7731
+      output_tokens: 781
+      rupees: 0.1249
+      seconds: 3.81
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
+    after:
+      outcome: answered
+      text: |-
+        The busiest regions are the Tier-1 regions: NA-west, NA-east and EU-west [D1].
+
+        The planning growth assumption is 12% month-over-month, used for Q4 planning because of sensitive customers [D1].
+
+        The safety margin is a headroom factor of 1.45 for Tier-1 regions, set for the public multi-tenant SLA [D1].
+
+        To get the GPU count, multiply the trailing 30-day 95th percentile tokens/sec by 1.12 for required tokens/sec, then by 1.45 for provisioned tokens/sec [D1]. Divide that by the GPU's usable throughput times 0.72, which caps steady-state utilization to leave room for thermal and autoscale headroom, and round up [D1]. Round the result to rack increments during procurement [D1].
+
+        For example, NA-east with a 4.8 million tokens/sec December peak needs 493 H100 GPUs [D1].
+      input_tokens: 10992
+      output_tokens: 948
+      rupees: 0.1688
+      seconds: 4.43
+      readings:
+      - right: true
+        borderline: false
+        padding: true
+        missing: []
+        unsupported: []
