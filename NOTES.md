@@ -744,6 +744,25 @@ docker exec company-search-db psql -U postgres -d company_search -c "WITH found 
 
 The two cut-offs were chosen after seeing this table, so that a domain with many services counts and a single name does not.
 
+**An address without `//`** (24 Dec, after the review): `evil.example/?d=9` stayed in an answer, and is now cut unless a given document holds exactly this one. None of the
+1,450 saved answers has such an address, so none changes. 394 of the 8,000 documents do, such as `github.com/...` and `kubernetes.io/...`, so ordinary text would be lost without that exception.
+**Limit:** one that is glued to other text, as in `image=ghcr.io/redwood/qo`, is still cut, and so is one that the model puts together itself (`Node.js/React`).
+
+```powershell
+uv run python -c "
+import psycopg, yaml
+from pathlib import Path
+from company_search.answer import BARE_ADDRESS
+from company_search.run_eval import read_records
+answers = [record.model_text for file in Path('runs').glob('practice*-*-*.jsonl') if 'search' not in file.name for record in read_records(file)]
+answers += [answer['text'] for question in yaml.safe_load(Path('runs/practice-40-new.yaml').read_text(encoding='utf-8')) for answer in question['answers'].values()]
+with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_search') as db:
+    documents = [content for (content,) in db.execute('SELECT content FROM documents')]
+for name, texts in (('answers', answers), ('documents', documents)):
+    print(sum(bool(BARE_ADDRESS.search(text)) for text in texts), 'of', len(texts), name, 'have an address without //')
+"
+```
+
 ## 40 new practice questions (#14, 24 Dec): 34 right against 30
 
 **These are practice questions, not the sealed set.** The 50 practice questions had been used to tune the answer rules, so 40 new ones were made. Both

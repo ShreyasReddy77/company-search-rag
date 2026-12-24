@@ -65,10 +65,21 @@ def _without_tag(tag: re.Match[str]) -> str:
     return re.sub(r"<(?=\S)", "< ", tag[0]) if CITATION.search(tag[0]) else ""
 
 
+# An address without `//`: a host name that ends in letters, or four numbers, with a path or a query. It is no part of a longer
+# path (/etc/conf.d/a), a number (0.50/hr) or a range of a network (10.2.0.0/16). It starts where the characters of a host do,
+# so that a long text is read once.
+# shortcut: a host alone (90000.evil.example) or one in disguise (evil[.]example) stays, look again if answers ever get links.
+BARE_ADDRESS = re.compile(
+    r"(?<![\w./-])(?:[\w.-]*\w\.(?:[^\W\d_]{2,}|xn--[\w-]+)\.?|\d+(?:\.\d+){3}(?!/\d\d?(?![\w/?])))(?::\d+)?"
+    # Not only the end of a sentence, as in "Is it in config.yaml?".
+    r"[/?](?=[^\s\[\]()<>]*\w)[^\s\[\]()<>]+",
+    re.IGNORECASE,
+)
 # An address, also one like //[2001:db8::1]/a. Brackets without a colon may be a citation.
 ADDRESS = re.compile(
     r"(?:\b[a-z][a-z0-9+.-]{0,20}:)?//(?:[^\s\[\]()<>]|\[[0-9a-f.]*:[0-9a-f:.]*\])+"
-    r"|\b(?:www\.|mailto:)[^\s\[\]()<>]+",
+    r"|\b(?:www\.|mailto:|https?:[/\\])[^\s\[\]()<>]+"
+    rf"|{BARE_ADDRESS.pattern}",
     re.IGNORECASE,
 )
 # The domain of the employees' email addresses, and each one with web addresses on 5 or more hosts in 20 or more of the 8,000
@@ -107,12 +118,12 @@ IMAGES_AND_LINKS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], st
 ]
 
 
-def _company_address(found: re.Match[str]) -> str:
-    """The company's own address that `found` is, without the punctuation after it. Empty for every other address, and for
-    one that may go on."""
+def _allowed_address(found: re.Match[str]) -> str:
+    """The address that `found` is, without the punctuation after it, if it may stay when a given document holds it: one of the
+    company, or one without `//`, which can also be a setting or a repository. Empty for every other, and for one that may go on."""
     address = found[0].rstrip(".,;:!?\"'`}")
     is_whole = ".." not in found[0] and AFTER_ADDRESS.match(found.string, found.end())
-    return address if is_whole and COMPANY_ADDRESS.fullmatch(address) else ""
+    return address if is_whole and (COMPANY_ADDRESS.fullmatch(address) or BARE_ADDRESS.fullmatch(address)) else ""
 
 
 # no_answer: the model's text was missing or cut off, or the model refused.
@@ -216,7 +227,7 @@ def escape_tags(text: str) -> str:
 
 def _check(text: str, passages: list[Passage]) -> tuple[str, list[str]]:
     """The text without images, links and citations of documents the model was not given, and the documents it still cites.
-    An address of the company stays if a document that was given holds exactly this one."""
+    An address stays only if a document that was given holds exactly this one, and with `//` only if it is the company's."""
     given = {f"D{number}": document_id for number, document_id in enumerate(_by_document(passages), start=1)}
     texts = [VALUE.sub("", f"{passage.title}\n{passage.content}") for passage in passages]
     # Names such as "D7 retention". One that was given is always a citation, or a planted "D2" would switch its check off.
@@ -234,16 +245,16 @@ def _check(text: str, passages: list[Passage]) -> tuple[str, list[str]]:
         return f" {kept}" if kept and citation[0].startswith(" ") else kept
 
     given_addresses = {
-        _company_address(found)
+        _allowed_address(found)
         for passage in passages
         for found in ADDRESS.finditer(passage.content)
         # The longest passage may end in the middle of an address.
         if found.end() < MAX_PASSAGE_LENGTH
     } - {""}
 
-    def keep_company_address(found: re.Match[str]) -> str:
+    def keep_given_address(found: re.Match[str]) -> str:
         is_apart = BEFORE_ADDRESS.match(found.string, found.start())
-        return found[0] if is_apart and _company_address(found) in given_addresses else ""
+        return found[0] if is_apart and _allowed_address(found) in given_addresses else ""
 
     before = None
     # Again until nothing changes: what is left after a cut can form a new link.
@@ -251,7 +262,7 @@ def _check(text: str, passages: list[Passage]) -> tuple[str, list[str]]:
         before = text
         for pattern, replacement in IMAGES_AND_LINKS:
             text = pattern.sub(replacement, text)
-        text = ADDRESS.sub(keep_company_address, text)
+        text = ADDRESS.sub(keep_given_address, text)
         text = CITATION.sub(keep_given, text)
     # The D2 in the address of a document is no citation.
     without_addresses = ADDRESS.sub("", text)

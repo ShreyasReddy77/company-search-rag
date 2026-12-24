@@ -173,7 +173,9 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 ## C20 - The company's own web address may stay in an answer (#14, 24 Dec)
 - **Chosen:** the rule that cuts every link also cut the address that was asked for (`qst_0264`), so the sentence ended in nothing. Now an address
   stays, as plain text and never as a link to click, if its host is on a company domain, and a document the model was given for this asker holds exactly
-  this address. The model can only repeat it, so there is no place in it for hidden data.
+  this address. The model can only repeat it, so nothing can be added to it.
+- **Chosen:** an address without `//`, such as `evil.example/?d=9`, is cut too, unless a given document holds exactly this one. There the domain does not count,
+  because settings and repositories look the same (`nginx.ingress.kubernetes.io/limit-rpm`, `github.com/redwood/eng/pull/7`). No saved answer changes (`NOTES.md`, "Company addresses").
 - **Chosen:** the company domains come from all documents, not from the one question: that of the employees' email addresses (`redwoodinference.com`), and
   each one with web addresses on 5 or more hosts in 20 or more documents: `redwood.ai`, `.com`, `.dev`, `.company`, `.example`, `.example.com`,
   `.internal`, `.local`, and the bare `redwood` and `redwood-internal` (the query: `NOTES.md`, "Company addresses").

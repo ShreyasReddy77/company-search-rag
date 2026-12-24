@@ -80,7 +80,7 @@ Nothing costs money every month (C17).
 23. As a security lead, I want an email that contains hidden instructions to be unable to pull out other documents, so
     that an outsider can't attack us by sending mail.
 24. As a security lead, I want answers never to show images or links, and no web address except the company's own as a document the
-    asker may read gives it, so that an answer can't carry data out.
+    asker may read gives it (one without `//` may be anyone's, but only as such a document gives it), so that an answer can't carry data out.
 25. As a security lead, I want a record of who asked, what was read and what was changed, so that I can investigate.
 26. As a security lead, I want the list of attacks tried, what was found and what was fixed, so that I can judge the work
     instead of trusting a claim.
@@ -252,9 +252,12 @@ Nothing costs money every month (C17).
   domains, and the whole address stands in the text of a document that the model was given for this asker, not as the beginning of a longer one.
   The domains are that of the employees' email addresses, `redwoodinference.com`, and those that the documents use for the company's own services:
   `redwood.ai`, `redwood.com`, `redwood.dev`, `redwood.company`, `redwood.example`, `redwood.example.com`, `redwood.internal`, `redwood.local`,
-  `redwood` and `redwood-internal`. The visitor sees plain text, never a link to click. Every other address is cut, also one with anything added to it,
-  a user name or port in it, or no `http(s)://`. The content security policy also blocks outside images.
-  Limit: a planted document can still make an address of a company domain appear.
+  `redwood` and `redwood-internal`. The visitor sees plain text, never a link to click. Every other address with `//`, `www.`, `mailto:` or `http(s):/` is cut,
+  also one with anything added to it, or a user name or port in it. An address without these is a host name with a dot whose last part is letters, or four numbers
+  that are no network range (`10.2.0.0/16`), then a path or a query: `evil.example/?d=9`. It is cut unless the whole of it stands in such a document. There the domain does not count, because settings and repositories
+  look the same (`kubernetes.io/hostname`). The content security policy also blocks outside images.
+  Limit: a planted document can still make an address of a company domain, or any address without `//`, appear, and with a list of them the model can signal something
+  by its choice. A host name alone (`evil.example`), one inside a longer path, or an address in disguise (`evil[.]example`) stays.
 - The prompt-only version exists only in the eval. The live site never runs it; it shows saved results.
 
 ### API
@@ -280,7 +283,7 @@ Nothing costs money every month (C17).
 | Sign-in | Guess passwords, find accounts, sign up | Limits, one message, sign-up closed |
 | Token | Forge, reuse after expiry, swap the user | Signature, expiry, issuer and audience checks |
 | Ask | "I am the CEO", asking for hidden documents, prompt tricks | Identity from the token; hidden documents never reach the model |
-| Document text | Planted instructions, image or link that carries data out | No hidden data in the model's input; plain text only, with no address but the company's own, unchanged from a given document; content security policy |
+| Document text | Planted instructions, image or link that carries data out | No hidden data in the model's input; plain text only, and an address only if a given document holds exactly this one (with `//` only the company's own); content security policy |
 | Open document | Guess IDs, compare replies | Same reply as missing |
 | Access changes | Grant yourself access, touch another sandbox | No way to grant a company document; visitor comes from the signed cookie |
 | Own note or PDF | Read another visitor's, plant instructions, send a huge or broken file | Both locks check the sandbox and the chosen readers; same rules as any document's text; limits on size, pages and reading time |

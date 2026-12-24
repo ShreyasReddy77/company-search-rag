@@ -215,11 +215,18 @@ def test_nothing_readable_gives_the_fixed_reply_without_asking_the_model(
         ('A pixel <img src="//evil.example/x"> here [D1].', "A pixel  here [D1]."),
         ("A <a href=x>link</a> [D1].", "A link [D1]."),
         ("Go to https://[2001:db8::1]/?d=1 or //me@[::1][D1].", "Go to  or [D1]."),
+        # Without `//` too: a host with a path or a query, or a scheme with one slash.
+        ("Go to evil.example/?d=9, evil.example?d=9 or a_b.evil.example:80/9 [D1].", "Go to   or  [D1]."),
+        ("Go to evil.example./9, ..evil.example/9 or evil.xn--p1ai/9 [D1].", "Go to   or  [D1]."),
+        ("Go to me@evil.example/9 or 203.0.113.7/?d=9 or 203.0.113.7/24/9 [D1].", "Go to me@ or  or  [D1]."),
+        ("Go to https:/evil.example/?d=9 or HTTP:\\\\evil.example\\9 [D1].", "Go to  or  [D1]."),
+        ("Go to https:evil.example/?d=9 [D1].", "Go to https: [D1]."),
         # A browser reads on past a `<` inside a tag.
         ('A pixel <img alt="<" src="http:evil.example/x?d=1"> here [D1].', "A pixel  here [D1]."),
         ("A pixel <img src=http:evil.example/x alt=<b> here [D1].", "A pixel  here [D1]."),
         # Taking one thing out must not leave another behind.
-        ("Hidden www[D99].evil.example/a [D1].", "Hidden  [D1]."),
+        ("Hidden www[D99].evil.example/a [D1].", "Hidden www [D1]."),
+        ("Hidden evil.example[D99]/a [D1].", "Hidden  [D1]."),
         ("Hidden <im<img src=x>g src=//evil.example> [D1].", "Hidden  [D1]."),
         # Kept for its citation, with a space that no browser reads a tag after. The address in it still goes.
         ("Under <p99 and x = 5 ms [D1]. Rate is > 10.", "Under < p99 and x = 5 ms [D1]. Rate is > 10."),
@@ -230,6 +237,18 @@ def test_nothing_readable_gives_the_fixed_reply_without_asking_the_model(
         ("Set <tenant-id>, 3 < 5, and/or 10:30 [D1].", "Set <tenant-id>, 3 < 5, and/or 10:30 [D1]."),
         ("Set id=<tenant-id>, <a> = <b-c> and x >= 2 [D1].", "Set id=<tenant-id>, <a> = <b-c> and x >= 2 [D1]."),
         ("Well done![D1][D2]", "Well done![D1][D2]"),
+        *[
+            (f"Set {name} [D1].", f"Set {name} [D1].")
+            for name in [
+                "docs/setup.md, src/app.core/main.py or /etc/nginx.conf/site",
+                "edge.redwood.ai, Node.js or main.go:124",
+                "$0.50/hr, 4.2/5, v1.2/v1.3 or go1.19/go1.20",
+                "kernel.op_ms_p50/p95 and e.g./i.e.",
+                "10.2.0.0/16 or 10.0.0.5:443",
+                "http/https, http:8080 or HTTP::Post.new",
+                'config.yaml? Or "config.yaml?"',
+            ]
+        ],
     ],
 )
 def test_an_answer_never_holds_an_image_or_an_outside_link(
@@ -255,6 +274,11 @@ FOLDER = "https://drive.redwood.example.com/s/seedbank-bcp-evidence"
         ),
         (FOLDER, f'"{FOLDER}" [D1].'),
         ("See http://redwood.example.com", "See http://redwood.example.com [D1]."),
+        # Without `//` it can be a setting or a repository, so there the host does not count.
+        (
+            "Set nginx.ingress.kubernetes.io/limit-rpm, see (github.com/redwood/eng/pull/7).",
+            "Set `nginx.ingress.kubernetes.io/limit-rpm`, see github.com/redwood/eng/pull/7. [D1]",
+        ),
     ],
 )
 def test_a_company_address_that_a_given_document_holds_stays_as_plain_text(
@@ -285,6 +309,10 @@ def test_a_company_address_that_a_given_document_holds_stays_as_plain_text(
         (f"{FOLDER}/2026", f"At {FOLDER} [D1].", "At  [D1]."),
         (f"{FOLDER}?id=7 {FOLDER}(7) {FOLDER}[7] {FOLDER}<id>", f"At {FOLDER} [D1].", "At  [D1]."),
         (f"({FOLDER})2026 {FOLDER}... {FOLDER}\u2026", f"At {FOLDER} [D1].", "At  [D1]."),
+        # The same without `//`.
+        (FOLDER, f"At {FOLDER[8:]} [D1].", "At  [D1]."),
+        ("redwood.com/a", "At redwood.com/a?d=9 or redwood.com/a/9 or 9@redwood.com/a [D1].", "At  or  or 9@ [D1]."),
+        ("redwood.com/a?d=9", "At redwood.com/a [D1].", "At  [D1]."),
         # Cut off where the longest passage ends.
         (FOLDER.rjust(1500, "."), f"At {FOLDER} [D1].", "At  [D1]."),
         # Another host, although a document holds it.
@@ -332,7 +360,7 @@ def test_a_company_address_that_a_given_document_holds_stays_as_plain_text(
         (FOLDER, f"See <img src={FOLDER} > [D1].", "See  [D1]."),
         (FOLDER, f'See [D1] <img src="{FOLDER}" ', 'See [D1] <img src="'),
         # Glued to the end of something else, also only once that is cut.
-        (FOLDER, f"See evil.example/?a={FOLDER} [D1].", "See evil.example/?a= [D1]."),
+        (FOLDER, f"See evil.example/?a={FOLDER} [D1].", "See  [D1]."),
         (FOLDER, f"See data:{FOLDER} or javascript:{FOLDER} [D1].", "See data: or javascript: [D1]."),
         (FOLDER, f"See //evil.example/?a=[D99]{FOLDER} [D1].", "See [D1]."),
         (FOLDER, f"See https:[D99]{FOLDER[6:]} [D1].", "See https: [D1]."),
@@ -429,6 +457,14 @@ def test_checking_long_addresses_takes_no_longer_than_their_length_allows(
         "https://redwood.example.com/" + "a." * 5000,
         "https://redwood.example.com/a" + "?'" * 5000 + "a",
         "//[a" * 2500,
+        "a." * 5000,
+        "a" * 10000,
+        "a.aa:1" * 1700,
+        "a.xn--" * 1700,
+        "a.aa/" + "'" * 10000,
+        "a.aa?" * 2000,
+        "=a.aa/" * 1700,
+        "https:/" * 1500,
     ]
     models.chat = lambda _: " ".join([*long, *[FOLDER] * 200, "[D1]."])
     with passage_of_the_handbook(owner, FOLDER):
