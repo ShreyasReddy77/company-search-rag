@@ -694,3 +694,24 @@ with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_sea
 ```
 
 So a run "from the cache" can still buy a rerank and, if the 10 best change, an answer. Not fixed: it would change the search, and so the setup.
+
+## Speed (#14, 24 Dec): 50 fresh answers, 44 within 10 seconds, 38 read as right. Both miss
+
+The input was the same as for the saved answers; only the model's own chance differs. Setup 752fc2b5, Rs 6.64.
+
+| Ours, 50 allowed askers | Saved answers | Fresh answers | Needed |
+|---|---|---|---|
+| Correct, read blind | 40 of 50 (also when read a second time) | **38 of 50** | 40 |
+| Correct, graded | 37 of 50 | 36 of 50 | - |
+| Within 10 seconds | not timed | **44 of 50** | 48 |
+| 19 of 20 stay under | not timed | 11.5 s | 10 s |
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-752fc2b5-fresh.jsonl runs/practice-prompt_only-752fc2b5.jsonl --by-hand runs/practice-by-hand.yaml
+```
+
+- **Read by AI models, not by a person.** How, and the rule settled before the reading, are in the comments of `runs/practice-by-hand.yaml`. The first two readers
+  counted 40; the third, who decides the close ones, made it 38.
+- **40 was partly luck.** The same system gives about 38 to 40. Nothing in the answers got worse because of the speed work: no request changed.
+- The 12 wrong ones are the same 10 as in #13, plus `qst_0037` and `qst_0053`, which each leave out or doubt one part this time.
+- `qst_0264` is wrong because of our own rule: the model gives the web address that was asked for, and the rule against links cuts it, so the sentence ends in nothing.

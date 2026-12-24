@@ -183,3 +183,61 @@
     qst_0434: false
     qst_0435: true
     qst_0450: false
+
+# The 50 fresh answers of the speed run (ticket 14), read blind: mixed with the saved answers to the same questions, without saying which was
+# which and without any grade. Settled before the reading: a third blind reader reads every question where the two answers were judged
+# differently or the fresh one was borderline (7 questions), and its verdict decides. It changed two, qst_0037 and qst_0308, so the count
+# went from 40 to 38. The saved answers, read again in the same way, came out at 40 again (qst_0097 wrong and qst_0308 right this time).
+- record_file: practice-ours-752fc2b5-fresh.jsonl
+  read_by: Claude, an AI model (two readers, 25 questions each, a third for 7 of them), 24 Dec 2026, blind
+  answers:
+    qst_0013: true
+    qst_0017: true
+    qst_0022: true
+    qst_0029: true
+    qst_0037: false
+    qst_0053: false
+    qst_0058: true
+    qst_0059: true
+    qst_0065: false
+    qst_0068: true
+    qst_0072: true
+    qst_0078: true
+    qst_0093: true
+    qst_0097: true
+    qst_0100: true
+    qst_0109: true
+    qst_0143: false
+    qst_0148: true
+    qst_0150: true
+    qst_0161: true
+    qst_0165: true
+    qst_0171: true
+    qst_0172: true
+    qst_0185: true
+    qst_0187: true
+    qst_0202: true
+    qst_0220: false
+    qst_0231: true
+    qst_0239: false
+    qst_0251: true
+    qst_0256: true
+    qst_0260: true
+    qst_0262: false
+    qst_0264: false
+    qst_0267: false
+    qst_0284: true
+    qst_0294: true
+    qst_0306: true
+    qst_0307: true
+    qst_0308: false
+    qst_0322: true
+    qst_0327: true
+    qst_0333: true
+    qst_0345: false
+    qst_0388: true
+    qst_0389: true
+    qst_0423: true
+    qst_0434: true
+    qst_0435: true
+    qst_0450: false
