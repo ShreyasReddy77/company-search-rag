@@ -651,7 +651,7 @@ $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_sear
 $env:AICREDITS_API_KEY = "none"; $env:CLOUDFLARE_API_TOKEN = "none"
 uv run --env-file .env python -m company_search.run_eval practice --version ours
 uv run --env-file .env python -m company_search.run_eval practice --version prompt_only
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 4) AS used FROM model_calls WHERE id <= 3170 GROUP BY 1"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 4) AS used FROM model_calls WHERE id <= 3171 GROUP BY 1"
 ```
 
 ```powershell
@@ -670,8 +670,8 @@ print(same, 'of', total, 'the same')
 "
 ```
 
-**Search is not always the same for one question.** The first and third time, the prompt-only run stopped once: the first time the reranker request for `qst_0435` was not saved (call 3169, refused, cost 0; the third time call 3170).
-The same command, started again, found it. Keyword search gives another order when Postgres shares its work between processes. Most likely the scores
+**Search is not always the same for one question.** The first time, the prompt-only run stopped once: the reranker request for `qst_0435` was not saved (call 3169, refused, cost 0). The third time it stopped twice (3170, 3171).
+The same command, started again, found it; the third time only with `$env:PGOPTIONS = "-c max_parallel_workers_per_gather=0"`, which keeps Postgres to one process. Keyword search gives another order when Postgres shares its work between processes. Most likely the scores
 are then added up in another order, the last digit changes, and two equal passages change places. This ticket did not change that query. Forced
 here, it prints "the same order: False":
 
