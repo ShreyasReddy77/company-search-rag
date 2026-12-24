@@ -87,7 +87,7 @@ class AnswerStoppedError(Exception):
     """The answer was not ready in time. Asking again can help. Not an `OSError`, which would only start another try."""
 
     def __init__(self, limit_seconds: float) -> None:
-        super().__init__(f"This took longer than {limit_seconds:g} seconds and was stopped. Please ask again.")
+        super().__init__(f"This could not be answered within {limit_seconds:g} seconds. Please ask again.")
 
 
 class ModelUnavailableError(Exception):

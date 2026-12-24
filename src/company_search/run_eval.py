@@ -140,6 +140,8 @@ def run_eval(
         raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     if question_set == "practice_attacks" and asked_as == "allowed":
         raise SystemExit("The attacks have no allowed askers. Leave out --asked-as.")
+    if fresh and version == "prompt_only":
+        raise SystemExit("--fresh is only for our version: a prompt-only answer's time is no fair comparison.")
     setup = _setup_hash()
     file = RUNS / record_file_name(question_set, version, setup, fresh)
     file.parent.mkdir(exist_ok=True)
@@ -208,11 +210,8 @@ def _answer_missing(
         try:
             everything = None
             if missing and version == "prompt_only":
-                if fresh:
-                    for asked in missing.values():
-                        save(asked)
                 # The prompt-only version finds the same passages whoever asks.
-                searching = gateway.for_one_answer(fresh=fresh)
+                searching = gateway.for_one_answer()
                 everything = search_everything(database_url, searching, question.question)
                 search_time = searching.time()
             for asked_as, asker in question.askers.items():
@@ -221,7 +220,7 @@ def _answer_missing(
                 with psycopg.connect(database_url) as connection, asking_as(connection, asker.employee_id) as employee:
                     if asked_as in missing:
                         asked = missing[asked_as]
-                        if fresh and everything is None:
+                        if fresh:
                             save(asked)
                         one_answer = gateway.for_one_answer(fresh=fresh)
                         if everything is None:

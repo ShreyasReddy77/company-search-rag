@@ -112,7 +112,7 @@ V4's four commands pass, and each new test is seen failing once (V9).
    - **The 20 seconds sit here**, because every step that can hang for long goes through here. With a limit, each call looks at the clock before it starts, before it waits for
      another try, and after its reply. The request itself runs in its own thread, and we wait only for the seconds that are left. A socket's own time limit starts again with every
      piece of a reply, so it is not enough. That thread touches no database and ends by itself after at most 60 s per read.
-   - Out of time raises `AnswerStoppedError`: "This took longer than 20 seconds and was stopped. Please ask again." It must not be an `OSError`, or our own retry would catch it.
+   - Out of time raises `AnswerStoppedError`: "This could not be answered within 20 seconds. Please ask again." It must not be an `OSError`, or our own retry would catch it.
      A stopped call stays counted at its highest cost, because it may be charged.
    - `fresh=True` skips the saved replies. New ones are saved beside the old, and the lookup takes the oldest (`ORDER BY id`), so a saved answer never changes under us.
 3. **`answer.py`:** `ANSWER_LIMIT_SECONDS = 20` and `answer_in_time(...)`: `answer` with a limited copy, for the site. It also sets Postgres' `statement_timeout` to 20 s for this
@@ -173,7 +173,7 @@ The comparison of step 2 (text, passages and grades of all 200) goes into `NOTES
 - **Another place, other times.** The laptop is in India with its own Postgres. On the live site Postgres is Neon and the server is Vercel, not measured; #9 measures it there.
 - **A hung database.** (Corrected after the review, which waited 8 s with a limit of 1 s.) The gateway's own queries get only the seconds that are left, so they end at 20 s; psycopg waits at least 2 s for a connection. To
   write down a call that was made there are 2 s more to connect, for each address of the database, and 2 s for the query. On the visitor's connection each query may take 20 s
-  again, and three run between two looks at the clock (both searches and reading the passages), so the worst is 80 s. One slow query ends after at most 40 s. The slowest so far took
+  again, and two run between two looks at the clock (the vector search and reading the passages), so the worst is 60 s. One slow query ends after at most 40 s. The slowest so far took
   1.2 s. Postgres counts these limits itself: a server that no longer answers at all is not covered.
 
 ## Questions for the maintainer

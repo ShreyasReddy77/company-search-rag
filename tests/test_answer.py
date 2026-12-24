@@ -249,7 +249,7 @@ def test_an_answer_that_is_not_ready_after_20_seconds_is_stopped(
 ) -> None:
     models.chat = answer_taking(fake_time, 20)
     with (
-        pytest.raises(AnswerStoppedError, match="took longer than 20 seconds and was stopped. Please ask again."),
+        pytest.raises(AnswerStoppedError, match="could not be answered within 20 seconds. Please ask again."),
         asking(app_database_url, "engineer") as asker,
     ):
         answer_in_time(asker, gateway, QUESTION)

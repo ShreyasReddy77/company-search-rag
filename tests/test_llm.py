@@ -492,7 +492,7 @@ def test_no_other_try_starts_that_could_not_finish_in_time(
     gateway: Gateway, models: FakeModels, fake_time: FakeTime
 ) -> None:
     models.next = [(503, {})] * 9
-    with pytest.raises(AnswerStoppedError, match="longer than 20 seconds"):
+    with pytest.raises(AnswerStoppedError, match="within 20 seconds"):
         gateway.for_one_answer(limit_seconds=20).ask(HAIKU, MESSAGES)
     # The third wait of 20 seconds would end after 30.
     assert [wait for wait in fake_time.sleeps if wait > 0] == [2, 8]

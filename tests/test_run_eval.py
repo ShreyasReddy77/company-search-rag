@@ -234,13 +234,12 @@ def test_a_slow_answer_finishes_in_the_eval(timed_run: Callable[..., list[dict[s
     assert (allowed["outcome"], allowed["text"], allowed["time"]["seconds"]) == ("answered", "Yes [D1].", 25)
 
 
-@pytest.mark.parametrize("version", VERSIONS)
-def test_fresh_answers_get_their_own_file(run: Callable[..., Path], models: FakeModels, version: str) -> None:
-    (saved,) = run("practice", "--version", version).iterdir()
+def test_fresh_answers_get_their_own_file(run: Callable[..., Path], models: FakeModels) -> None:
+    (saved,) = run("practice", "--version", "ours").iterdir()
     before = saved.read_bytes()
     models.asked.clear()
     models.chat = chat(answer="No [D1].")
-    folder = run("practice", "--version", version, "--asked-as", "allowed", "--fresh")
+    folder = run(*FRESH)
     (fresh,) = {*folder.iterdir()} - {saved}
     assert (fresh.name, saved.read_bytes()) == (f"{saved.stem}-fresh.jsonl", before)
     lines = run_eval.read_records(fresh)
@@ -250,11 +249,17 @@ def test_fresh_answers_get_their_own_file(run: Callable[..., Path], models: Fake
     assert len(models.asked_of(ANSWERING_MODEL)) == len(models.asked_of(llm.RERANK_MODEL)) == 3
     # What is saved is not asked again, here too.
     models.asked.clear()
-    run("practice", "--version", version, "--asked-as", "allowed", "--fresh")
+    run(*FRESH)
     assert models.asked == []
 
 
 FRESH = ("practice", "--version", "ours", "--asked-as", "allowed", "--fresh")
+
+
+def test_only_our_version_is_asked_fresh(run: Callable[..., Path], models: FakeModels) -> None:
+    with pytest.raises(SystemExit, match="only for our version"):
+        run("practice", "--version", "prompt_only", "--fresh")
+    assert models.asked == []
 
 
 def fresh_records(folder: Path) -> list[run_eval.EvalRecord]:
@@ -324,11 +329,10 @@ def test_a_fresh_question_is_written_down_before_it_is_asked(
     assert written == [["asked"], ["graded", "asked"], ["graded", "graded", "asked"]]
 
 
-@pytest.mark.parametrize("version", VERSIONS)
 def test_a_fresh_question_that_our_own_limit_refused_can_be_asked_again(
-    run: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, version: str
+    run: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    command = ("practice", "--version", version, "--fresh")
+    command = ("practice", "--version", "ours", "--fresh")
     with monkeypatch.context() as patch:
         patch.setattr(llm, "SPENDING_CAP_RUPEES", 0)
         with pytest.raises(SystemExit, match="could pass the spending cap"):
