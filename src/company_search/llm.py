@@ -56,7 +56,7 @@ MAX_ANSWER_TOKENS = 4000
 # The reranker reads no more of the question and one text together, and bills every text as if it were as long as the longest.
 RERANK_TOKENS_PER_TEXT = 512
 
-SPENDING_CAP_RUPEES = 100.0
+SPENDING_CAP_RUPEES = 127.0
 # aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
 RUPEES_PER_DOLLAR = 120
 MAX_NEURONS_A_DAY = 0.75 * 10_000

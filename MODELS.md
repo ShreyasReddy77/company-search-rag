@@ -30,7 +30,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
 - Prepaid by UPI, no card, no auto top-up. 60 requests a minute. It keeps request content for 7 days.
 - It holds the price of the longest possible answer while a call runs, so `max_tokens` is capped.
 - Each reply says what it cost in rupees (`usage.cost`).
-- **Spending cap Rs 100**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
+- **Spending cap Rs 127**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
   That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
@@ -143,7 +143,7 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(1.95 / 200 
 
 - **Sealed run (#8): about Rs 140, an estimate** (129.9 for the answers, 9.9 for the grading; Rs 120 at the pilot's prices). **That is over its row of Rs 120 in
   `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 74.96 already spent this passes the Rs 100 cap in code, so #8 must raise it.
+  also reads 10 passages (the pilot had none). With the Rs 74.96 already spent this passes the Rs 127 cap in code, so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.

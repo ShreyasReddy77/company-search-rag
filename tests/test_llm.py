@@ -120,7 +120,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     # The longest answer from Haiku is 4,000 tokens: Rs 0.24 at our cautious rate.
-    add_past_call(owner, "aicredits", 99.73, fake_time, days_ago=300)
+    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.27, fake_time, days_ago=300)
     with pytest.raises(LimitReachedError):
         gateway.ask(HAIKU, [{"role": "user", "content": "x" * 10_000}])
     assert models.asked == []
@@ -133,7 +133,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
 def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    add_past_call(owner, "aicredits", 99.51, fake_time)
+    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.49, fake_time)
     models.next = [(504, {})] * 40
 
     def ask(number: int) -> None:
