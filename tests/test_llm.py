@@ -1,19 +1,23 @@
 """The model gateway on a real Postgres, with both providers faked: what it refuses, repeats, counts and writes down."""
 
 import json
+import logging
+import threading
 import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import timedelta
 from itertools import pairwise
 from typing import Any, cast
 
 import psycopg
 import pytest
-from conftest import FakeModels, FakeTime
+from conftest import FakeModels, FakeTime, eventually
 
-from company_search import llm
+from company_search import llm, tracing
 from company_search.llm import ChatModel, ChatReply, Gateway, LimitReachedError, ModelUnavailableError, NoAnswerError
+from company_search.request_log import RequestLogRecord, start_request
 
 HAIKU: ChatModel = "anthropic/claude-haiku-5.5"
 MESSAGES = [{"role": "user", "content": "A secret question?"}]
@@ -275,8 +279,9 @@ def test_each_call_is_logged_and_traced_without_text(
     ]
     without_reply = owner.execute("SELECT to_jsonb(model_calls) - 'reply' FROM model_calls").fetchall()
     assert owner.execute("SELECT min(latency_seconds) > 0 FROM model_calls").fetchone() == (True,)
-    assert len(models.traces) == 3
-    assert "0.0400 rupees" in json.dumps(models.traces[0])
+    # Sent beside the calls, so in any order.
+    assert eventually(lambda: len(models.traces) == 3)
+    assert json.dumps(models.traces).count("0.0400 rupees") == 1
     assert "secret" not in json.dumps([without_reply, models.traces])
 
 
@@ -368,8 +373,46 @@ def test_a_lost_trace_does_not_lose_the_answer(
     monkeypatch.setenv("LANGFUSE_BASE_URL", address)
     untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep)
     assert untraced.ask(HAIKU, MESSAGES).text == "A secret answer."
-    assert "Trace lost" in caplog.text
+    assert eventually(lambda: "Trace lost" in caplog.text)
     assert "secret" not in caplog.text
+
+
+def test_an_answer_does_not_wait_for_its_trace(
+    gateway: Gateway, models: FakeModels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Longer than the wait below: giving up on the trace is not the same as not waiting.
+    monkeypatch.setattr(tracing, "TRACE_TIMEOUT_SECONDS", 30)
+    answered = threading.Event()
+    answer_was_first: list[bool] = []
+
+    def hold_the_trace(name: str) -> None:
+        if name == "langfuse":
+            answer_was_first.append(answered.wait(timeout=10))
+
+    models.before_reply = hold_the_trace
+    gateway.ask(HAIKU, MESSAGES)
+    answered.set()
+    assert eventually(lambda: len(models.traces) == 1)
+    assert answer_was_first == [True]
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), RuntimeError()])
+def test_a_lost_trace_is_logged_with_its_request(
+    gateway: Gateway, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    def fail(*_: object, **__: object) -> None:
+        raise error
+
+    monkeypatch.setattr(tracing, "urlopen", fail)
+    logging.setLogRecordFactory(RequestLogRecord)
+
+    def request() -> str:
+        request_id = start_request()
+        gateway.ask(HAIKU, MESSAGES)
+        return request_id
+
+    request_id = copy_context().run(request)
+    assert eventually(lambda: f"[{request_id}] Trace lost" in caplog.text)
 
 
 def test_half_set_tracing_keys_stop_the_start(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:

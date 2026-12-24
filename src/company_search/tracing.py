@@ -1,20 +1,22 @@
-"""Sends each model call to Langfuse as one trace: tokens, cost and time, never any text. Does nothing without its keys."""
+"""Sends each model call to Langfuse as one trace: tokens, cost and time, never any text. Hides the threads that send it, so
+that no answer waits for it. Does nothing without its keys."""
 
 import base64
 import json
 import logging
 import os
 import secrets
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import datetime, timedelta
-from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 from company_search.settings import setting
 
 log = logging.getLogger(__name__)
 
-# shortcut: a trace is sent before the visitor gets their answer, move it out of the request if it slows the live site.
 TRACE_TIMEOUT_SECONDS = 3
+TRACES_AT_ONCE = 8
 
 
 class Tracer:
@@ -25,6 +27,9 @@ class Tracer:
             self._url = f"{setting('LANGFUSE_BASE_URL').rstrip('/')}/api/public/otel/v1/traces"
             keys = f"{setting('LANGFUSE_PUBLIC_KEY')}:{setting('LANGFUSE_SECRET_KEY')}"
             self._login = f"Basic {base64.b64encode(keys.encode()).decode()}"
+            # shortcut: Python sends what is left before it ends, but Vercel may stop a trace once the answer is sent, look
+            # for missing traces when answers go live (#9).
+            self._sending = ThreadPoolExecutor(TRACES_AT_ONCE, thread_name_prefix="trace")
 
     def trace(
         self,
@@ -37,7 +42,7 @@ class Tracer:
         output_tokens: int,
         cost: str,
     ) -> None:
-        """A failed send loses this trace, never the call."""
+        """Returns before it is sent. A failed send loses this trace, never the call."""
         if not self._on:
             return
         attributes = {
@@ -64,12 +69,16 @@ class Tracer:
             "Authorization": self._login,
             "x-langfuse-ingestion-version": "4",
         }
+        # In a copy of the request's context, which holds the request ID for the log.
+        self._sending.submit(copy_context().run, self._send, body, headers, f"{model} {request_hash}")
+
+    def _send(self, body: bytes, headers: dict[str, str], name: str) -> None:
         try:
             with urlopen(Request(self._url, body, headers), timeout=TRACE_TIMEOUT_SECONDS):
                 pass
-        except (OSError, HTTPException, ValueError) as error:
-            # ValueError: `LANGFUSE_BASE_URL` is not an address.
-            log.warning("Trace lost for %s %s: %r", model, request_hash, error)
+        except Exception:
+            # Every error: nobody waits for this thread, so one that is not logged here would never be seen.
+            log.warning("Trace lost for %s", name, exc_info=True)
 
 
 def _nanoseconds(moment: datetime) -> str:

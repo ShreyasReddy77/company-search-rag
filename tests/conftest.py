@@ -204,16 +204,21 @@ class FakeModels:
         self.next: list[tuple[int, Any] | str | None] = []
         # What a chat model writes, given the request: its text, or a whole reply.
         self.chat: Callable[[dict[str, Any]], str | tuple[int, Any]] = lambda _: "A secret answer."
+        # Runs before each reply, with the model's name or "langfuse": it can move the clock, or wait.
+        self.before_reply: Callable[[str], None] = lambda _: None
 
     def asked_of(self, model: str) -> list[dict[str, Any]]:
         return [body for name, body in self.asked if name == model]
 
     def reply(self, path: str, body: dict[str, Any]) -> tuple[int, Any] | str:
         if path.endswith("/otel/v1/traces"):
+            self.before_reply("langfuse")
             self.traces.append(body)
             return 200, {}
         cloudflare = "/accounts/test-account/ai/run/"
-        self.asked.append((path.partition(cloudflare)[2] or body["model"], body))
+        model = path.partition(cloudflare)[2] or body["model"]
+        self.asked.append((model, body))
+        self.before_reply(model)
         planned = self.next.pop(0) if self.next else None
         if planned is not None:
             return planned
@@ -246,6 +251,16 @@ class FakeModels:
         vector = [0.0] * llm.VECTOR_SIZE
         vector[1 if any(phrase in text for phrase in SAME_MEANING) else 0] = 1.0
         return vector
+
+
+def eventually(is_true: Callable[[], bool]) -> bool:
+    """For what another thread does: waits until it is done, but not for ever."""
+    give_up_at = time.monotonic() + 20
+    while not is_true():
+        if time.monotonic() > give_up_at:
+            return False
+        time.sleep(0.01)
+    return True
 
 
 class FakeTime:
