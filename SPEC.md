@@ -159,13 +159,17 @@ Nothing costs money every month (C17).
 - **Access.** One function decides whether an employee may read a document in a sandbox, and gives search the same rule
   as a filter. Every endpoint, search, old answer and saved starter answer goes through it (P1).
 - **Search.** Takes a question, an employee and a sandbox; returns the best passages. Keyword search and vector search
-  each run with the access filter inside the query (P2); the two lists are merged by rank, and the top ~50 passages are
-  reranked down to 10. The first three documents are then given whole, within a limit. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it was improved before
+  each run with the access filter inside the query (P2); the two lists are merged by rank, and the reranker
+  orders the top ~50 passages. Its order and the merged one count equally (1/place in each, added up), because the reranker alone threw out
+  documents that both searches had near the top; the best 10 passages go on. Their first four documents are then given whole, within 25,000
+  characters. The keyword search runs beside the question's embedding, and that embedding is asked for three times at once, the first good reply
+  counts: Cloudflare's embedding model has slow spells. The pilot showed it to be the weak spot (10 of the 17 answers that were not correct), so it was improved before
   the final run ("Answer quality" below). Starts with Postgres full-text search and exact vector search over readable passages, with no
   approximate index: at ~40,000 passages this should be fast enough, and an index that filters afterwards can miss
   documents. Add an index only if the measured time is a problem.
 - **Answer.** Takes a question, an employee, a sandbox and the conversation; returns answer text plus cited documents, or
-  the fixed "couldn't find that" reply. Shared by the API and the eval. The model's answer is parsed into a typed shape;
+  the fixed "couldn't find that" reply. Shared by the API and the eval. The rules on how to answer stand after the question, and the model
+  answers with low effort. A refusal or a reply that was cut off is no answer. The model's answer is parsed into a typed shape;
   citations to documents it was not given are dropped, and an answer left with no citation becomes the fixed reply.
 - **Visitor documents.** Takes a typed note or a PDF and the chosen readers; checks the limits, takes the text out of a PDF, splits and
   embeds it, and saves it in the visitor's sandbox. From then on it is a document like any other for access, search and answers.
@@ -300,12 +304,12 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 | For | At most, Rs |
 |---|---|
 | Spent on both pilots | 35 |
-| Answer quality (Rs 45 left of the pilot's Rs 80, and Rs 10 more if needed to reach 42 or 43) | 55 |
+| Answer quality and speed (55, and 40 of the spare money since 24 Dec) | 95 |
 | Final run, both versions | 120 |
 | The 30 attacks | 10 |
 | Saved starter answers and trying the site | 10 |
 | Pot for visitors' own questions | 50 |
-| Spare | 70 |
+| Spare | 30 |
 | **All** | **350** |
 
 ### The eval
@@ -328,8 +332,12 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
     saved answers and were no better, so the first one stays. The answers are also read, by an AI model, and both counts are published.
   - Search changes are checked without the answer model first. Only one that finds more is tried with real answers.
   - The prompt-only version gets every change to search, model settings, shared prompt and grading too.
-  - At most Rs 55. If it is used up below 40, he sees the result and decides.
+  - At most Rs 95 together with speed. If it is used up below 40, he sees the result and decides.
   - **Result (23 Dec 2026): 40 of 50 read as right, 37 graded.** The minimum is just met, the aim is not (`NOTES.md`).
+  - **Second round (24 Dec 2026).** A fresh run of the same system was read as 38 of 50, so one run can be off by 2 or more. The new search order,
+    four whole documents and the new answer rules were compared with the old version on **40 new questions**, written by an agent that knew neither
+    prompt, and read blind: 34 right against 30. The answer rules had not seen these questions; the search change was chosen with them, so for it
+    they are practice. The practice set is asked again before this counts.
 - **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
   the number of correct practice answers.
 - **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**

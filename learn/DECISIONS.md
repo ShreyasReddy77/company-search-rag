@@ -181,3 +181,18 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** a planted document can still make an address of a company domain appear. The company is made up, so outside the demo a name such as
   `redwood.com` can be a stranger's site.
 - **Interview:** "The rule was safe and wrong once in 50. I let through only what the asker could already read, letter for letter."
+
+## C21 - A new search order, new answer rules, and three embedding requests at once (#14, 24 Dec)
+- **Chosen:** the reranker's order and the order of the two searches now count equally, because the reranker alone threw out documents that both searches had
+  near the top. The first four documents are given whole, up to 25,000 characters (C18: three, 15,000). The whole evidence is then in front of the model for
+  81 of 90 practice questions, 76 before.
+- **Chosen:** the rules on how to answer stand after the question, and the model answers with low effort. This goes through another address of aicredits.in, which
+  does pass the setting on (C19 had found that the first one ignores it).
+- **Chosen:** the keyword search runs beside the embedding, which C19 had given up, and the embedding is asked for three times at once; the first good reply
+  counts. Cloudflare's embedding model has slow spells of minutes, and nothing on our side causes them.
+- **Result of the trial:** on 40 new questions, read blind, 34 right against 30, and 3 answers with an unsupported statement against 11. The rule for taking it was
+  written before the answers were bought.
+- **Given up:** cheaper answers: one costs about 1.2 times as much. Also the smaller tidier input.
+- **Limit:** the search order was chosen with these 40 questions among others, so only the answer rules were tested on unseen ones. The remedy for the embedding was not
+  tested in a spell as slow as the one that made the speed run miss.
+- **Interview:** "The reranker was throwing away what the search had already found. I found it by checking the model's input, before paying for one answer."
