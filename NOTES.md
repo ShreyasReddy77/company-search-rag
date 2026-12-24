@@ -638,9 +638,11 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT coun
 
 ## Speed (#14, 24 Dec): the same answers under the new setup, for Rs 0
 
-The new code (setup `a22ce6e0`) sends the models the same text, so all 200 saved answers of `e18ef513` had to come back from the cache. They
+The new code (setup `e38319e6`) sends the models the same text, so all 200 saved answers of `e18ef513` had to come back from the cache. They
 did: **200 of 200 the same** (passages, text and grades), and nothing was bought: Rs 80.3422 and 8,274.8 neurons before and after. The new
 answers, for their times, are not bought yet.
+
+(Done twice, because the review's fixes changed the setup's name. The first time, as setup `a22ce6e0`, it was 200 of 200 too; the new record files replace those.)
 
 The two provider keys were broken on purpose, so that a request that is not saved stops the run instead of costing something. In a new window:
 
@@ -659,7 +661,7 @@ from company_search.run_eval import read_records
 new_fields = {'setup', 'time', 'fresh'}
 same = total = 0
 for version in ('ours', 'prompt_only'):
-    old, new = ({(r.question_id, r.asked_as): r.model_dump(exclude=new_fields) for r in read_records(Path(f'runs/practice-{version}-{setup}.jsonl'))} for setup in ('e18ef513', 'a22ce6e0'))
+    old, new = ({(r.question_id, r.asked_as): r.model_dump(exclude=new_fields) for r in read_records(Path(f'runs/practice-{version}-{setup}.jsonl'))} for setup in ('e18ef513', 'e38319e6'))
     assert old.keys() == new.keys()
     total += len(old)
     same += sum(old[key] == new[key] for key in old)
@@ -668,7 +670,7 @@ print(same, 'of', total, 'the same')
 "
 ```
 
-**Search is not always the same for one question.** The prompt-only run stopped once: the reranker request for `qst_0435` was not saved (call 3169, refused, cost 0).
+**Search is not always the same for one question.** The first time, the prompt-only run stopped once: the reranker request for `qst_0435` was not saved (call 3169, refused, cost 0).
 The same command, started again, found it. Keyword search gives another order when Postgres shares its work between processes. Most likely the scores
 are then added up in another order, the last digit changes, and two equal passages change places. This ticket did not change that query. Forced
 here, it prints "the same order: False":
