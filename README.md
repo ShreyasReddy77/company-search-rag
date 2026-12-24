@@ -224,9 +224,9 @@ uv run python -m company_search.measure_search
 ```
 
 - **Keyword search alone** finds a gold document in the top 10 passages for 47 of 50 questions, and in the top 50 for 48.
-- **Time**, median of 10 searches each, without an index. One search does both, so it takes the two times added, plus the model
-  calls. Measured with 50 passages per search; since #13 it is 100, which is what the command times now. Not tried on Neon, where
-  the live site's database is:
+- **Time**, median of 10 searches each, without an index. One search does both: the keyword search while
+  it waits for the question's embedding, then the vector search, then the reranker. Measured with 50 passages per search; since
+  #13 it is 100, which is what the command times now. Not tried on Neon, where the live site's database is:
 
 | Asked as | Documents they can read | Keyword search | Vector search |
 |---|---|---|---|
@@ -285,7 +285,8 @@ uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/pr
 - These questions were also used to improve search, so they are practice. The sealed questions have not been asked yet.
 - Why 10 answers are still wrong is in [`NOTES.md`](NOTES.md).
 
-To run it again, with the keys in `.env` and the local database (it holds the answers already given, so only new ones cost money):
+To run it again, with the keys in `.env` and the local database (an answer that this same setup has given before is not bought again; every
+change to the setup means new answers, about Rs 0.16 each and the grading, until the spending cap):
 
 ```powershell
 $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"

@@ -71,7 +71,7 @@ Add them to the same `.env` (`notepad .env`):
 - **Cloudflare:** free account at https://dash.cloudflare.com, no card. Copy the account ID, then create an API token
   that can only use Workers AI.
 - **aicredits.in:** same account as Tally. Top up Rs 100 by UPI; don't save a card or turn on automatic top-up. Create a second
-  key named `company-search` with a budget of Rs 100, and paste it after `AICREDITS_API_KEY=`. If your `.env` still has the
+  key named `company-search` with a budget of Rs 350, the most this project may ever spend (the code stops at its own, lower cap), and paste it after `AICREDITS_API_KEY=`. If your `.env` still has the
   `MUNITO_API_KEY` and `GEMINI_API_KEY` lines, replace them with this one.
 
 Then add the same three values as repository secrets, for the eval workflow:

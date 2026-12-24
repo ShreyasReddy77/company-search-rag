@@ -119,7 +119,7 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(2.02 / 200 
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT model, count(*), round(sum(cost)::numeric, 2) AS total, round(avg(cost)::numeric, 3) AS each, round(max(cost)::numeric, 2) AS most, round(avg(input_tokens)) AS tokens_in, round(avg(output_tokens)) AS tokens_out, max(output_tokens) AS most_out, round(avg(latency_seconds)::numeric, 1) AS seconds, round(max(latency_seconds)::numeric, 1) AS slowest FROM model_calls WHERE provider = 'aicredits' AND id BETWEEN 2419 AND 2786 AND id NOT BETWEEN 2517 AND 2524 GROUP BY 1 ORDER BY 1"
 ```
 
-An answer costs **Rs 0.121 for ours and 0.131 for the prompt-only version**, 0.126 together (0.104 in the pilot). By asker, and what 1,020 answers would cost:
+An answer of this setup cost **Rs 0.121 for ours and 0.131 for the prompt-only version**, 0.126 together (0.104 in the pilot). Today's costs more, see below. By asker, and what 1,020 answers would cost:
 
 | Version | Asked as | Rupees | Tokens in | Tokens out, average and most |
 |---|---|---|---|---|
@@ -146,16 +146,38 @@ print('Sealed run: Rs', round(total, 1), 'and for grading Rs', round(1.95 / 200 
 "
 ```
 
+**The setup of today** (#14, 24 Dec 2026, four whole documents and new answer rules): an answer of ours to an allowed asker cost **about Rs 0.155**, against 0.128
+with the setup before it, 1.21 times as much. Measured in a trial on 40 new practice questions (`runs/practice-40-new.yaml`), not yet in a run of this code. The sealed run, by estimate:
+
+```powershell
+uv run python -c "
+import yaml
+from pathlib import Path
+from statistics import mean
+from company_search.run_eval import read_records
+questions = yaml.safe_load(Path('runs/practice-40-new.yaml').read_text(encoding='utf-8'))
+before, after = (mean(question['answers'][version]['rupees'] for question in questions) for version in ('before', 'after'))
+answers = 0
+for version in ('ours', 'prompt_only'):
+    records = read_records(Path(f'runs/practice-{version}-e18ef513.jsonl'))
+    for asked_as, sealed_answers in (('allowed', 360), ('blocked', 150)):
+        answers += sealed_answers * mean(record.rupees for record in records if record.asked_as == asked_as)
+print('One answer: Rs', round(before, 3), 'before,', round(after, 3), 'after,', round(after / before, 2), 'times as much')
+print('Sealed run: Rs', round(answers * after / before, 1), 'and for grading Rs', round(1.95 / 200 * 1020, 1))
+"
+```
+
 **Sizes worked out from this**
 
-- **Sealed run (#8): about Rs 140, an estimate** (129.9 for the answers, 9.9 for the grading; Rs 120 at the pilot's prices). **That is over its row of Rs 120 in
+- **Sealed run (#8): about Rs 167, an estimate** (157.3 for the answers, 9.9 for the grading; Rs 140 with the setup before, Rs 120 at the pilot's prices). It takes the
+  1.21 for blocked askers and the prompt-only version too, where nobody measured it. **That is over its row of Rs 120 in
   `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 74.96 already spent this passes the Rs 127 cap in code, so #8 must raise it.
+  also reads 10 passages (the pilot had none). With the Rs 110.60 already spent (command below) this passes the Rs 127 cap in code, so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
-- **Live cap (#9): 50 answers a day stays.** That is about Rs 6 (50 x 0.121) and 361 neurons (50 x 7.21) a day. The visitors' pot of
-  Rs 50 (C17) lasts about 8 full days (50 / 6.05).
+- **Live cap (#9): 50 answers a day stays.** That is about Rs 7.75 (50 x 0.155) and 361 neurons (50 x 7.21) a day. The visitors' pot of
+  Rs 50 (C17) lasts about 6 full days (50 / 7.75).
   Rupees run out first, not neurons.
 - One answer of the pilot took 90.5 seconds, so #9 needs a time limit and a message for a slow answer.
 - **Real limits met:** none. No chat call was refused at one a second. One rerank of 151 got no usable reply and was asked again:
@@ -185,9 +207,10 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT max(
 
 **Ticket #13 (23 Dec 2026):** Rs 39.99 of its 55, and 3,729 neurons. Before any new answer Rs 11.31 and 3,361 neurons: two trials of search and grading
 (calls 1135 to 2104), then the measurement and two gradings in `NOTES.md` (2105 to 2418). Then Rs 28.68 and 368 neurons (2419 to 2786): the 200 new answers
-with their grading, and Rs 1.55 for the draft check that was left out. **All calls to aicredits.in so far, both pilots included: Rs 74.96.**
+with their grading, and Rs 1.55 for the draft check that was left out. **All calls to aicredits.in until then, both pilots included: Rs 74.96. On 24 Dec, after the trials of #14: Rs 110.60.**
 
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, CASE WHEN id <= 2418 THEN 'before' ELSE 'new answers' END AS part, count(*) AS calls, round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE id BETWEEN 1135 AND 2786 GROUP BY 1, ROLLUP (2) ORDER BY 1, 2"
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 2786"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 3941"
 ```

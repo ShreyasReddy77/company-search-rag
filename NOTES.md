@@ -673,7 +673,7 @@ print(same, 'of', total, 'the same')
 **Search is not always the same for one question.** The first time, the prompt-only run stopped once: the reranker request for `qst_0435` was not saved (call 3169, refused, cost 0). The third time it stopped twice (3170, 3171).
 The same command, started again, found it; the third time only with `$env:PGOPTIONS = "-c max_parallel_workers_per_gather=0"`, which keeps Postgres to one process. Keyword search gives another order when Postgres shares its work between processes. Most likely the scores
 are then added up in another order, the last digit changes, and two equal passages change places. This ticket did not change that query. Forced
-here, it prints "the same order: False":
+here, it printed "the same order: False" that day. The plan that Postgres picks decides, so it can also print True, as it did later that day:
 
 ```powershell
 uv run python -c "

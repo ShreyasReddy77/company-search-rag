@@ -180,8 +180,10 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   each one with web addresses on 5 or more hosts in 20 or more documents: `redwood.ai`, `.com`, `.dev`, `.company`, `.example`, `.example.com`,
   `.internal`, `.local`, and the bare `redwood` and `redwood-internal` (the query: `NOTES.md`, "Company addresses").
 - **Given up:** vendors' hosts (`redwood.atlassian.net`) and rarer names (`redwood.app`). Also an address with a port, a user name or other than `http(s)`, and one that is glued to other text.
-- **Limit:** a planted document can still make an address of a company domain appear. The company is made up, so outside the demo a name such as
-  `redwood.com` can be a stranger's site.
+- **Limit:** a planted document can still make an address of a company domain appear, or any address without `//`. And with a planted list of addresses the model can signal
+  something hidden from others by choosing one, if the asker then opens it. A host name alone, or an address in disguise (`evil[.]example`), stays.
+- **Limit:** the company is made up, so outside the demo `redwood.ai`, `redwood.com`, `redwood.dev` and `redwood.company` can all be strangers' sites. If answers
+  ever get links to click, leave these four out.
 - **Interview:** "The rule was safe and wrong once in 50. I let through only what the asker could already read, letter for letter."
 
 ## C21 - A new search order, new answer rules, and three embedding requests at once (#14, 24 Dec)
