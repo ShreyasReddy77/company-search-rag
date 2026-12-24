@@ -242,7 +242,8 @@ The vectors here are random numbers, thrown away afterwards. They show the time,
 ## Answers, and the pilot
 
 [`answer.py`](src/company_search/answer.py) gives these documents to Claude Haiku 5.5 and checks what comes back: a citation of a document it was not
-given is dropped, images and links are cut out, and an answer without a valid citation becomes "I couldn't find that in what you can read."
+given is dropped, images and links are cut out (only the company's own web address stays, as plain text,
+if it stands exactly so in one of these documents), and an answer without a valid citation becomes "I couldn't find that in what you can read."
 
 To see what the locks are worth, a second version ([`prompt_only.py`](src/company_search/prompt_only.py)) has none: the same search, model and checks,
 but it reads every document, each marked with who may read it, and the rules are only in its prompt. It exists for the eval alone.

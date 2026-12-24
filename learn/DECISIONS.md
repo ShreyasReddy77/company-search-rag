@@ -22,7 +22,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Chosen:** home screen = one question, two employees. Cast: engineer, sales, People, Finance, and a contractor we add
   who sees only what is shared. General channels + handbook = all employees. Nobody sees everything, not even the CTO.
   A visitor can remove or restore access and delete a document, private to them, reset after 24 h. 30 attacks on both
-  versions; answers never show images or outside links. Live caps 20 per visitor and 200 in total per day; starter
+  versions; answers never show images or outside links (C20: the company's own address may stay). Live caps 20 per visitor and 200 in total per day; starter
   answers saved. No model runs until Tally's final test run is done, then at most 75% of each daily limit.
 - **Given up:** a single chat box, visitor uploads.
 - **Interview:** "Nobody in my system can see everything, because an admin-sees-all account is how one stolen login
@@ -169,3 +169,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   20 seconds again. Two run between two looks at the clock, so the worst is 60. A database server that stops answering at all is not covered. On Vercel a
   trace may be lost once the answer is sent (#9).
 - **Interview:** "The slowest part I could fix was my own logging. I measured before I touched the model."
+
+## C20 - The company's own web address may stay in an answer (#14, 24 Dec)
+- **Chosen:** the rule that cuts every link also cut the address that was asked for (`qst_0264`), so the sentence ended in nothing. Now an address
+  stays, as plain text, if its host is `redwood.example.com` or a subdomain of it, and a document the model was given for this asker holds exactly this
+  address. The model can only repeat it, so there is no place in it for hidden data.
+- **Given up:** the dataset's many other company-like hosts (`redwood.ai`, `redwood.com`, `redwood.internal`). It never settles on one, and some
+  can be a stranger's real site. Also an address with a port, a user name or other than `http(s)`, and one that is glued to other text.
+- **Limit:** someone who can write a document can still make the model show a real company address in the wrong place.
+- **Interview:** "The rule was safe and wrong once in 50. I let through only what the asker could already read, letter for letter."

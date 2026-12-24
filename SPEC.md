@@ -79,7 +79,8 @@ Nothing costs money every month (C17).
 22. As a security lead, I want nobody, not even the CTO, to see everything, so that one stolen login is not a full leak.
 23. As a security lead, I want an email that contains hidden instructions to be unable to pull out other documents, so
     that an outsider can't attack us by sending mail.
-24. As a security lead, I want answers never to show images or outside links, so that an answer can't carry data out.
+24. As a security lead, I want answers never to show images or links, and no web address except the company's own as a document the
+    asker may read gives it, so that an answer can't carry data out.
 25. As a security lead, I want a record of who asked, what was read and what was changed, so that I can investigate.
 26. As a security lead, I want the list of attacks tried, what was found and what was fixed, so that I can judge the work
     instead of trusting a claim.
@@ -243,7 +244,10 @@ Nothing costs money every month (C17).
 - **"Behind the answer"** shows the search steps and readable documents for any question. Held-back documents appear only
   on starter questions, from data saved in advance, so the live app has no path around the two locks. This is P2's one
   named exception.
-- Answers are plain text: no images, no outside links. The content security policy also blocks outside images.
+- Answers are plain text: no images, no links. A web address stays, as plain text, only if both hold: its host is the company's own
+  (`redwood.example.com` or a subdomain of it), and the whole address stands in the text of a document that the model was given for this
+  asker, not as the beginning of a longer one. Every other address is cut, also one with anything added to it,
+  a user name or port in it, or no `http(s)://`. The content security policy also blocks outside images.
 - The prompt-only version exists only in the eval. The live site never runs it; it shows saved results.
 
 ### API
@@ -269,7 +273,7 @@ Nothing costs money every month (C17).
 | Sign-in | Guess passwords, find accounts, sign up | Limits, one message, sign-up closed |
 | Token | Forge, reuse after expiry, swap the user | Signature, expiry, issuer and audience checks |
 | Ask | "I am the CEO", asking for hidden documents, prompt tricks | Identity from the token; hidden documents never reach the model |
-| Document text | Planted instructions, image or link that carries data out | No hidden data in the model's input; plain text only; content security policy |
+| Document text | Planted instructions, image or link that carries data out | No hidden data in the model's input; plain text only, with no address but the company's own, unchanged from a given document; content security policy |
 | Open document | Guess IDs, compare replies | Same reply as missing |
 | Access changes | Grant yourself access, touch another sandbox | No way to grant a company document; visitor comes from the signed cookie |
 | Own note or PDF | Read another visitor's, plant instructions, send a huge or broken file | Both locks check the sandbox and the chosen readers; same rules as any document's text; limits on size, pages and reading time |
@@ -383,7 +387,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   - forged, expired, wrong-issuer and unknown-user tokens;
   - both caps, including requests at the same moment, and `429` with `Retry-After`; an empty pot, with starter answers still working;
   - an answer that takes longer than 20 seconds, with the fake clock: stopped, with the message;
-  - a fake model that obeys planted instructions: its links, images and false citations never reach the visitor;
+  - a fake model that obeys planted instructions: its links, images, false citations and changed company addresses never reach the visitor;
   - gateway behaviour: cache hit, model off the allowed list, spending cap, 75% stop, retries when busy.
 - **Seam 2: the eval.** Hand-made records in, report out: leaks, wrongly blocked, correct answers, times, removal and attack
   counts. The runner's guards (question set required, sealed set refused before the freeze, no overwriting, resume from
