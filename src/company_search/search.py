@@ -3,6 +3,8 @@ the reranking and reading the best documents whole. The access rule sits inside 
 model or changes the order."""
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
 
 from company_search import access
@@ -34,8 +36,14 @@ class Passage:
 def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -> list[Passage]:
     """The best documents whole, then the other ones of the `RETURNED` best passages, best first. Fewer, or none, when the
     employee can read too little."""
+    # Beside the keyword search, because neither needs the other. The connection stays with this thread. In a copy of the
+    # request's context, which holds the request ID for the log.
+    beside = ThreadPoolExecutor(1, thread_name_prefix="embedding")
+    embedding = beside.submit(copy_context().run, gateway.embed_question, question)
+    # Not a `with`, which would hold back an error of the keyword search until the embedding is there.
+    beside.shutdown(wait=False)
     by_words = keyword_search(employee, question)
-    by_meaning = vector_search(employee, gateway.embed_question(question))
+    by_meaning = vector_search(employee, embedding.result())
     passages = _read(employee, _merge_by_rank(by_words, by_meaning)[:RERANKED])
     if not passages:
         return []

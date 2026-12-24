@@ -44,8 +44,15 @@ CHAT_PRICES: dict[ChatModel, tuple[float, float]] = {
     "anthropic/claude-haiku-5.5": (0.10, 0.50),
     "google/gemini-3.5-flash-lite": (0.30, 2.50),
 }
+# Asked in Anthropic's own form, at an address of its own: the other address accepts the effort and ignores it.
+ANTHROPIC_MODEL: ChatModel = "anthropic/claude-haiku-5.5"
+ANTHROPIC_VERSION = "2023-06-01"
+EFFORT = "low"
 EMBEDDING_MODEL = "@cf/google/embeddinggemma-2"
 EMBEDDING_NEURONS = 154 / 1_000_000  # per token
+# This model has slow spells of minutes, in which each request is slow or fast by chance (NOTES.md). So a question is sent this
+# often at once, and the first good reply counts.
+QUESTION_COPIES = 3
 RERANK_MODEL = "@cf/baai/bge-reranker-base"
 RERANK_NEURONS = 283 / 1_000_000
 
@@ -106,7 +113,7 @@ class ChatReply:
 
 
 class NoAnswerError(ModelUnavailableError):
-    """The chat model's answer is missing or cut off. Asking again gives the same reply, from the cache."""
+    """The chat model's answer is missing, refused or cut off. Asking again gives the same reply, from the cache."""
 
     def __init__(self, message: str, reply: ChatReply) -> None:
         super().__init__(message)
@@ -127,7 +134,7 @@ class AnswerTime(BaseModel):
 
 @dataclass
 class _OneAnswer:
-    """What the gateway keeps for one answer. Only the thread that works on this answer changes it."""
+    """What the gateway keeps for one answer. It makes one call after the other, so only one thread at a time changes this."""
 
     started_at: datetime
     limit_seconds: float | None = None
@@ -155,8 +162,8 @@ class _FromProvider(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True, allow_inf_nan=False)
 
 
-# What a Postgres integer holds.
-_TokenCount = Annotated[int, Field(ge=0, lt=2**31)]
+# What a Postgres integer holds, also when the three counts of Anthropic's input are added up.
+_TokenCount = Annotated[int, Field(ge=0, lt=2**29)]
 
 
 class _Usage(_FromProvider):
@@ -165,10 +172,31 @@ class _Usage(_FromProvider):
     total_tokens: _TokenCount | None = None
     cost: float | None = Field(default=None, ge=0)
 
+    @property
+    def tokens(self) -> tuple[int, int]:
+        """In and out."""
+        return self.prompt_tokens, (self.total_tokens or self.prompt_tokens) - self.prompt_tokens
+
+
+class _AnthropicUsage(_FromProvider):
+    # Without the tokens that were written to or read from a cache.
+    input_tokens: _TokenCount
+    cache_creation_input_tokens: _TokenCount | None = None
+    cache_read_input_tokens: _TokenCount | None = None
+    # Hidden thinking included.
+    output_tokens: _TokenCount
+    cost: float | None = Field(default=None, ge=0)
+
+    @property
+    def tokens(self) -> tuple[int, int]:
+        """In and out."""
+        cached = (self.cache_creation_input_tokens or 0) + (self.cache_read_input_tokens or 0)
+        return self.input_tokens + cached, self.output_tokens
+
 
 class _Reply(_FromProvider):
     # The reranker sends none.
-    usage: _Usage | None = None
+    usage: _Usage | _AnthropicUsage | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -215,18 +243,59 @@ class _RerankReply(_Reply):
         return len(self.response) == len(places) == asked_for and places <= set(range(len(request["contexts"])))
 
 
+# Postgres can't keep a NUL character in a text column.
+_FinishReason = Annotated[str, Field(pattern=r"^[^\x00]*$")]
+
+
 class _Message(_FromProvider):
     content: str | None = None
 
 
 class _Choice(_FromProvider):
     message: _Message
-    # Postgres can't keep a NUL character in a text column.
-    finish_reason: str | None = Field(default=None, pattern=r"^[^\x00]*$")
+    finish_reason: _FinishReason | None = None
 
 
 class _ChatReply(_Reply):
+    usage: _Usage | None = None
     choices: list[_Choice] = Field(min_length=1)
+
+    @property
+    def text(self) -> str:
+        return self.choices[0].message.content or ""
+
+    @property
+    def finish_reason(self) -> str | None:
+        return self.choices[0].finish_reason
+
+    @property
+    def is_whole(self) -> bool:
+        return self.finish_reason != "length"
+
+
+class _Block(_FromProvider):
+    type: str
+    # Only a text block has it, and not a block of thinking.
+    text: str | None = None
+
+
+class _AnthropicReply(_Reply):
+    usage: _AnthropicUsage | None = None
+    content: list[_Block]
+    stop_reason: _FinishReason | None = None
+
+    @property
+    def text(self) -> str:
+        return "".join(block.text or "" for block in self.content if block.type == "text")
+
+    @property
+    def finish_reason(self) -> str | None:
+        return self.stop_reason
+
+    @property
+    def is_whole(self) -> bool:
+        """Not after a refusal, at the longest answer, or for any other reason than that the model was done."""
+        return self.stop_reason == "end_turn"
 
 
 @dataclass(frozen=True)
@@ -238,6 +307,8 @@ class _Call:
     highest_cost: float
     estimated_input_tokens: int
     keep_reply: bool = True
+    # How many identical requests are sent at once. The cost is that of all of them.
+    copies: int = 1
 
     @property
     def step(self) -> Step:
@@ -281,6 +352,8 @@ class Gateway:
         """How long the answer has taken until now."""
         one_answer = self._one_answer
         assert one_answer, "Only a gateway from for_one_answer has a time."
+        # shortcut: the question's embedding waits for its turn beside the keyword search, so if that search takes longer than both,
+        # this is too short by the wait, 0.03 seconds per call before it, measure the search's own time if that ever matters.
         seconds = (self._clock() - one_answer.started_at).total_seconds() - one_answer.pacing_seconds
         return AnswerTime(
             seconds=seconds,
@@ -291,10 +364,12 @@ class Gateway:
 
     def embed_passages(self, passages: list[tuple[str, str]]) -> list[list[float]]:
         """One vector per (title, content). Not cached: the caller saves them, and twice would fill the database."""
-        return self._embed([f"title: {title} | text: {content}" for title, content in passages], keep_reply=False)
+        return self._embed(
+            [f"title: {title} | text: {content}" for title, content in passages], keep_reply=False, copies=1
+        )
 
     def embed_question(self, question: str) -> list[float]:
-        return self._embed([f"task: search result | query: {question}"], keep_reply=True)[0]
+        return self._embed([f"task: search result | query: {question}"], keep_reply=True, copies=QUESTION_COPIES)[0]
 
     def rerank(self, question: str, texts: list[str], count: int) -> list[int]:
         """Places in `texts` of the `count` that answer the question best, best first."""
@@ -305,26 +380,29 @@ class Gateway:
         return [text.id for text in ranked]
 
     def ask(self, model: ChatModel, messages: list[dict[str, str]]) -> ChatReply:
-        """A chat model's answer to `messages` (`role` and `content`). Raises `NoAnswerError` for half an answer or none."""
+        """A chat model's answer to `messages` (`role`, system or user, and `content`). Raises `NoAnswerError` for half an
+        answer, a refusal or none."""
         if model not in CHAT_PRICES:
             raise ValueError(f"{model} is not on the allowed list in llm.py.")
-        body = {"model": model, "max_tokens": MAX_ANSWER_TOKENS, "messages": messages}
         # A token is at least one byte.
         most_input_tokens = len(json.dumps(messages, ensure_ascii=False).encode())
         price_in, price_out = CHAT_PRICES[model]
         dollars = (most_input_tokens * price_in + MAX_ANSWER_TOKENS * price_out) / 1_000_000
+        body = {"model": model, "max_tokens": MAX_ANSWER_TOKENS, **_messages(model, messages)}
         call = _Call("aicredits", model, body, dollars * RUPEES_PER_DOLLAR, most_input_tokens)
-        full_reply = self._ask(call, _ChatReply)
-        choice = full_reply.choices[0]
-        reply = ChatReply(choice.message.content or "", *_used(call, full_reply))
-        if not reply.text or choice.finish_reason == "length":
+        full_reply: _ChatReply | _AnthropicReply = (
+            self._ask(call, _AnthropicReply) if model == ANTHROPIC_MODEL else self._ask(call, _ChatReply)
+        )
+        reply = ChatReply(full_reply.text, *_used(call, full_reply))
+        if not reply.text or not full_reply.is_whole:
             raise NoAnswerError(f"{model} gave no answer, or only the start of one.", reply)
         return reply
 
-    def _embed(self, texts: list[str], keep_reply: bool) -> list[list[float]]:
+    def _embed(self, texts: list[str], keep_reply: bool, copies: int) -> list[list[float]]:
         tokens = sum(len(text) for text in texts) // CHARACTERS_PER_TOKEN
         body = {"input": texts, "dimensions": VECTOR_SIZE}
-        call = _Call("cloudflare", EMBEDDING_MODEL, body, tokens * EMBEDDING_NEURONS, tokens, keep_reply)
+        neurons = copies * tokens * EMBEDDING_NEURONS
+        call = _Call("cloudflare", EMBEDDING_MODEL, body, neurons, tokens, keep_reply, copies)
         embeddings = sorted(self._ask(call, _EmbeddingReply).data, key=lambda one: one.index)
         return [one.embedding for one in embeddings]
 
@@ -350,10 +428,7 @@ class Gateway:
             one_answer.pacing_seconds += (self._clock() - booked_at).total_seconds()
             started = time.perf_counter()
             try:
-                raw_reply = self._send_for(one_answer, call)
-                reply = shape.model_validate(raw_reply)
-                if not reply.answers(call.body):
-                    raise ModelUnavailableError(f"{call.model} did not return what was asked for.")
+                raw_reply, reply = self._first_good_reply(one_answer, call, shape)
             except ValidationError as error:
                 # Not asked again: it answered, so a paid model would charge again.
                 raise ModelUnavailableError(f"{call.model} replied in an unknown form.") from error
@@ -441,40 +516,48 @@ class Gateway:
             ).fetchall()[0][0]
         return call_id, starts_at
 
-    def _send_for(self, one_answer: _OneAnswer, call: _Call) -> Any:
-        """With a limit, waits only for the seconds that are left. `REQUEST_TIMEOUT_SECONDS` can't do that: it starts again
-        with every piece of a reply."""
+    def _first_good_reply[Reply: _Reply](
+        self, one_answer: _OneAnswer, call: _Call, shape: type[Reply]
+    ) -> tuple[Any, Reply]:
+        """As it came, and checked. When every copy of the call fails, raises the first one's error. With a limit, waits only for
+        the seconds that are left: `REQUEST_TIMEOUT_SECONDS` can't do that, it starts again with every piece of a reply."""
         started_at = self._clock()
         left = one_answer.seconds_left(started_at)
+        # Threads of their own, so that a call that hangs takes no place from another answer. They use no database, and the row
+        # of a call that is left behind stays at its highest cost, because it may be charged.
+        # shortcut: a thread stays until its request ends, up to `REQUEST_TIMEOUT_SECONDS` for each piece of a reply, close
+        # its connection if a provider hangs so often that these threads add up.
+        # shortcut: when all copies fail and the first one was refused, none is counted, though another may be charged, about 0.01
+        # neurons for a usual question, count each copy if a dearer call ever gets more than one.
+        own_threads = futures.ThreadPoolExecutor(call.copies, thread_name_prefix="model call")
+        copies = [own_threads.submit(self._send, call, shape) for _ in range(call.copies)]
+        own_threads.shutdown(wait=False)
         try:
-            if left is None or one_answer.limit_seconds is None:
-                return self._send(call)
-            # A thread of its own, so that a call that hangs takes no place from another answer. It uses no database, and the
-            # row of a call that is left behind stays at its highest cost, because it may be charged.
-            # shortcut: the thread stays until its request ends, up to `REQUEST_TIMEOUT_SECONDS` for each piece of a reply, close
-            # its connection if a provider hangs so often that these threads add up.
-            with_own_thread = futures.ThreadPoolExecutor(1, thread_name_prefix="model call")
-            sending = with_own_thread.submit(self._send, call)
-            with_own_thread.shutdown(wait=False)
-            # Not `result(timeout)`, whose error looks the same as a time-out of the request itself.
-            futures.wait([sending], left)
-            if not sending.done():
-                raise AnswerStoppedError(one_answer.limit_seconds)
-            return sending.result()
+            for copy_of_call in futures.as_completed(copies, left):
+                if not copy_of_call.exception():
+                    return copy_of_call.result()
+        except TimeoutError:
+            # Only this wait raises it. A copy's own error, which can be a time-out too, is not raised here.
+            assert one_answer.limit_seconds is not None
+            raise AnswerStoppedError(one_answer.limit_seconds) from None
         finally:
             one_answer.steps[call.step] += (self._clock() - started_at).total_seconds()
+        return copies[0].result()
 
-    def _send(self, call: _Call) -> Any:
-        if call.provider == "cloudflare":
-            url = f"{CLOUDFLARE_URL}/accounts/{self._cloudflare_account_id}/ai/run/{call.model}"
-        else:
-            url = f"{AICREDITS_URL}/chat/completions"
+    def _send[Reply: _Reply](self, call: _Call, shape: type[Reply]) -> tuple[Any, Reply]:
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self._keys[call.provider]}",
             # Some sites refuse urllib's own name.
             "User-Agent": "model-gateway",
         }
+        if call.provider == "cloudflare":
+            url = f"{CLOUDFLARE_URL}/accounts/{self._cloudflare_account_id}/ai/run/{call.model}"
+        elif call.model == ANTHROPIC_MODEL:
+            url = f"{AICREDITS_URL}/messages"
+            headers["anthropic-version"] = ANTHROPIC_VERSION
+        else:
+            url = f"{AICREDITS_URL}/chat/completions"
         try:
             with urlopen(
                 Request(url, json.dumps(call.body).encode(), headers), timeout=REQUEST_TIMEOUT_SECONDS
@@ -486,7 +569,11 @@ class Gateway:
                 raise LimitReachedError("Cloudflare says today's free limit is used up.") from None
             raise
         # A reply that is no object goes on as it is: the check of its form refuses it.
-        return reply.get("result") if call.provider == "cloudflare" and isinstance(reply, dict) else reply
+        raw_reply = reply.get("result") if call.provider == "cloudflare" and isinstance(reply, dict) else reply
+        checked = shape.model_validate(raw_reply)
+        if not checked.answers(call.body):
+            raise ModelUnavailableError(f"{call.model} did not return what was asked for.")
+        return raw_reply, checked
 
     def _not_charged(self, call_id: int, one_answer: _OneAnswer) -> None:
         with self._database(one_answer, SAVING_SECONDS) as execute:
@@ -504,7 +591,7 @@ class Gateway:
     ) -> None:
         """Write down what the call really used, then trace it."""
         input_tokens, output_tokens, cost = _used(call, reply)
-        finish_reason = reply.choices[0].finish_reason if isinstance(reply, _ChatReply) else None
+        finish_reason = reply.finish_reason if isinstance(reply, _ChatReply | _AnthropicReply) else None
         with self._database(one_answer, SAVING_SECONDS) as execute:
             execute(
                 "UPDATE model_calls SET cost = %s, input_tokens = %s, output_tokens = %s, latency_seconds = %s,"
@@ -536,14 +623,28 @@ def gateway_from_settings(database_url: str) -> Gateway:
     )
 
 
+def _messages(model: ChatModel, messages: list[dict[str, str]]) -> dict[str, Any]:
+    """The part of a chat request that holds `messages`, as this model's address wants it."""
+    if model != ANTHROPIC_MODEL:
+        return {"messages": messages}
+    texts: dict[str, list[str]] = {"system": [], "user": []}
+    for message in messages:
+        texts[message["role"]].append(message["content"])
+    blocks = [{"type": "text", "text": text} for text in texts["user"]]
+    return {
+        "system": "\n\n".join(texts["system"]),
+        "messages": [{"role": "user", "content": blocks}],
+        "output_config": {"effort": EFFORT},
+    }
+
+
 def _used(call: _Call, reply: _Reply) -> tuple[int, int, float]:
     """Tokens in, tokens out and the cost. What the reply does not say stays at our estimate."""
     input_tokens, output_tokens, cost = call.estimated_input_tokens, 0, call.highest_cost
     if reply.usage:
-        input_tokens = reply.usage.prompt_tokens
-        output_tokens = (reply.usage.total_tokens or input_tokens) - input_tokens
+        input_tokens, output_tokens = reply.usage.tokens
         if call.model == EMBEDDING_MODEL:
-            cost = input_tokens * EMBEDDING_NEURONS
+            cost = call.copies * input_tokens * EMBEDDING_NEURONS
         elif reply.usage.cost is not None:
             cost = reply.usage.cost
     if isinstance(reply, _RerankReply) and reply.meta and reply.meta.neurons is not None:

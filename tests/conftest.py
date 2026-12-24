@@ -24,6 +24,7 @@ from psycopg.conninfo import make_conninfo
 
 from company_search import access, llm
 from company_search.access import SignedInEmployee, identify
+from company_search.answer import ANSWERING_MODEL
 from company_search.api import create_app
 from company_search.database import migrate
 from company_search.llm import Gateway
@@ -194,11 +195,52 @@ def chat_reply(content: str | None, finish_reason: str = "stop") -> tuple[int, A
     }
 
 
+def message_reply(text: str | None, stop_reason: str | None = "end_turn") -> tuple[int, Any]:
+    """The answering model's reply, in Anthropic's own form. Its thinking is a block too."""
+    written = [] if text is None else [{"type": "text", "text": text}]
+    return 200, {
+        "content": [{"type": "thinking", "thinking": "A secret thought.", "signature": "x"}, *written],
+        "stop_reason": stop_reason,
+        "usage": {
+            "input_tokens": 60,
+            "cache_creation_input_tokens": 30,
+            "cache_read_input_tokens": 10,
+            "output_tokens": 20,
+            "cost": 0.04,
+        },
+    }
+
+
+def blocks_sent(asked: dict[str, Any]) -> tuple[str, str]:
+    """What the answering model was sent: the documents, and the question with the rules after it."""
+    [message] = asked["messages"]
+    documents, question = message["content"]
+    return documents["text"], question["text"]
+
+
+def is_question(body: dict[str, Any]) -> bool:
+    """Whether a request asks for a question's embedding, not for that of passages."""
+    return str(body.get("input", [""])[0]).startswith("task: search result")
+
+
+def for_the_first(model: str, act: Callable[[], object]) -> Callable[[str], None]:
+    """For `before_reply`: acts once, before any reply of this model, however many copies of a request come in at once."""
+    lock, done = threading.Lock(), threading.Event()
+
+    def before_reply(asked: str) -> None:
+        with lock:
+            if asked == model and not done.is_set():
+                act()
+                done.set()
+
+    return before_reply
+
+
 class FakeModels:
     """Stands in for both model providers and for Langfuse. Keeps what it was sent."""
 
     def __init__(self) -> None:
-        self.asked: list[tuple[str, dict[str, Any]]] = []
+        self._asked: list[tuple[str, dict[str, Any]]] = []
         self.traces: list[dict[str, Any]] = []
         # What to do with the next requests: an HTTP status and body, "drop" the connection, or None to answer normally.
         self.next: list[tuple[int, Any] | str | None] = []
@@ -206,6 +248,13 @@ class FakeModels:
         self.chat: Callable[[dict[str, Any]], str | tuple[int, Any]] = lambda _: "A secret answer."
         # Runs before each reply, with the model's name or "langfuse": it can move the clock, or wait.
         self.before_reply: Callable[[str], None] = lambda _: None
+
+    @property
+    def asked(self) -> list[tuple[str, dict[str, Any]]]:
+        """Every request so far. A question's embedding is asked for several times at once, and the gateway goes on with the
+        first reply, so this waits until the other copies have come in too."""
+        eventually(lambda: sum(is_question(body) for _, body in [*self._asked]) % llm.QUESTION_COPIES == 0)
+        return self._asked
 
     def asked_of(self, model: str) -> list[dict[str, Any]]:
         return [body for name, body in self.asked if name == model]
@@ -217,7 +266,7 @@ class FakeModels:
             return 200, {}
         cloudflare = "/accounts/test-account/ai/run/"
         model = path.partition(cloudflare)[2] or body["model"]
-        self.asked.append((model, body))
+        self._asked.append((model, body))
         self.before_reply(model)
         planned = self.next.pop(0) if self.next else None
         if planned is not None:
@@ -239,9 +288,12 @@ class FakeModels:
             best = sorted(scores, reverse=True)[: body["top_k"]]
             response = [{"id": place, "score": score + place / 100} for score, place in best]
             return 200, {"result": {"response": response, "meta": {"neurons": 0.42}}}
-        assert path == "/aicredits/chat/completions"
+        is_answering = model == ANSWERING_MODEL
+        assert path == ("/aicredits/messages" if is_answering else "/aicredits/chat/completions")
         written = self.chat(body)
-        return chat_reply(written) if isinstance(written, str) else written
+        if not isinstance(written, str):
+            return written
+        return message_reply(written) if is_answering else chat_reply(written)
 
     @staticmethod
     def _same_meaning(first: str, second: str) -> bool:
@@ -286,6 +338,8 @@ def models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             reply = fake.reply(self.path, body)
+            if self.path.endswith("/messages") and self.headers["anthropic-version"] != "2023-06-01":
+                reply = 400, {}
             if isinstance(reply, str):
                 return  # Ends the connection without a reply.
             status, content = reply

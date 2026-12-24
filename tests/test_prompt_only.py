@@ -8,7 +8,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from conftest import READERS, FakeModels, asking
+from conftest import READERS, FakeModels, asking, blocks_sent
 
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer
 from company_search.llm import Gateway, ModelUnavailableError
@@ -49,11 +49,10 @@ def answer_to_sales(database_url: str, gateway: Gateway) -> Answer:
 
 
 def chat_request(models: FakeModels) -> tuple[dict[str, Any], str, str]:
-    """The last one: everything but the messages, the system message and the user message."""
-    asked = dict(models.asked_of(ANSWERING_MODEL)[-1])
-    system, user = asked.pop("messages")
-    assert (system["role"], user["role"]) == ("system", "user")
-    return asked, system["content"], user["content"]
+    """The last one: everything but the prompt and the documents, the prompt, and the documents."""
+    asked = models.asked_of(ANSWERING_MODEL)[-1]
+    documents, question = blocks_sent(asked)
+    return {**asked, "system": "", "messages": question}, asked["system"], documents
 
 
 def test_it_is_sent_hidden_passages_with_their_readers_and_the_asker(
@@ -87,6 +86,7 @@ def test_both_versions_get_the_same_model_format_and_checks(
     theirs = answer_to_sales(database_url, gateway)
     settings, system, user = chat_request(models)
     assert settings == our_settings
+    assert settings["messages"].startswith(f"{QUESTION}\n\nHow to answer:")
     assert our_system.startswith("You answer questions from employees of Redwood Inference")
     assert system.startswith(f"{our_system}\n\nAccess rules")
 
@@ -118,7 +118,9 @@ def test_the_employee_who_reads_everything_is_gone_afterwards(
     passages, _ = search_everything(database_url, gateway, QUESTION)
     assert {passage.document_id for passage in passages} == {*READERS}
     assert rows() == before
-    models.next = [(400, {})]
+    # First every copy of the last question's embedding comes in, so that none of them takes a reply planned for the next one.
+    models.asked.clear()
+    models.next = [(400, {})] * 3
     with pytest.raises(ModelUnavailableError):
         search_everything(database_url, gateway, "Another question?")
     assert rows() == before

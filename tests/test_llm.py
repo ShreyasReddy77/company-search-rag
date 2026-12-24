@@ -12,14 +12,14 @@ from contextvars import copy_context
 from datetime import datetime, timedelta
 from email.message import Message
 from io import BytesIO
-from itertools import pairwise
+from itertools import count, pairwise
 from typing import Any, LiteralString, cast
 from urllib.error import HTTPError
 from urllib.request import Request
 
 import psycopg
 import pytest
-from conftest import FakeModels, FakeTime, eventually
+from conftest import FakeModels, FakeTime, chat_reply, eventually, for_the_first, message_reply
 
 from company_search import llm, tracing
 from company_search.llm import (
@@ -34,6 +34,7 @@ from company_search.llm import (
 from company_search.request_log import RequestLogRecord, start_request
 
 HAIKU: ChatModel = "anthropic/claude-haiku-5.5"
+GEMINI: ChatModel = "google/gemini-3.5-flash-lite"
 MESSAGES = [{"role": "user", "content": "A secret question?"}]
 
 
@@ -54,16 +55,44 @@ def test_same_question_twice_calls_the_model_once(gateway: Gateway, models: Fake
     assert gateway.ask(HAIKU, MESSAGES) == gateway.ask(HAIKU, MESSAGES)
     assert gateway.embed_question("Why?") == gateway.embed_question("Why?")
     assert gateway.rerank("Why?", ["a", "b"], 1) == gateway.rerank("Why?", ["a", "b"], 1)
-    assert [model for model, _ in models.asked] == [HAIKU, llm.EMBEDDING_MODEL, llm.RERANK_MODEL]
+    # The one embedding is sent as three copies.
+    assert [model for model, _ in models.asked] == [HAIKU, *[llm.EMBEDDING_MODEL] * 3, llm.RERANK_MODEL]
+
+
+def test_the_answering_model_is_asked_at_its_own_address_with_low_effort(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    messages = [("system", "Be brief."), ("user", "Documents é"), ("user", "Why?")]
+    gateway.ask(HAIKU, [{"role": role, "content": content} for role, content in messages])
+    [(_, body)] = models.asked
+    # The order of the fields too: this is the request that was measured (NOTES.md, "40 new practice questions").
+    assert json.dumps(body) == (
+        '{"model": "anthropic/claude-haiku-5.5", "max_tokens": 4000, "system": "Be brief.", "messages": [{"role": "user", '
+        '"content": [{"type": "text", "text": "Documents \\u00e9"}, {"type": "text", "text": "Why?"}]}], '
+        '"output_config": {"effort": "low"}}'
+    )
+
+
+def test_the_grading_request_never_changed(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
+    gateway.ask(GEMINI, [{"role": "system", "content": "Grade."}, {"role": "user", "content": "Fact é?"}])
+    [(_, body)] = models.asked
+    assert json.dumps(body) == (
+        '{"model": "google/gemini-3.5-flash-lite", "max_tokens": 4000, "messages": [{"role": "system", "content": "Grade."}, '
+        '{"role": "user", "content": "Fact \\u00e9?"}]}'
+    )
+    # Written down before the answering model got another address: the saved grades are found by it.
+    before = "f7f3810ec743d1ff42bd22914f6d3a512bc5f479d554c895b7b9bae5b55cf5b1"
+    assert owner.execute("SELECT request_hash FROM model_calls").fetchall() == [(before,)]
 
 
 def test_another_model_is_another_question(
     gateway: Gateway, models: FakeModels, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     gateway.embed_question("Why?")
+    assert len(models.asked) == 3
     monkeypatch.setattr(llm, "EMBEDDING_MODEL", "@cf/a-newer-model")
     gateway.embed_question("Why?")
-    assert len(models.asked) == 2
+    assert len(models.asked_of("@cf/a-newer-model")) == 3
 
 
 def test_another_passage_is_another_question(gateway: Gateway, models: FakeModels) -> None:
@@ -87,20 +116,22 @@ def test_calls_stop_at_75_percent_of_the_daily_limit(
     gateway.embed_question("Asked before?")
     add_past_call(owner, "cloudflare", 9000, fake_time, days_ago=1)
     add_past_call(owner, "cloudflare", 7499, fake_time)
-    long_text = "x" * 30_000  # 10,000 tokens, 1.54 neurons
-    with pytest.raises(LimitReachedError):
-        gateway.embed_question(long_text)
-    assert len(models.asked) == 1
+    # 10,000 tokens: 1.54 neurons for a passage. A third of it is as much for a question, which is sent three times.
+    long_passage, long_question = ("", "x" * 30_000), "x" * 10_000
+    for ask in (lambda: gateway.embed_passages([long_passage]), lambda: gateway.embed_question(long_question)):
+        with pytest.raises(LimitReachedError):
+            ask()
+    assert len(models.asked) == 3
     gateway.embed_question("Asked before?")
     gateway.embed_question("Short enough?")
-    assert len(models.asked) == 2
+    assert len(models.asked) == 6
 
     fake_time.now = fake_time.now.replace(hour=23, minute=59)
     with pytest.raises(LimitReachedError):
-        gateway.embed_question(long_text)
+        gateway.embed_question(long_question)
     fake_time.now += timedelta(minutes=1)
-    gateway.embed_question(long_text)
-    assert len(models.asked) == 3
+    gateway.embed_question(long_question)
+    assert len(models.asked) == 9
 
 
 def test_the_day_starts_at_midnight_utc_wherever_the_database_is(
@@ -121,8 +152,9 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
 ) -> None:
     # The longest answer from Haiku is 4,000 tokens: Rs 0.24 at our cautious rate.
     add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.27, fake_time, days_ago=300)
-    with pytest.raises(LimitReachedError):
-        gateway.ask(HAIKU, [{"role": "user", "content": "x" * 10_000}])
+    for role in ("system", "user"):
+        with pytest.raises(LimitReachedError):
+            gateway.ask(HAIKU, [*MESSAGES, {"role": role, "content": "x" * 10_000}])
     assert models.asked == []
     gateway.ask(HAIKU, MESSAGES)
     with pytest.raises(LimitReachedError):
@@ -171,11 +203,16 @@ def test_a_provider_that_stays_busy_is_given_up(
 def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
     models.next = [(429, {"errors": [{"code": 3036, "message": "..."}]})]
     with pytest.raises(LimitReachedError):
-        gateway.embed_question("Why?")
+        gateway.rerank("Why?", ["a"], 1)
     assert (len(models.asked), costs(owner)) == (1, [0])
     models.next = [(429, {"errors": [{"code": 3040, "message": "..."}]})]
-    gateway.embed_question("Why?")
+    gateway.rerank("Why?", ["a"], 1)
     assert len(models.asked) == 3
+    # All three copies of a question's embedding hear the same.
+    models.next = [(429, {"errors": [{"code": 3036, "message": "..."}]})] * 3
+    with pytest.raises(LimitReachedError):
+        gateway.embed_question("Why?")
+    assert len(models.asked) == 6
 
 
 @pytest.mark.parametrize(
@@ -229,21 +266,52 @@ def test_a_reply_comes_with_its_tokens_and_rupees(gateway: Gateway, models: Fake
 
 
 @pytest.mark.parametrize(
-    ("content", "finish_reason", "kept"),
-    [(None, "length", ""), (None, "stop", ""), ("Half a secret", "length", "Half a secret")],
+    ("model", "reply", "kept"),
+    [
+        (GEMINI, chat_reply(None, "length"), ""),
+        (GEMINI, chat_reply(None), ""),
+        (GEMINI, chat_reply("Half a secret", "length"), "Half a secret"),
+        (HAIKU, message_reply(None, "max_tokens"), ""),
+        (HAIKU, message_reply(None), ""),
+        (HAIKU, message_reply("Half a secret", "max_tokens"), "Half a secret"),
+        (HAIKU, message_reply(None, "refusal"), ""),
+        (HAIKU, message_reply("Half a secret", "refusal"), "Half a secret"),
+        (HAIKU, message_reply("Half a secret", "a new reason"), "Half a secret"),
+        (HAIKU, message_reply("Half a secret", None), "Half a secret"),
+    ],
 )
-def test_a_cut_off_answer_is_an_error_and_is_not_paid_twice(
-    gateway: Gateway, models: FakeModels, content: str | None, finish_reason: str, kept: str
+def test_a_cut_off_or_refused_answer_is_an_error_and_is_not_paid_twice(
+    gateway: Gateway,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    model: ChatModel,
+    reply: tuple[int, Any],
+    kept: str,
 ) -> None:
-    usage = {"prompt_tokens": 1, "total_tokens": 4001, "cost": 0.2}
-    choice = {"message": {"content": content}, "finish_reason": finish_reason}
-    models.next = [(200, {"choices": [choice], "usage": usage})]
+    models.next = [reply]
     for _ in range(2):
         with pytest.raises(NoAnswerError) as raised:
-            gateway.ask(HAIKU, MESSAGES)
-        assert raised.value.reply == ChatReply(kept, 1, 4000, 0.2)
+            gateway.ask(model, MESSAGES)
+        assert raised.value.reply == ChatReply(kept, 100, 20, 0.04)
         assert "secret" not in "".join(traceback.format_exception(raised.value))
-    assert len(models.asked) == 1
+    assert (len(models.asked), costs(owner)) == (1, [0.04])
+
+
+def test_only_the_text_blocks_of_a_reply_are_the_answer(gateway: Gateway, models: FakeModels) -> None:
+    status, reply = message_reply("Two ")
+    reply["content"] += [{"type": "something new", "text": "secret"}, {"type": "text", "text": "parts."}]
+    models.next = [(status, reply)]
+    assert gateway.ask(HAIKU, MESSAGES).text == "Two parts."
+
+
+def test_what_a_reply_does_not_say_about_its_cost_stays_at_the_most(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    models.next = [(200, answered(cache_read_input_tokens=None, output_tokens=7))]
+    reply = gateway.ask(HAIKU, MESSAGES)
+    assert (reply.input_tokens, reply.output_tokens) == (1, 7)
+    # 4,000 tokens out at $0.50 per 1M and Rs 120 per dollar are Rs 0.24, and the question comes on top.
+    assert costs(owner) == [reply.rupees] == [pytest.approx(0.2406, abs=0.0003)]
 
 
 def test_the_real_neurons_of_a_rerank_are_counted(
@@ -287,8 +355,9 @@ def test_each_call_is_logged_and_traced_without_text(
         "SELECT provider, model, cost, input_tokens, output_tokens, finish_reason FROM model_calls ORDER BY id"
     ).fetchall()
     assert log == [
-        ("aicredits", HAIKU, 0.04, 100, 20, "stop"),
-        ("cloudflare", llm.EMBEDDING_MODEL, pytest.approx(0.154), 1000, 0, None),
+        ("aicredits", HAIKU, 0.04, 100, 20, "end_turn"),
+        # The neurons of its three copies, and the tokens of one.
+        ("cloudflare", llm.EMBEDDING_MODEL, pytest.approx(3 * 0.154), 1000, 0, None),
         ("cloudflare", llm.RERANK_MODEL, 0.42, 3 * 512, 0, None),
     ]
     without_reply = owner.execute("SELECT to_jsonb(model_calls) - 'reply' FROM model_calls").fetchall()
@@ -315,8 +384,13 @@ def ranked(*places: int) -> dict[str, Any]:
     return {"result": {"response": [{"id": place, "score": 0.5} for place in places]}}
 
 
-def answered(message: str = "secret", finish_reason: str = "stop", **usage: Any) -> dict[str, Any]:
-    choice = {"message": {"content": message}, "finish_reason": finish_reason}
+def answered(stop_reason: str = "end_turn", **usage: Any) -> dict[str, Any]:
+    content = [{"type": "text", "text": "secret"}]
+    return {"content": content, "stop_reason": stop_reason, "usage": {"input_tokens": 1, "output_tokens": 1, **usage}}
+
+
+def graded(finish_reason: str = "stop", **usage: Any) -> dict[str, Any]:
+    choice = {"message": {"content": "secret"}, "finish_reason": finish_reason}
     return {"choices": [choice], "usage": {"prompt_tokens": 1, **usage}}
 
 
@@ -334,9 +408,18 @@ GOOD_VECTOR = [0.5] * llm.VECTOR_SIZE
         *(("embed", vectors(*found)) for found in ([], [GOOD_VECTOR, GOOD_VECTOR])),
         ("embed", {"result": {"data": [{"index": 1, "embedding": GOOD_VECTOR}]}}),
         *(("ask", answered(cost=cost)) for cost in (-1, "NaN")),
-        *(("ask", answered(prompt_tokens=tokens)) for tokens in (-1, 2**31)),
-        *(("ask", answered(total_tokens=tokens)) for tokens in (-1, 2**31)),
-        ("ask", answered(finish_reason="secret\0")),
+        *(
+            ("ask", answered(**{name: tokens}))  # type: ignore[arg-type]
+            for name in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+            for tokens in (-1, 2**29)
+        ),
+        ("ask", answered(stop_reason="secret\0")),
+        ("ask", graded()),
+        *(("grade", graded(cost=cost)) for cost in (-1, "NaN")),
+        *(("grade", graded(prompt_tokens=tokens)) for tokens in (-1, 2**31)),
+        *(("grade", graded(total_tokens=tokens)) for tokens in (-1, 2**31)),
+        ("grade", graded(finish_reason="secret\0")),
+        ("grade", answered()),
         *(("ask", json.dumps(answered(extra=0)).replace("0", odd).encode()) for odd in ("NaN", "-Infinity", "1e999")),
     ],
 )
@@ -347,15 +430,17 @@ def test_an_unusable_reply_is_counted_but_not_kept(
         "rerank": lambda: gateway.rerank("Why?", ["a", "b", "c"], 2),
         "embed": lambda: gateway.embed_question("Why?"),
         "ask": lambda: gateway.ask(HAIKU, MESSAGES),
+        "grade": lambda: gateway.ask(GEMINI, MESSAGES),
     }[kind]
-    models.next = [(200, reply)]
+    copies = llm.QUESTION_COPIES if kind == "embed" else 1
+    models.next = [(200, reply)] * copies
     with pytest.raises(ModelUnavailableError) as raised:
         ask()
     assert "secret" not in "".join(traceback.format_exception(raised.value))
     [cost] = costs(owner)
-    assert (len(models.asked), cost > 0) == (1, True)
+    assert (len(models.asked), cost > 0) == (copies, True)
     ask()
-    assert len(models.asked) == 2
+    assert len(models.asked) == 2 * copies
 
 
 def test_a_missing_vector_is_an_error(gateway: Gateway, models: FakeModels) -> None:
@@ -365,7 +450,7 @@ def test_a_missing_vector_is_an_error(gateway: Gateway, models: FakeModels) -> N
 
 
 def test_text_that_postgres_finds_odd_is_kept(gateway: Gateway, models: FakeModels) -> None:
-    models.next = [(200, {**answered("A NUL \0."), "thinking": "Half an emoji \ud83d"})]
+    models.next = [(200, {**message_reply("A NUL \0.")[1], "thinking": "Half an emoji \ud83d"})]
     assert [gateway.ask(HAIKU, MESSAGES).text for _ in range(2)] == ["A NUL \0."] * 2
     assert len(models.asked) == 1
 
@@ -441,9 +526,10 @@ def takes(fake_time: FakeTime, seconds: dict[str, float]) -> Callable[[str], Non
 def test_the_time_of_an_answer_is_split_into_its_steps(
     gateway: Gateway, models: FakeModels, fake_time: FakeTime
 ) -> None:
-    models.before_reply = takes(fake_time, {llm.EMBEDDING_MODEL: 1, llm.RERANK_MODEL: 2, HAIKU: 4})
+    models.before_reply = for_the_first(llm.EMBEDDING_MODEL, lambda: fake_time.sleep(1))
     one_answer = gateway.for_one_answer()
     one_answer.embed_question("Why?")
+    models.before_reply = takes(fake_time, {llm.RERANK_MODEL: 2, HAIKU: 4})
     fake_time.now += timedelta(seconds=0.5)
     one_answer.rerank("Why?", ["a"], 1)
     one_answer.ask(HAIKU, MESSAGES)
@@ -522,7 +608,7 @@ def test_a_call_that_hangs_is_stopped_too(gateway: Gateway, models: FakeModels, 
     provider_goes_on = threading.Event()
 
     def hang(asked: dict[str, Any]) -> str:
-        if asked["messages"] == MESSAGES:
+        if len(asked["messages"][0]["content"]) == 1:
             assert provider_goes_on.wait(timeout=30)
         return "A secret answer."
 
@@ -602,6 +688,57 @@ def test_a_paid_reply_that_comes_too_late_is_still_saved(
     with pytest.raises(AnswerStoppedError):
         gateway.for_one_answer(limit_seconds=20).ask(HAIKU, MESSAGES)
     assert owner.execute("SELECT cost, reply IS NOT NULL FROM model_calls").fetchall() == [(0.04, True)]
+
+
+def test_a_question_is_embedded_three_times_at_once_but_passages_only_once(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    all_here = threading.Barrier(3)
+
+    def wait_for_all(_: str) -> None:
+        all_here.wait(timeout=10)
+
+    models.before_reply = wait_for_all
+    gateway.embed_question("Why?")
+    assert models.asked == [models.asked[0]] * 3
+    models.before_reply = lambda _: None
+    gateway.embed_passages([("Leave", "25 vacation days.")])
+    assert len(models.asked) == 4
+    # Each copy uses 1,000 tokens, 0.154 neurons. One row holds all three.
+    assert costs(owner) == [pytest.approx(3 * 0.154), pytest.approx(0.154)]
+
+
+@pytest.mark.parametrize("limit_seconds", [None, 20])
+def test_the_first_good_embedding_counts_and_the_others_are_not_waited_for(
+    gateway: Gateway, models: FakeModels, limit_seconds: float | None
+) -> None:
+    provider_goes_on = threading.Event()
+    arrived = count()
+    waited: list[bool] = []
+
+    def hang_twice(_: str) -> None:
+        if next(arrived) < 2:
+            waited.append(provider_goes_on.wait(timeout=10))
+
+    models.before_reply = hang_twice
+    vector = gateway.for_one_answer(limit_seconds).embed_question("Why?")
+    provider_goes_on.set()
+    assert (len(vector), eventually(lambda: waited == [True, True])) == (llm.VECTOR_SIZE, True)
+
+
+def test_one_good_embedding_of_three_is_enough(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
+    models.next = [(400, {}), (200, vectors([0.5])), None]
+    assert len(gateway.embed_question("Why?")) == llm.VECTOR_SIZE
+    assert len(models.asked) == 3
+    assert costs(owner) == [pytest.approx(3 * 0.154)]
+
+
+def test_only_when_all_three_fail_is_the_question_asked_again(
+    gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    models.next = [(503, {})] * 3
+    gateway.embed_question("Why?")
+    assert (len(models.asked), [wait for wait in fake_time.sleeps if wait > 0]) == (6, [2])
 
 
 def test_a_late_query_gets_only_the_seconds_that_are_left(

@@ -1,19 +1,23 @@
 """Search on a real Postgres with fake models: what it finds, and what the models are sent."""
 
 import json
+import logging
 import threading
 import time
+from contextvars import copy_context
 from typing import Any
 from uuid import uuid4
 
 import psycopg
 import pytest
-from conftest import EMPLOYEES, READERS, FakeModels, asking
+from conftest import EMPLOYEES, READERS, FakeModels, asking, eventually, for_the_first
+from psycopg.errors import QueryCanceled
 
-from company_search import llm, passages
+from company_search import llm, passages, tracing
 from company_search.access import delete_document, remove_access, restore_access
 from company_search.llm import Gateway, ModelUnavailableError
 from company_search.passages import embed_passages, fill_passages
+from company_search.request_log import RequestLogRecord, start_request
 from company_search.search import RERANKED, keyword_search, search, vector_search
 
 CONTENTS = {
@@ -163,22 +167,88 @@ def test_the_50_come_from_both_searches(
 
 
 def test_a_removal_during_the_search_counts(
-    app_database_url: str, ready: Gateway, models: FakeModels, locks: None, monkeypatch: pytest.MonkeyPatch
+    app_database_url: str, ready: Gateway, models: FakeModels, locks: None
 ) -> None:
     visitor_id = str(uuid4())
-    reply = models.reply
 
-    def remove_first(path: str, body: dict[str, Any]) -> tuple[int, Any] | str:
-        if path.endswith(llm.EMBEDDING_MODEL):
-            with asking(app_database_url, "engineer", visitor_id) as other_request:
-                assert remove_access(other_request, "engineering_page")
-        return reply(path, body)
+    def remove() -> None:
+        with asking(app_database_url, "engineer", visitor_id) as other_request:
+            assert remove_access(other_request, "engineering_page")
 
-    monkeypatch.setattr(models, "reply", remove_first)
+    models.before_reply = for_the_first(llm.EMBEDDING_MODEL, remove)
     with asking(app_database_url, "engineer", visitor_id) as asker:
         search(asker, ready, "What happened in ENG-4711?")
     assert len(models.asked_of(llm.RERANK_MODEL)) == 1
     assert "ENG-4711 broke" not in json.dumps(models.asked)
+
+
+def test_the_keyword_search_runs_beside_the_embedding(
+    owner: psycopg.Connection, app_database_url: str, database_url: str, ready: Gateway, models: FakeModels
+) -> None:
+    were_beside: list[bool] = []
+
+    def keyword_search_waits() -> bool:
+        """For the table that is locked here."""
+        waiting = "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'passages'::regclass"
+        return owner.execute(waiting).fetchone() == (1,)
+
+    with psycopg.connect(database_url) as other, asking(app_database_url, "engineer") as asker:
+        other.execute("LOCK TABLE passages")
+        # One after the other, one of the two would wait for ever.
+        asker.connection.execute("SET LOCAL statement_timeout = '30s'")
+
+        def look_and_unlock() -> None:
+            were_beside.append(eventually(keyword_search_waits))
+            other.rollback()
+
+        models.before_reply = for_the_first(llm.EMBEDDING_MODEL, look_and_unlock)
+        assert search(asker, ready, "What happened in ENG-4711?")[0].document_id == "engineering_page"
+    assert were_beside == [True]
+
+
+def test_a_failed_keyword_search_does_not_wait_for_the_embedding(
+    app_database_url: str, database_url: str, ready: Gateway, models: FakeModels
+) -> None:
+    provider_goes_on = threading.Event()
+    waited: list[bool] = []
+    models.before_reply = lambda _: waited.append(provider_goes_on.wait(timeout=10))
+    with psycopg.connect(database_url) as other, asking(app_database_url, "engineer") as asker:
+        other.execute("LOCK TABLE passages")
+        asker.connection.execute("SET LOCAL statement_timeout = '100ms'")
+        with pytest.raises(QueryCanceled):
+            search(asker, ready, "What happened in ENG-4711?")
+        provider_goes_on.set()
+        asker.connection.rollback()
+    # The three copies went on once this test let them, not because their own wait was over.
+    assert eventually(lambda: len(waited) == 3) and all(waited)
+
+
+def test_a_failed_embedding_is_an_error_of_the_search(
+    app_database_url: str, ready: Gateway, models: FakeModels
+) -> None:
+    models.next = [(400, {})] * 3
+    with asking(app_database_url, "engineer") as asker, pytest.raises(ModelUnavailableError, match="HTTP 400"):
+        search(asker, ready, "What happened in ENG-4711?")
+    assert models.asked_of(llm.RERANK_MODEL) == []
+
+
+def test_the_embedding_is_logged_with_its_request(
+    app_database_url: str, ready: Gateway, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fail(*_: object, **__: object) -> None:
+        raise TimeoutError
+
+    monkeypatch.setattr(tracing, "urlopen", fail)
+    logging.setLogRecordFactory(RequestLogRecord)
+
+    def request() -> str:
+        request_id = start_request()
+        with asking(app_database_url, "engineer") as asker:
+            search(asker, ready, "What happened in ENG-4711?")
+        return request_id
+
+    request_id = copy_context().run(request)
+    assert eventually(lambda: f"[{request_id}] Trace lost for {llm.EMBEDDING_MODEL}" in caplog.text)
 
 
 def test_no_readable_match_returns_nothing(app_database_url: str, ready: Gateway, models: FakeModels) -> None:

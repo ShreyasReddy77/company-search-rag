@@ -15,7 +15,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from conftest import READERS, FakeModels, FakeTime, chat_reply
+from conftest import READERS, FakeModels, FakeTime, chat_reply, is_question, message_reply
 
 from company_search import llm, run_eval
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
@@ -95,6 +95,12 @@ def records(folder: Path) -> list[dict[str, Any]]:
         (json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()),
         key=lambda record: (record["question_id"], record["asked_as"]),
     )
+
+
+def assert_each_request_was_paid_once(models: FakeModels) -> None:
+    """The three copies of a question's embedding are sent as one."""
+    asked = Counter((is_question(body), json.dumps([model, body])) for model, body in models.asked)
+    assert {(is_embedding, times) for (is_embedding, _), times in asked.items()} == {(True, 3), (False, 1)}
 
 
 def test_a_question_set_is_required(run: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> None:
@@ -188,9 +194,16 @@ def test_every_answer_is_one_record(run: Callable[..., Path], version: str) -> N
 
 @pytest.fixture
 def timed_run(
-    run: Callable[..., Path], models: FakeModels, fake_time: FakeTime, gateway: Gateway, database_url: str
+    run: Callable[..., Path],
+    models: FakeModels,
+    fake_time: FakeTime,
+    gateway: Gateway,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[run_eval.Version, dict[str, float]], list[dict[str, Any]]]:
-    """The records of one question, answered by models that are this slow. One question, because the clock is common to all."""
+    """The records of one question, answered by models that are this slow. One question, and one copy of its embedding, because
+    the clock is common to all."""
+    monkeypatch.setattr(llm, "QUESTION_COPIES", 1)
 
     def command(version: run_eval.Version, seconds: dict[str, float]) -> list[dict[str, Any]]:
         def wait(model: str) -> None:
@@ -318,6 +331,8 @@ def test_a_fresh_question_is_written_down_before_it_is_asked(
 ) -> None:
     """So a run that hangs and is killed doesn't hide that this question got no answer."""
     monkeypatch.setattr(run_eval, "QUESTIONS_AT_ONCE", 1)
+    # So that no late copy looks at the file when its question is done.
+    monkeypatch.setattr(llm, "QUESTION_COPIES", 1)
     written: list[list[str]] = []
 
     def look(model: str) -> None:
@@ -453,8 +468,7 @@ def test_a_stopped_run_carries_on(
     assert all_lines.startswith(first_lines)
     assert len(records(file.parent)) == len({(line["question_id"], line["asked_as"]) for line in records(file.parent)})
     assert len(records(file.parent)) == 6
-    asked = Counter(json.dumps(request) for request in models.asked)
-    assert {*asked.values()} == {1}
+    assert_each_request_was_paid_once(models)
 
     models.asked.clear()
     run("practice", "--version", version)
@@ -492,8 +506,7 @@ def test_allowed_askers_can_be_asked_first(
     run("practice", "--version", version)
     assert file.read_bytes().startswith(first_lines)
     assert [record["asked_as"] for record in records(file.parent)] == ["allowed", "blocked"] * 3
-    asked = Counter(json.dumps(request) for request in models.asked)
-    assert {*asked.values()} == {1}
+    assert_each_request_was_paid_once(models)
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -572,7 +585,7 @@ def test_a_changed_setup_gets_its_own_file(
 
 
 def test_a_cut_off_answer_is_recorded_and_the_run_goes_on(run: Callable[..., Path], models: FakeModels) -> None:
-    models.chat = chat(answer=chat_reply("Half an ans\0wer [D1]", "length"))
+    models.chat = chat(answer=message_reply("Half an ans\0wer [D1]", "max_tokens"))
     saved = records(run("practice", "--version", "ours"))
     assert len(saved) == 6
     assert {

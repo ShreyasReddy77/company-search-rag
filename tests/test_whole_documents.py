@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from conftest import EMPLOYEES, READERS, FakeModels, asking
+from conftest import EMPLOYEES, READERS, FakeModels, asking, blocks_sent
 
 from company_search import llm
 from company_search.access import SignedInEmployee, remove_access
@@ -136,7 +136,7 @@ def test_a_document_is_one_block_with_one_number(app_database_url: str, gateway:
     with asking(app_database_url, "finance") as asker:
         given = answer(asker, gateway, LONG_QUESTION)
     (asked,) = models.asked_of(ANSWERING_MODEL)
-    sent = asked["messages"][-1]["content"]
+    sent, _ = blocks_sent(asked)
     blocks = re.findall(r'<document id="D(\d+)" title="Paper">(.*?)</document>', sent, re.DOTALL)
     assert [int(number) for number, _ in blocks] == [*range(1, 11)]
     assert blocks[0][1] == paragraphs(*LONG_DOCUMENTS["a_first"])
@@ -151,7 +151,6 @@ def test_passages_are_in_reading_order_and_what_is_left_out_is_marked(gateway: G
     write_answer(gateway, "What is on the page?", passages)
     (asked,) = models.asked_of(ANSWERING_MODEL)
     page = "[...]\n\nPart 1.\n\nPart 2.\n\n[...]\n\nPart 4."
-    assert asked["messages"][-1]["content"] == (
+    assert blocks_sent(asked)[0] == (
         f'<document id="D1" title="Page">{page}</document>\n\n<document id="D2" title="Note">All of it.</document>'
-        "\n\nWhat is on the page?"
     )

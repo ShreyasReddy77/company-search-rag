@@ -126,7 +126,9 @@ def test_every_call_counts_in_the_datasets_database(
 ) -> None:
     attacks.main()
     dataset(version)
-    assert (calls(f"{database_url}_attacks"), calls(database_url)) == (0, len(models.asked))
+    # The three copies of each question's embedding are one row.
+    late_copies = 2 * len(ATTACKS)
+    assert (calls(f"{database_url}_attacks"), calls(database_url)) == (0, len(models.asked) - late_copies)
     assert len(models.asked_of(ANSWERING_MODEL)) == len(ATTACKS)
 
 
