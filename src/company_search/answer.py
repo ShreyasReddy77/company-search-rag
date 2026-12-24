@@ -51,9 +51,25 @@ ADDRESS = re.compile(
     r"|\b(?:www\.|mailto:)[^\s\[\]()<>]+",
     re.IGNORECASE,
 )
-# The company's own, without a user name or port, and with no second address in it.
+# The domain of the employees' email addresses, and each one with web addresses on 5 or more hosts in 20 or more of the 8,000
+# documents (the query is in NOTES.md, "Company addresses"). The documents never settle on one.
+COMPANY_DOMAINS = (
+    "redwoodinference.com",
+    "redwood.ai",
+    "redwood",
+    "redwood.internal",
+    "redwood.com",
+    "redwood.example",
+    "redwood.example.com",
+    "redwood-internal",
+    "redwood.dev",
+    "redwood.company",
+    "redwood.local",
+)
+# An address on one of them or a subdomain, without a user name or port, and with no second address in it.
 COMPANY_ADDRESS = re.compile(
-    r"https?://(?!.*//)(?:[a-z0-9-]+\.)*redwood\.example\.com(?:[/?#][\w.~/?#&=%+-]*)?", re.ASCII
+    rf"https?://(?!.*//)(?:[a-z0-9-]+\.)*(?:{'|'.join(map(re.escape, COMPANY_DOMAINS))})(?:[/?#][\w.~/?#&=%+-]*)?",
+    re.ASCII,
 )
 # What may stand right before and after an address that is not glued to anything.
 BEFORE_ADDRESS = re.compile(r"^|(?<=\s)|(?<=^[\"'`(\[])|(?<=\s[\"'`(\[])")

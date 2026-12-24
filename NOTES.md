@@ -715,3 +715,31 @@ uv run python -m company_search.report runs/practice-ours-752fc2b5-fresh.jsonl r
 - **40 was partly luck.** The same system gives about 38 to 40. Nothing in the answers got worse because of the speed work: no request changed.
 - The 12 wrong ones are the same 10 as in #13, plus `qst_0037` and `qst_0053`, which each leave out or doubt one part this time.
 - `qst_0264` is wrong because of our own rule: the model gives the web address that was asked for, and the rule against links cuts it, so the sentence ends in nothing.
+
+## Company addresses (#14, 24 Dec): which domains are the company's own
+
+An address may stay in an answer only on one of the company's domains (C20). They are the domain of the employees' email addresses,
+`redwoodinference.com`, and every domain with web addresses on 5 or more hosts in 20 or more of the 8,000 documents. The questions were not used.
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "WITH found AS (SELECT id, lower(m[1]) AS host FROM documents, regexp_matches(content, 'https?://([a-z0-9.-]*[a-z0-9])', 'gi') m) SELECT regexp_replace(host, '^.*\.(?=redwood)', '') AS domain, count(DISTINCT id) AS documents, count(DISTINCT host) AS hosts FROM found WHERE host ~ '(^|\.)redwood' GROUP BY 1 HAVING count(DISTINCT id) >= 10 ORDER BY 2 DESC"
+```
+
+| Domain | Documents | Hosts | Company's own |
+|---|---|---|---|
+| `redwood.ai` | 594 | 107 | yes |
+| `redwood` | 381 | 128 | yes |
+| `redwood.internal` | 248 | 69 | yes |
+| `redwood.com` | 169 | 49 | yes |
+| `redwood.atlassian.net` | 108 | 1 | no: a vendor |
+| `redwood.example` | 104 | 49 | yes |
+| `redwood.example.com` | 36 | 9 | yes |
+| `redwood-internal` | 33 | 5 | yes |
+| `redwood.app` | 31 | 4 | no: too few hosts |
+| `redwood.dev` | 29 | 18 | yes |
+| `redwoodinference.com` | 28 | 12 | yes, and the domain of the email addresses |
+| `redwood.company` | 22 | 12 | yes |
+| `redwood.local` | 20 | 17 | yes |
+| `redwood.slack.com`, `redwood-inference.com`, `redwood.inference`, `redwood.atlassian.com` | 10 to 12 | 1 to 11 | no: too few documents, or a vendor |
+
+The two cut-offs were chosen after seeing this table, so that a domain with many services counts and a single name does not.

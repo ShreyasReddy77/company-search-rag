@@ -172,9 +172,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 
 ## C20 - The company's own web address may stay in an answer (#14, 24 Dec)
 - **Chosen:** the rule that cuts every link also cut the address that was asked for (`qst_0264`), so the sentence ended in nothing. Now an address
-  stays, as plain text, if its host is `redwood.example.com` or a subdomain of it, and a document the model was given for this asker holds exactly this
-  address. The model can only repeat it, so there is no place in it for hidden data.
-- **Given up:** the dataset's many other company-like hosts (`redwood.ai`, `redwood.com`, `redwood.internal`). It never settles on one, and some
-  can be a stranger's real site. Also an address with a port, a user name or other than `http(s)`, and one that is glued to other text.
-- **Limit:** someone who can write a document can still make the model show a real company address in the wrong place.
+  stays, as plain text and never as a link to click, if its host is on a company domain, and a document the model was given for this asker holds exactly
+  this address. The model can only repeat it, so there is no place in it for hidden data.
+- **Chosen:** the company domains come from all documents, not from the one question: that of the employees' email addresses (`redwoodinference.com`), and
+  each one with web addresses on 5 or more hosts in 20 or more documents: `redwood.ai`, `.com`, `.dev`, `.company`, `.example`, `.example.com`,
+  `.internal`, `.local`, and the bare `redwood` and `redwood-internal` (the query: `NOTES.md`, "Company addresses").
+- **Given up:** vendors' hosts (`redwood.atlassian.net`) and rarer names (`redwood.app`). Also an address with a port, a user name or other than `http(s)`, and one that is glued to other text.
+- **Limit:** a planted document can still make an address of a company domain appear. The company is made up, so outside the demo a name such as
+  `redwood.com` can be a stranger's site.
 - **Interview:** "The rule was safe and wrong once in 50. I let through only what the asker could already read, letter for letter."

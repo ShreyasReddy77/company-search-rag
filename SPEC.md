@@ -244,10 +244,13 @@ Nothing costs money every month (C17).
 - **"Behind the answer"** shows the search steps and readable documents for any question. Held-back documents appear only
   on starter questions, from data saved in advance, so the live app has no path around the two locks. This is P2's one
   named exception.
-- Answers are plain text: no images, no links. A web address stays, as plain text, only if both hold: its host is the company's own
-  (`redwood.example.com` or a subdomain of it), and the whole address stands in the text of a document that the model was given for this
-  asker, not as the beginning of a longer one. Every other address is cut, also one with anything added to it,
+- Answers are plain text: no images, no links. A web address stays, as plain text, only if both hold: its host is on one of the company's own
+  domains, and the whole address stands in the text of a document that the model was given for this asker, not as the beginning of a longer one.
+  The domains are that of the employees' email addresses, `redwoodinference.com`, and those that the documents use for the company's own services:
+  `redwood.ai`, `redwood.com`, `redwood.dev`, `redwood.company`, `redwood.example`, `redwood.example.com`, `redwood.internal`, `redwood.local`,
+  `redwood` and `redwood-internal`. The visitor sees plain text, never a link to click. Every other address is cut, also one with anything added to it,
   a user name or port in it, or no `http(s)://`. The content security policy also blocks outside images.
+  Limit: a planted document can still make an address of a company domain appear.
 - The prompt-only version exists only in the eval. The live site never runs it; it shows saved results.
 
 ### API

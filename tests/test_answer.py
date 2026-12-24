@@ -288,6 +288,13 @@ def test_a_company_address_that_a_given_document_holds_stays_as_plain_text(
                 "https://evil.example\\.redwood.example.com/a",
                 "https://redwood.example.com\\@evil.example/a",
                 "https://redwoodxexample.com/a",
+                # Vendors, and names that the documents use too rarely.
+                "https://redwood.atlassian.net/a",
+                "https://redwood.slack.com/a",
+                "https://redwood-secure-upload.example.com/a",
+                "https://redwood.app/a",
+                "https://example.com/a",
+                "https://internal/a",
                 "https://evil%2eexample%2f.redwood.example.com/a",
                 "https://r\u0435dwood.example.com/a",
                 "https://redwood.example.com\uff0fa",
@@ -329,6 +336,41 @@ def test_any_other_address_is_cut(
     models.chat = lambda _: written
     with passage_of_the_handbook(owner, in_a_document):
         assert answer_to(app_database_url, gateway).text == text
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [
+        "redwoodinference.com",
+        "redwood.ai",
+        "redwood",
+        "redwood.internal",
+        "redwood.com",
+        "redwood.example",
+        "redwood.example.com",
+        "redwood-internal",
+        "redwood.dev",
+        "redwood.company",
+        "redwood.local",
+    ],
+)
+def test_each_company_domain_counts_but_not_what_only_looks_like_it(
+    app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection, domain: str
+) -> None:
+    own = f"https://{domain}/a https://docs.eu.{domain}/a"
+    look_alikes = [
+        f"https://evil{domain}/a",
+        f"https://evil-{domain}/a",
+        f"https://{domain}evil/a",
+        f"https://{domain}-evil.example/a",
+        f"https://{domain}.evil.example/a",
+        f"https://{domain}@evil.example/a",
+        f"https://evil.example/{domain}/a",
+        *([f"https://{domain.replace('.', 'x')}/a"] if "." in domain else []),
+    ]
+    models.chat = lambda _: f"{own} [D1] {' '.join(look_alikes)}"
+    with passage_of_the_handbook(owner, f"{own} {' '.join(look_alikes)}"):
+        assert answer_to(app_database_url, gateway).text == f"{own} [D1]"
 
 
 def test_an_address_that_only_a_hidden_document_holds_is_cut(
