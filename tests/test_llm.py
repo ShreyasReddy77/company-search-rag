@@ -2,16 +2,18 @@
 
 import json
 import logging
+import socket
 import threading
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from contextvars import copy_context
-from datetime import timedelta
+from datetime import datetime, timedelta
 from email.message import Message
 from io import BytesIO
 from itertools import pairwise
-from typing import Any, cast
+from typing import Any, LiteralString, cast
 from urllib.error import HTTPError
 from urllib.request import Request
 
@@ -516,7 +518,7 @@ def test_a_saved_reply_comes_too_late_as_well(gateway: Gateway, fake_time: FakeT
         one_answer.ask(HAIKU, MESSAGES)
 
 
-def test_a_call_that_hangs_is_left_behind(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
+def test_a_call_that_hangs_is_stopped_too(gateway: Gateway, models: FakeModels, owner: psycopg.Connection) -> None:
     provider_goes_on = threading.Event()
 
     def hang(asked: dict[str, Any]) -> str:
@@ -541,6 +543,97 @@ def test_a_call_that_hangs_is_left_behind(gateway: Gateway, models: FakeModels, 
     # It may be charged, so it stays counted at the most it can cost, also after its reply came.
     rows = owner.execute("SELECT cost > 0.1, reply IS NULL FROM model_calls ORDER BY id").fetchall()
     assert rows == [(True, True), (False, False)]
+
+
+@contextmanager
+def held(database_url: str, lock: LiteralString) -> Iterator[Callable[[], None]]:
+    """Gives what takes the lock. Whoever waits for it hangs, but not for ever: a test without its limit fails, and at the end
+    the lock must still be there, or nothing was stopped."""
+    with psycopg.connect(database_url) as holder:
+        # Ends this connection, and the lock with it.
+        holder.execute("SET idle_in_transaction_session_timeout = '10s'")
+        holder.commit()
+
+        def take_lock() -> None:
+            holder.execute(lock)
+
+        yield take_lock
+        holder.execute("SELECT 1")
+
+
+LOCKED_TABLE = "LOCK TABLE model_calls"
+
+
+@pytest.mark.parametrize("lock", [LOCKED_TABLE, f"SELECT pg_advisory_xact_lock({llm.MODEL_CALLS_LOCK})"])
+def test_a_database_that_hangs_before_a_call_stops_the_answer(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, database_url: str, lock: LiteralString
+) -> None:
+    with held(database_url, lock) as take_lock:
+        take_lock()
+        with pytest.raises(AnswerStoppedError, match="Please ask again"):
+            gateway.for_one_answer(limit_seconds=0.2).ask(HAIKU, MESSAGES)
+    assert (models.asked, costs(owner)) == ([], [])
+
+
+@pytest.mark.parametrize("reply", [None, (503, {})])
+def test_a_database_that_hangs_after_a_call_stops_the_answer(
+    gateway: Gateway,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    reply: tuple[int, Any] | None,
+) -> None:
+    monkeypatch.setattr(llm, "SAVING_SECONDS", 0.2)
+    models.next = [reply]
+    with held(database_url, LOCKED_TABLE) as take_lock:
+        models.before_reply = lambda _: take_lock()
+        # On the clock of the tests no time passes, so all of it is left when the reply comes.
+        with pytest.raises(AnswerStoppedError):
+            gateway.for_one_answer(limit_seconds=1).ask(HAIKU, MESSAGES)
+    # What it cost could not be written down, so it stays counted at the most.
+    assert [cost > 0.1 for cost in costs(owner)] == [True]
+
+
+def test_a_paid_reply_that_comes_too_late_is_still_saved(
+    gateway: Gateway, models: FakeModels, fake_time: FakeTime, owner: psycopg.Connection
+) -> None:
+    models.before_reply = takes(fake_time, {HAIKU: 25})
+    with pytest.raises(AnswerStoppedError):
+        gateway.for_one_answer(limit_seconds=20).ask(HAIKU, MESSAGES)
+    assert owner.execute("SELECT cost, reply IS NOT NULL FROM model_calls").fetchall() == [(0.04, True)]
+
+
+def test_a_late_query_gets_only_the_seconds_that_are_left(
+    database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime
+) -> None:
+    with psycopg.connect(database_url, autocommit=True) as watcher, held(database_url, LOCKED_TABLE) as take_lock:
+
+        def clock() -> datetime:
+            """19.8 seconds are over as soon as the booking has its lock."""
+            waited = watcher.execute(
+                "SELECT count(*) FROM pg_locks"
+                " WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+            ).fetchall()[0][0]
+            return fake_time.now + timedelta(seconds=19.8 * waited)
+
+        # Fresh, so that the booking is the first to need the database.
+        late = Gateway(database_url, "test-account", "", "", clock, fake_time.sleep).for_one_answer(20, fresh=True)
+        take_lock()
+        with pytest.raises(AnswerStoppedError):
+            late.ask(HAIKU, MESSAGES)
+    assert models.asked == []
+
+
+def test_a_database_that_takes_no_connection_stops_the_answer() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        # Without its limit the test fails after 10 seconds.
+        hang_up = threading.Timer(10, silent.close)
+        hang_up.start()
+        nowhere = Gateway(f"postgresql://127.0.0.1:{silent.getsockname()[1]}/none", "", "", "")
+        with pytest.raises(AnswerStoppedError):
+            nowhere.for_one_answer(limit_seconds=0.2).ask(HAIKU, MESSAGES)
+        hang_up.cancel()
 
 
 def test_an_error_page_that_hangs_is_left_behind_too(gateway: Gateway, monkeypatch: pytest.MonkeyPatch) -> None:

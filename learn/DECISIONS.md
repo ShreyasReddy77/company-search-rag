@@ -165,5 +165,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   eval a slow answer finishes, and the report says how many the site would have stopped.
 - **Given up:** less thinking, because aicredits.in accepts the setting and changes nothing; another address of theirs, because it gave other
   answers; and the keyword search beside the embedding, because it saves only 0.2 to 0.4 seconds.
-- **Limit:** a database that hangs late can stretch the 20 seconds to about 40. On Vercel a trace may be lost once the answer is sent (#9).
+- **Limit:** a hung provider, or a hung query of the gateway, ends at 20 seconds, plus a few to save a reply that was paid. The visitor's own queries may each take
+  20 seconds again. Three run between two looks at the clock, so the worst is 80. A database server that stops answering at all is not covered. On Vercel a
+  trace may be lost once the answer is sent (#9).
 - **Interview:** "The slowest part I could fix was my own logging. I measured before I touched the model."

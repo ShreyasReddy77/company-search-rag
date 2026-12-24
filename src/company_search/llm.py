@@ -9,17 +9,22 @@ The cache is keyed by the whole request, passages included: a reply is reused on
 import copy
 import hashlib
 import json
+import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent import futures
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, LiteralString
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import psycopg
+from psycopg.abc import Params
+from psycopg.errors import ConnectionTimeout, QueryCanceled
+from psycopg.rows import TupleRow
 from psycopg.types.json import Json
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -65,6 +70,8 @@ TIME_BETWEEN_CALLS: dict[Provider, timedelta] = {
 }
 REQUEST_TIMEOUT_SECONDS = 60
 RETRY_WAITS_SECONDS = (2, 8, 20)
+# What an answer whose time is over may still use to write down a call that was made: a paid reply is not bought again.
+SAVING_SECONDS = 2
 BUSY_STATUSES = {429, 502, 503, 504}
 CLOUDFLARE_DAY_USED_UP = 3036
 
@@ -129,10 +136,18 @@ class _OneAnswer:
     steps: dict[Step, float] = field(default_factory=lambda: {"embedding": 0, "reranking": 0, "answer model": 0})
     from_cache: bool = False
 
+    def seconds_left(self, moment: datetime, at_least: float = 0) -> float | None:
+        """None without a limit. Raises `AnswerStoppedError` when none are left."""
+        if self.limit_seconds is None:
+            return None
+        left = max(at_least, self.limit_seconds - (moment - self.started_at).total_seconds())
+        if left <= 0:
+            raise AnswerStoppedError(self.limit_seconds)
+        return left
+
     def stop_if_late(self, moment: datetime) -> None:
         """`moment`: when the next step would start, so that nothing is waited for or paid that comes too late."""
-        if self.limit_seconds is not None and moment >= self.started_at + timedelta(seconds=self.limit_seconds):
-            raise AnswerStoppedError(self.limit_seconds)
+        self.seconds_left(moment)
 
 
 class _FromProvider(BaseModel):
@@ -319,9 +334,9 @@ class Gateway:
         one_answer = self._one_answer or _OneAnswer(self._clock())
         one_answer.stop_if_late(self._clock())
         if not one_answer.fresh:
-            with psycopg.connect(self._database_url) as connection:
+            with self._database(one_answer) as execute:
                 # The oldest, so that a fresh answer never replaces a saved one.
-                cached = connection.execute(
+                cached = execute(
                     "SELECT reply FROM model_calls WHERE request_hash = %s AND reply IS NOT NULL ORDER BY id LIMIT 1",
                     (call.request_hash,),
                 ).fetchone()
@@ -343,16 +358,16 @@ class Gateway:
                 # Not asked again: it answered, so a paid model would charge again.
                 raise ModelUnavailableError(f"{call.model} replied in an unknown form.") from error
             except LimitReachedError:
-                self._not_charged(call_id)
+                self._not_charged(call_id, one_answer)
                 raise
             except HTTPError as error:
                 if _is_refused(error.code):
-                    self._not_charged(call_id)
+                    self._not_charged(call_id, one_answer)
                 if error.code not in BUSY_STATUSES or wait is None:
                     raise ModelUnavailableError(f"{call.model} answered HTTP {error.code}.") from None
             except URLError as error:
                 # urllib's word for a request that was never sent completely.
-                self._not_charged(call_id)
+                self._not_charged(call_id, one_answer)
                 if wait is None:
                     raise ModelUnavailableError(f"{call.model} could not be reached.") from error
             except (OSError, HTTPException, ValueError) as error:
@@ -360,7 +375,7 @@ class Gateway:
                 if wait is None:
                     raise ModelUnavailableError(f"{call.model} gave no reply: {type(error).__name__}.") from None
             else:
-                self._save(call, call_id, starts_at, time.perf_counter() - started, raw_reply, reply)
+                self._save(call, call_id, one_answer, starts_at, time.perf_counter() - started, raw_reply, reply)
                 # Saved first: it is paid, and whoever asks again gets it at once.
                 one_answer.stop_if_late(self._clock())
                 return reply
@@ -369,12 +384,36 @@ class Gateway:
             one_answer.steps[call.step] += wait
         raise AssertionError("The last try either returns or raises.")
 
+    @contextmanager
+    def _database(
+        self, one_answer: _OneAnswer, at_least: float = 0
+    ) -> Iterator[Callable[[LiteralString, Params], psycopg.Cursor[TupleRow]]]:
+        """A connection of its own, and the function that runs its queries. With a limit, connecting and each query get only the
+        seconds that are left, or `at_least` this many."""
+
+        def execute(query: LiteralString, values: Params) -> psycopg.Cursor[TupleRow]:
+            left = one_answer.seconds_left(self._clock(), at_least)
+            if left is not None:
+                # Rounded up, here and below, because 0 means no limit.
+                connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{math.ceil(left * 1000)}ms",))
+            return connection.execute(query, values)
+
+        left = one_answer.seconds_left(self._clock(), at_least)
+        try:
+            connect_timeout = None if left is None else math.ceil(left)
+            with psycopg.connect(self._database_url, connect_timeout=connect_timeout) as connection:
+                yield execute
+        except (ConnectionTimeout, QueryCanceled):
+            if one_answer.limit_seconds is None:
+                raise
+            raise AnswerStoppedError(one_answer.limit_seconds) from None
+
     def _book(self, call: _Call, one_answer: _OneAnswer) -> tuple[int, datetime]:
         """Count this call at the most it can cost, before it is made. Returns its row and when it may start."""
-        with psycopg.connect(self._database_url) as connection:
-            connection.execute("SELECT pg_advisory_xact_lock(%s)", (MODEL_CALLS_LOCK,))
+        with self._database(one_answer) as execute:
+            execute("SELECT pg_advisory_xact_lock(%s)", (MODEL_CALLS_LOCK,))
             starts_at = self._clock()
-            newest = connection.execute(
+            newest = execute(
                 "SELECT max(started_at) FROM model_calls WHERE provider = %s", (call.provider,)
             ).fetchall()[0][0]
             if newest:
@@ -388,14 +427,14 @@ class Gateway:
             else:
                 counted_from = datetime.min.replace(tzinfo=UTC)
                 limit, name = SPENDING_CAP_RUPEES, f"the spending cap of Rs {SPENDING_CAP_RUPEES:.0f}"
-            used = connection.execute(
+            used = execute(
                 "SELECT coalesce(sum(cost), 0) FROM model_calls WHERE provider = %s AND started_at >= %s",
                 (call.provider, counted_from),
             ).fetchall()[0][0]
             if used + call.highest_cost > limit:
                 raise LimitReachedError(f"This call could pass {name}.")
 
-            call_id = connection.execute(
+            call_id = execute(
                 "INSERT INTO model_calls (request_hash, provider, model, started_at, cost)"
                 " VALUES (%s, %s, %s, %s, %s) RETURNING id",
                 (call.request_hash, call.provider, call.model, starts_at, call.highest_cost),
@@ -406,17 +445,19 @@ class Gateway:
         """With a limit, waits only for the seconds that are left. `REQUEST_TIMEOUT_SECONDS` can't do that: it starts again
         with every piece of a reply."""
         started_at = self._clock()
+        left = one_answer.seconds_left(started_at)
         try:
-            if one_answer.limit_seconds is None:
+            if left is None or one_answer.limit_seconds is None:
                 return self._send(call)
             # A thread of its own, so that a call that hangs takes no place from another answer. It uses no database, and the
             # row of a call that is left behind stays at its highest cost, because it may be charged.
+            # shortcut: the thread stays until its request ends, up to `REQUEST_TIMEOUT_SECONDS` for each piece of a reply, close
+            # its connection if a provider hangs so often that these threads add up.
             with_own_thread = futures.ThreadPoolExecutor(1, thread_name_prefix="model call")
             sending = with_own_thread.submit(self._send, call)
             with_own_thread.shutdown(wait=False)
-            stops_at = one_answer.started_at + timedelta(seconds=one_answer.limit_seconds)
             # Not `result(timeout)`, whose error looks the same as a time-out of the request itself.
-            futures.wait([sending], (stops_at - started_at).total_seconds())
+            futures.wait([sending], left)
             if not sending.done():
                 raise AnswerStoppedError(one_answer.limit_seconds)
             return sending.result()
@@ -447,18 +488,25 @@ class Gateway:
         # A reply that is no object goes on as it is: the check of its form refuses it.
         return reply.get("result") if call.provider == "cloudflare" and isinstance(reply, dict) else reply
 
-    def _not_charged(self, call_id: int) -> None:
-        with psycopg.connect(self._database_url) as connection:
-            connection.execute("UPDATE model_calls SET cost = 0 WHERE id = %s", (call_id,))
+    def _not_charged(self, call_id: int, one_answer: _OneAnswer) -> None:
+        with self._database(one_answer, SAVING_SECONDS) as execute:
+            execute("UPDATE model_calls SET cost = 0 WHERE id = %s", (call_id,))
 
     def _save(
-        self, call: _Call, call_id: int, starts_at: datetime, latency_seconds: float, raw_reply: Any, reply: _Reply
+        self,
+        call: _Call,
+        call_id: int,
+        one_answer: _OneAnswer,
+        starts_at: datetime,
+        latency_seconds: float,
+        raw_reply: Any,
+        reply: _Reply,
     ) -> None:
         """Write down what the call really used, then trace it."""
         input_tokens, output_tokens, cost = _used(call, reply)
         finish_reason = reply.choices[0].finish_reason if isinstance(reply, _ChatReply) else None
-        with psycopg.connect(self._database_url) as connection:
-            connection.execute(
+        with self._database(one_answer, SAVING_SECONDS) as execute:
+            execute(
                 "UPDATE model_calls SET cost = %s, input_tokens = %s, output_tokens = %s, latency_seconds = %s,"
                 " finish_reason = %s, reply = %s WHERE id = %s",
                 (
