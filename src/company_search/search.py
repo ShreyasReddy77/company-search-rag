@@ -1,6 +1,6 @@
-"""Finds the best passages for a question among the documents one employee may read. Hides the two searches, the merge, the
-reranking and reading the best documents whole. The access rule sits inside each query, so nothing else reaches a model or
-changes the order."""
+"""Finds the best passages for a question among the documents one employee may read. Hides the two searches, their merge,
+the reranking and reading the best documents whole. The access rule sits inside each query, so nothing else reaches a
+model or changes the order."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -8,14 +8,14 @@ from dataclasses import dataclass
 from company_search import access
 from company_search.llm import Gateway
 
-# How many passages each of the two searches gives, how many of them the reranker reads, and how many it picks.
+# How many passages each of the two searches gives, how many of them the reranker reads, and how many are the best ones.
 FOUND = 100
 RERANKED = 50
 RETURNED = 10
-# The first documents are given whole, because the answer is often in another passage than the one that was found. Up to a
-# length of ten full passages together.
-WHOLE_DOCUMENTS = 3
-WHOLE_DOCUMENTS_LENGTH = 15_000
+# The first documents are given whole, up to this many characters together, because the answer is often in another passage
+# than the one that was found.
+WHOLE_DOCUMENTS = 4
+WHOLE_DOCUMENTS_LENGTH = 25_000
 # The usual constant of reciprocal rank fusion: how little the first places count more than the next ones.
 RANK_CONSTANT = 60
 
@@ -40,7 +40,12 @@ def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -
     if not passages:
         return []
     texts = [f"{passage.title}\n\n{passage.content}" for passage in passages]
-    return _with_whole_documents(employee, [passages[place] for place in gateway.rerank(question, texts, RETURNED)])
+    reranked = gateway.rerank(question, texts, len(texts))
+    # The reranker alone would throw out passages that both searches have near the top, so its order and theirs count the same.
+    scores = {place: 1 / rank + 1 / (place + 1) for rank, place in enumerate(reranked, start=1)}
+    # Of equal scores, the reranker's better one stays first.
+    best = sorted(scores, key=lambda place: -scores[place])[:RETURNED]
+    return _with_whole_documents(employee, [passages[place] for place in best])
 
 
 def keyword_search(employee: access.SignedInEmployee, question: str) -> list[PassageKey]:

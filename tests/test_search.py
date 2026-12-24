@@ -129,14 +129,17 @@ def test_search_applies_removals_and_deletions(app_database_url: str, ready: Gat
     assert finds("sales", "somebody else")
 
 
-def test_search_returns_10_of_the_50_it_reranked(app_database_url: str, ready: Gateway, models: FakeModels) -> None:
+def test_the_order_of_the_searches_counts_as_much_as_the_rerankers(
+    app_database_url: str, ready: Gateway, models: FakeModels
+) -> None:
     with asking(app_database_url, "engineer") as asker:
         found = search(asker, ready, "Where is the paperwork?")
     (asked,) = models.asked_of(llm.RERANK_MODEL)
-    texts = [text["text"] for text in asked["contexts"]]
-    assert (len(texts), len(set(found))) == (50, 10)
-    # The fake reranker prefers the last of equally good texts.
-    assert [passage.document_id for passage in found] == FILLERS[49:39:-1]
+    assert [text["text"] for text in asked["contexts"]] == FILLER_TEXTS[:50]
+    # The fake reranker prefers the last of equally good texts, so its order is 49 to 0. Filler 49 has 1/1 from it and 1/50 from
+    # the searches, filler 0 the other way round. Of two with the same sum the reranker's goes first.
+    best = [49, 0, 48, 1, 47, 2, 46, 3, 45, 4]
+    assert [passage.document_id for passage in found] == [FILLERS[number] for number in best]
 
 
 def test_the_50_come_from_both_searches(

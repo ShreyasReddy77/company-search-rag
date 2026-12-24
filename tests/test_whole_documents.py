@@ -2,6 +2,7 @@
 fake models."""
 
 import re
+from collections import Counter
 from typing import Any
 from uuid import uuid4
 
@@ -19,12 +20,14 @@ from company_search.search import Passage, PassageKey, search
 # The fake reranker counts shared words, so the first passage of each of these is found, and fillers come after them.
 QUESTION = "alpha beta gamma"
 LONG_QUESTION = "north south east west centre"
-# Only Finance reads these. Their words in `LONG_QUESTION`, and how many passages of 1,000 characters they have.
+# Only Finance reads these. Their words in `LONG_QUESTION`, and how many passages of 1,000 characters they have. In the
+# alphabet they stand in the same order as by their words, so both searches and the reranker agree on it.
 LONG_DOCUMENTS = {
-    "first": ("north south east west centre", 9),
-    "second": ("north south east west", 9),
-    "third": ("north south east", 4),
-    "fourth": ("north south", 2),
+    "a_first": ("north south east west centre", 14),
+    "b_second": ("north south east west", 14),
+    "c_third": ("north south east", 5),
+    "d_fourth": ("north south", 6),
+    "e_fifth": ("north", 2),
 }
 FILLERS = [f"filler_{number:02}" for number in range(12)]
 
@@ -99,11 +102,33 @@ def test_a_removal_between_the_reranker_and_the_whole_document_counts(
 def test_the_first_documents_are_given_whole_within_the_limit(app_database_url: str, gateway: Gateway) -> None:
     with asking(app_database_url, "finance") as asker:
         found = found_by(asker, gateway, LONG_QUESTION)
-    # 9,000 and 4,000 characters fit in 15,000. The second document's 9,000 do not. The fourth's 2,000 would, but it is not one
-    # of the first three.
-    whole = [("first", position) for position in range(9)] + [("third", position) for position in range(4)]
-    # Of the ten passages, those that the whole documents do not hold already stay, best first.
-    assert found == [*whole, ("second", 0), ("fourth", 0), *[(filler, 0) for filler in FILLERS[:5:-1]]]
+    # 14,000, 5,000 and 6,000 characters are exactly 25,000. The second document's 14,000 do not fit. The fifth is not one of the
+    # first four.
+    whole = [
+        (document, position)
+        for document, count in (("a_first", 14), ("c_third", 5), ("d_fourth", 6))
+        for position in range(count)
+    ]
+    # Of the ten passages, those that the whole documents do not hold already stay, best first. The searches put the fifth
+    # document before the fillers, the reranker after them and the fillers the other way round.
+    others = ["b_second", FILLERS[11], "e_fifth", FILLERS[10], FILLERS[0], FILLERS[9], FILLERS[1]]
+    assert found == [*whole, *[(document, 0) for document in others]]
+
+
+def test_the_fifth_document_is_not_given_whole_though_it_would_fit(
+    owner: psycopg.Connection, app_database_url: str, gateway: Gateway
+) -> None:
+    more = ["engineering_page", "salary_page", "shared_page"]
+    for document in more:
+        owner.execute("INSERT INTO document_readers VALUES (%s, 'finance')", (document,))
+    try:
+        with asking(app_database_url, "finance") as asker:
+            found = found_by(asker, gateway, QUESTION)
+    finally:
+        owner.execute("DELETE FROM document_readers WHERE employee_id = 'finance' AND document_id = ANY(%s)", (more,))
+    # Finance reads five now, and all five have three passages, of which the first has the words.
+    passages = Counter(document for document, _ in found if document not in FILLERS)
+    assert sorted(passages.values()) == [1, 3, 3, 3, 3]
 
 
 def test_a_document_is_one_block_with_one_number(app_database_url: str, gateway: Gateway, models: FakeModels) -> None:
@@ -114,10 +139,10 @@ def test_a_document_is_one_block_with_one_number(app_database_url: str, gateway:
     sent = asked["messages"][-1]["content"]
     blocks = re.findall(r'<document id="D(\d+)" title="Paper">(.*?)</document>', sent, re.DOTALL)
     assert [int(number) for number, _ in blocks] == [*range(1, 11)]
-    assert blocks[0][1] == paragraphs(*LONG_DOCUMENTS["first"])
-    assert blocks[1][1] == paragraphs(*LONG_DOCUMENTS["third"])
+    assert blocks[0][1] == paragraphs(*LONG_DOCUMENTS["a_first"])
+    assert blocks[1][1] == paragraphs(*LONG_DOCUMENTS["c_third"])
     # [D2] is the second document, not the second passage.
-    assert (given.text, given.cited_document_ids) == ("Yes [D2][D3].", ["third", "second"])
+    assert (given.text, given.cited_document_ids) == ("Yes [D2][D3].", ["c_third", "d_fourth"])
 
 
 def test_passages_are_in_reading_order_and_what_is_left_out_is_marked(gateway: Gateway, models: FakeModels) -> None:
