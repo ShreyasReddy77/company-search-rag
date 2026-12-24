@@ -807,7 +807,7 @@ as before and without the reranker ("before": one embedding request, then the ke
 | Search without the reranker, before | 1.18 s | 2.57 s | 4.92 s |
 | Search without the reranker, keyword search beside the embedding | 0.74 s | 1.61 s | 1.88 s |
 
-The documents given to the model hold the whole evidence for 81 of 90 questions: 47 of 50 and 34 of 40. With Docker running:
+The documents given to the model hold the whole evidence for 81 of 90 questions: 47 of 50 and 34 of 40. With the old search it was 76: 45 and 31. With Docker running:
 
 ```powershell
 uv run python -c "
@@ -817,7 +817,7 @@ from company_search.measure_evidence import EVIDENCE_FILE, _holds_every_quote, r
 from company_search.search import Passage
 new = {q['question_id']: q for q in yaml.safe_load(Path('runs/practice-40-new.yaml').read_text(encoding='utf-8'))}
 old = read_evidence(EVIDENCE_FILE)
-searches = [json.loads(line) for line in Path('runs/practice-search-90.jsonl').read_text(encoding='utf-8').splitlines()]
+before, searches = ([json.loads(line) for line in Path(f'runs/practice-search-90{name}.jsonl').read_text(encoding='utf-8').splitlines()] for name in ('-before', ''))
 with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_search') as db:
     texts = {(d, n): Passage(d, n, title, content) for d, n, title, content in db.execute('SELECT document_id, position, title, passages.content FROM passages JOIN documents ON id = document_id')}
     gold = dict(db.execute('SELECT question_id, array_agg(document_id) FROM question_gold_documents GROUP BY 1').fetchall())
@@ -828,8 +828,9 @@ def is_whole(search):
         return _holds_every_quote([p for p in given if p.document_id in gold[name]], old[name])
     quotes = [e for fact in new[name]['facts'] for e in fact['evidence']]
     return all(_holds_every_quote([p for p in given if p.document_id == e['document_id']], {1: [e['quote']]}) for e in quotes)
-without = [s['question_id'] for s in searches if not is_whole(s)]
-print(len(searches) - len(without), 'of', len(searches), 'not for', without)
+for name, some in (('before', before), ('after', searches)):
+    without = [s['question_id'] for s in some if not is_whole(s)]
+    print(name, len(some) - len(without), 'of', len(some), 'not for', without)
 for version in ('before', 'after'):
     for part, seconds in (('embedding', [s[version]['embedding'] for s in searches]), ('search without the reranker', [s[version]['search'] - s[version]['reranking'] for s in searches])):
         seconds.sort()
@@ -839,10 +840,22 @@ for version in ('before', 'after'):
 
 - The order of the passages is the trial's: from the saved replies of the reranker, the code gives the same passages in the same order for 90 of 90 questions. That
   file is not in the repo. In this fresh run 4 of 90 differ, because the embedding of one question is not the same each time.
-- The script that made `runs/practice-search-90.jsonl` is not in the repo either. The laptop is not the live site, so there the times can differ.
+- "Before" is what the model was really given: for the 50 the saved answers of `752fc2b5`, for the 40 the inputs of the trial (`runs/practice-search-90-before.jsonl`).
+- The scripts that made these two files are not in the repo either. The laptop is not the live site, so there the times can differ.
 
 ### Why the embedding is slow
 
-Cloudflare's embedding model has slow spells of minutes; nothing on our side causes them. In 156 requests to each in the same seconds, another embedding model there
-never took over 1 second, ours did in 48 of 100. Our own work around a request took 0.08 seconds, and 1 or 8 at once made no difference. So the remedy is luck: of three copies,
-one is often fast. **Not shown:** that this helps in a spell as slow as the one that made the paid run miss. The scripts are not in the repo.
+Cloudflare's embedding model has slow spells of minutes; nothing on our side causes them. Both models were asked 156 times in the same seconds: another embedding model there
+never took over 1 second, ours did 75 times (48%). Our own work around a request took 0.08 seconds in the middle, and 1 or 8 at once made no difference (0.76 and 0.78 seconds in
+the middle). So the remedy is luck: of three copies, one is often fast. **Not shown:** that this helps in a spell as slow as the one that made the paid run miss. The times are
+saved, the scripts that measured them are not in the repo.
+
+```powershell
+uv run python -c "
+import json
+from pathlib import Path
+from statistics import median
+for part, seconds in json.loads(Path('runs/embedding-times.json').read_text(encoding='utf-8')).items():
+    print(part, len(seconds), 'times, middle', round(median(seconds), 2), 's, over 1 second:', sum(one > 1 for one in seconds))
+"
+```

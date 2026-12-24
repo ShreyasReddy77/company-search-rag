@@ -187,7 +187,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 ## C21 - A new search order, new answer rules, and three embedding requests at once (#14, 24 Dec)
 - **Chosen:** the reranker's order and the order of the two searches now count equally, because the reranker alone threw out documents that both searches had
   near the top. The first four documents are given whole, up to 25,000 characters (C18: three, 15,000). The whole evidence is then in front of the model for
-  81 of 90 practice questions, 76 before.
+  81 of 90 practice questions, 76 before (`NOTES.md`, "The new search with the real models").
 - **Chosen:** the rules on how to answer stand after the question, and the model answers with low effort. This goes through another address of aicredits.in, which
   does pass the setting on (C19 had found that the first one ignores it).
 - **Chosen:** the keyword search runs beside the embedding, which C19 had given up, and the embedding is asked for three times at once; the first good reply
