@@ -82,7 +82,7 @@ uv run --env-file .env python $t/native.py low 0450
 uv run python $t/connect.py
 ```
 
-Run again, the paid ones answer from the cache and leave the saved times alone; a new first word (`fresh2`) buys new answers. Not tried: prompt caching (`"cache": true` in their docs), because it saves
+Run again, the paid ones answer from the cache and show the saved times; a new first word (`fresh2`) buys new answers. Not tried: prompt caching (`"cache": true` in their docs), because it saves
 money on a repeated input, and a visitor's question is new; asking for shorter answers, because 40 of 50 is the minimum and missing facts are the usual mistake.
 
 ## Checks first (K2)
