@@ -254,3 +254,13 @@ two still pictures with reduced motion; the wait text; no audit entry for starte
 ## Not checked
 
 A real phone, Safari and Firefox, a screen reader, the live site, Neon's time for the two new calls, the shorter wording of the question, and a film of the whole page for him.
+
+## Step 1, as built (25 Dec)
+
+- **On the phone** the two employees with their lights come first, then the question, then both answers. The plan had the question on top; there the light would run behind it.
+- **The shaders** are the sample's with four changes: the light ends at the lamps, it is weaker behind the question, the gold light covers the water instead of adding to it (it was white), and the coral
+  and green patches no longer begin along a straight line.
+- **The lights** of a column gather anew when its employee changes.
+- **An opened document** is in a panel already, because the sources under the answer need it. "Ask it live" works too.
+- **`_setup_hash`** became `setup_hash`, and `asking_as` gives each question a new sandbox (C23).
+- **The shorter wording stays.** Its first round read badly, because of a removal that the trial had left in the local database, not because of the wording.

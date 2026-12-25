@@ -2,8 +2,8 @@
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
-question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and a plain page
-to sign in and open one. The page has no question box yet, so asking works only through the API for now. A pilot of 50 questions ran, and its rule says stop; ten
+question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and the first screen
+of the page, called Waterline (not live yet). It has no question box yet, so asking works only through the API for now. A pilot of 50 questions ran, and its rule says stop; ten
 attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data
@@ -168,7 +168,25 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
 
 ## The page
 
-`web/` is a plain Next.js page; the design comes later. [`vercel.json`](vercel.json) puts both parts on one address: `/api/*`
+`web/` is a Next.js page called **Waterline**. It opens on one question that is already answered for two employees side by side, without a sign-up
+and without a model call. Each light is one document that the employee may read now, and the gold one is cited in the answer.
+
+- **Saved answers:** `make` asks as each cast member, and whoever got an answer once more without the first document it cites. That costs money, and
+  each request comes from the cache the second time. Read the texts, then `load` them. Both work on the database in `DATABASE_URL`, so set it to the local
+  one first, and to the live one only to `load`. After a change to a file of the setup, make and load them again.
+
+```powershell
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"
+uv run --env-file .env python -m company_search.starter_answers make
+uv run --env-file .env python -m company_search.starter_answers load
+```
+
+- **A saved answer is shown only while** every document it used is readable for the employee and the one taken away is not. The query checks it, and
+  Postgres checks it again.
+- **The water** is drawn with WebGL 2, without a package. With reduced motion there are two still pictures, without WebGL 2 plain colours.
+- **The fonts** Marcellus and Albert Sans are served from the site itself, under the SIL Open Font License (`web/app/*-OFL.txt`).
+
+[`vercel.json`](vercel.json) puts both parts on one address: `/api/*`
 goes to Python, the rest to Next.js. Each page view gets its own code for scripts ([`proxy.ts`](web/proxy.ts)), so a script
 that someone slips into the page does not run.
 
@@ -349,6 +367,13 @@ They use the Postgres above, in a new database that is dropped afterwards. They 
 
 ```powershell
 uv run pytest -q
+```
+
+The page has its own, with Node's test runner and a stand-in for the API:
+
+```powershell
+cd web
+npm test
 ```
 
 CI also checks and builds the page, audits the Python and npm packages, and scans the git history and what the browser gets

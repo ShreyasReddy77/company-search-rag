@@ -220,3 +220,13 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** a follow-up that changes the subject is searched together with the old question: that pushed a right document out of the first four in 2 of 20 tries.
 - **Limit:** only three follow-ups were tried with the real model, none with more than one earlier answer.
 - **Interview:** "Taking away access has to reach the answers you already got. So every answer knows all the documents it could have come from, not only those it cites."
+
+## C23 - A starter answer is a saved answer plus the state it belongs to (#10, 25 Dec)
+- **Chosen:** each saved answer of the opening question keeps its used documents and the one that was taken away before it was bought. It is shown when every used one is
+  readable and the removed one is not. The query decides that, and Postgres decides it again (lock 2), so a removal applies on the next request here too.
+- **Chosen:** when no saved answer fits, the page says so and offers "Ask it live". Opening the page never buys an answer by itself.
+- **Chosen:** all five cast members are saved, so every choice of two employees opens without a model.
+- **Given up:** a file sent with the page: it would show an answer after its document was taken away.
+- **Found while building (25 Dec):** a trial had left a removal in the local database, in the sandbox that every run of the eval shared, and Laura Bennett's answer became "I couldn't find that".
+  Every question asked on the laptop now has a new sandbox.
+- **Interview:** "A saved answer is only safe if it remembers which state of the permissions it belongs to, and the database checks that state on every read."

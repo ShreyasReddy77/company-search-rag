@@ -1023,3 +1023,14 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
   "Conversation not found." These two answers cost Rs 0.36.
 - **The traces arrive from Vercel:** 60 model calls of the 20 questions, 60 traces in Langfuse (`traces.py`, same folder). Three more in that time belong to another project that shares the account.
 - The reply 402 of an empty key comes from the docs of aicredits.in; no key was spent empty.
+
+## The saved answers of the opening question (25 Dec, #10)
+
+- **Six answers, all read:** Laura Bennett gets the number with one source; Laura without that email, and the four others, get "I couldn't find that in what you can read." They are in
+  `runs/starter-2325e91e.json`.
+- **Cost:** Rs 1.19 and 43 neurons. Rs 0.80 of it is for these six. The other 0.39 went to three answers to the benchmark's longer wording, tried because Laura's first answer
+  was "couldn't find that". The wording was not the reason: a trial had left the removal of that email in the local database, and every run shared one sandbox. Now each question has its own.
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE started_at > '2026-12-25 12:35+00' GROUP BY 1"
+```

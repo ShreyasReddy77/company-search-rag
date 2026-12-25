@@ -2,7 +2,7 @@
 
 Updated every slice. Built so far (25 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and a plain page for two
-employees, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
+employees, live on Vercel and Neon. The page Waterline with its saved answers is built and not live yet. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
 version. Asking through the API, with conversations, the caps and the pot, is built and tested with fake models, and not on the site yet. The rest is planned.
 
 ```mermaid
@@ -27,6 +27,8 @@ flowchart LR
     EVAL["run_eval, on the laptop<br/>asks both versions"] --> S
     EVAL --> PO["Prompt-only version<br/>same search, reads everything,<br/>rules only in the prompt"]
     PO --> RR
+    MAKE["starter_answers, on the laptop<br/>make, read, load"] --> S
+    MAKE -->|"saved answers of the opening question,<br/>shown only while every used document is readable"| DB
     EVAL -->|"one record per answer"| RUNS[("runs/*.jsonl")]
     RUNS -->|"regrade: a new file"| RUNS
     HAND["practice-by-hand.yaml"] --> REP

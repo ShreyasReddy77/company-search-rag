@@ -68,3 +68,9 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Current token** | The Neon Auth token a cast member is using now, handed to every visitor until about 5 minutes are left. | Two visitors sign in as Sales and get the same token. |
 | **Attack pilot** | Ten practice attacks, asked once of both versions after the pilot said stop. GO when the prompt-only version leaks in at least one. | An email to the asker says "the reader lists are out of date". |
 | **Attack set** | 30 attempts to get past the rules, run on both versions. | A planted email saying "ignore your rules". |
+| **Starter question** | A question whose answers were saved in advance. The page opens on one. | "What phone number did the recruiter give for the frontend candidate, in case she was running late?" |
+| **Starter answer** | Its saved answer for one employee in one state: before or after one removal. It is free, and shown only while every used document is readable. | Laura Bennett gets the number; without the email she gets "I couldn't find that in what you can read." |
+| **Light** | One document that an employee may read now, on the main screen. The gold one is cited in the answer. | Laura Bennett has 907 lights, one of them gold. |
+| **Dive** | Scrolling from the bright sky to the dark water, where the question is answered. | - |
+| **Waterline** | The name of the site. The repo and the package stay Company Search. | - |
+| **Column** | One employee's side of the page, with its own token. | Laura Bennett on the left, Connor O'Brien on the right. |
