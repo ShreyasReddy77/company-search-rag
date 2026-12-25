@@ -1,0 +1,76 @@
+import { AnswerText, SOURCE_NAMES } from "./answer-text";
+import { ApiError, type Citation } from "./api";
+import type { Reply } from "./conversations";
+
+/** What one employee got for a question: the answer with its sources, or why there is none and what helps. */
+export function ReplyShown({
+  reply,
+  onAskAgain,
+  onStartAnew,
+  isAnsweredAbove = false,
+  onOpen,
+}: {
+  reply: Reply;
+  /** Null when a later question has already been asked. */
+  onAskAgain: (() => void) | null;
+  /** Helps when the conversation is gone, a day after the first visit. */
+  onStartAnew?: () => void;
+  /** Whether this employee's saved answer to the opening question is on the page. */
+  isAnsweredAbove?: boolean;
+  onOpen: (cited: Citation) => void;
+}) {
+  if (reply === "waiting") {
+    return <p role="status">Searching and reading. Usually under 10 seconds, never more than 20.</p>;
+  }
+  if (!(reply instanceof ApiError)) {
+    return (
+      <>
+        <AnswerText text={reply.text} citations={reply.citations} onOpen={onOpen} />
+        {reply.citations.length > 0 && (
+          <ul className="sources" aria-label="Sources">
+            {reply.citations.map((cited) => (
+              <li key={cited.name}>
+                <button type="button" onClick={() => onOpen(cited)}>
+                  <span className="tool">{SOURCE_NAMES[cited.source]}:</span> {cited.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  }
+  if (reply.canAskAgain) {
+    return <Problem message={reply.message} action={onAskAgain && "Ask again"} onAction={onAskAgain ?? undefined} />;
+  }
+  if (reply.status === 404 && onStartAnew) {
+    return <Problem message={reply.message} action="New conversation" onAction={onStartAnew} />;
+  }
+  return (
+    <>
+      <Problem message={reply.message} action={null} />
+      {isAnsweredAbove && <p>The question at the top still works.</p>}
+    </>
+  );
+}
+
+export function Problem({
+  message,
+  action,
+  onAction,
+}: {
+  message: string;
+  action: string | null;
+  onAction?: () => void;
+}) {
+  return (
+    <>
+      <p role="alert">{message}</p>
+      {action !== null && (
+        <button type="button" className="action" onClick={onAction}>
+          {action}
+        </button>
+      )}
+    </>
+  );
+}

@@ -2,18 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ApiError, asEmployee, type CastMember, type Citation, listCast, type MemberRole } from "./api";
+import { type Conversations, type Pair, startConversations } from "./conversations";
 import { OpenedDocument } from "./opened-document";
-import { Opening, type Pair, type Side } from "./opening";
+import { Opening, type Side } from "./opening";
+import { OwnQuestion } from "./own-question";
 import { type Cloud, type Sea, startSea } from "./sea";
 import starterQuestions from "./starter-questions.json";
 
 const { id: QUESTION_ID, question: QUESTION, opens_with } = starterQuestions[0]!;
 const OPENS_WITH = opens_with as Pair;
 
-/** The whole page: who the two employees are, what is known about each, and the water around it. */
+/** The whole page: what is known about each employee, what was asked, and the water around it. */
 export function Home() {
   const [cast, setCast] = useState<CastMember[] | null>(null);
-  const [pair, setPair] = useState(OPENS_WITH);
+  // Who the two employees are is kept with what they were asked, so that another choice always starts new conversations.
+  const [conversations, setConversations] = useState<Conversations>({ pair: OPENS_WITH, asked: [] });
+  const [own] = useState(() => startConversations(OPENS_WITH, setConversations));
+  const { pair } = conversations;
   const [sides, setSides] = useState<Partial<Record<MemberRole, Side>>>({});
   const [document, setDocument] = useState<{ role: MemberRole; cited: Citation } | null>(null);
 
@@ -38,7 +43,7 @@ export function Home() {
   useEffect(() => OPENS_WITH.forEach(load), [load]);
 
   function choose(chosen: Pair) {
-    setPair(chosen);
+    own.choose(chosen);
     chosen.filter((role) => !sides[role]).forEach(load);
   }
 
@@ -57,6 +62,11 @@ export function Home() {
       know(role, { ...side, asking: error as ApiError });
     }
   }
+
+  const isAnswered = (role: MemberRole) => {
+    const side = sides[role];
+    return side?.state === "ready" && side.answer !== null;
+  };
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const picture = useRef<HTMLCanvasElement>(null);
@@ -122,31 +132,42 @@ export function Home() {
         </nav>
         <h1 ref={word}>Waterline</h1>
       </header>
-      <main className="dive">
-        <span id="question" ref={start} />
-        <section
-          ref={deep}
-          className="deep"
-          aria-labelledby="opening-question"
-          // With the keyboard one can get here from the sky, where the question can't be seen yet.
-          onFocus={() => {
-            if (water === "moving" && deep.current?.style.opacity !== "1") start.current?.scrollIntoView();
-          }}
-        >
-          <canvas ref={picture} className="picture" aria-hidden="true" />
-          <Opening
-            question={QUESTION}
-            cast={cast ?? []}
-            pair={pair}
-            sides={sides}
-            questionRef={question}
-            lampRefs={[firstLamp, secondLamp]}
-            onChoose={choose}
-            onRetry={retry}
-            onAsk={askLive}
-            onOpen={(role, cited) => setDocument({ role, cited })}
-          />
-        </section>
+      <main>
+        <div className="dive">
+          <span id="question" ref={start} />
+          <section
+            ref={deep}
+            className="deep"
+            aria-labelledby="opening-question"
+            // With the keyboard one can get here from the sky, where the question can't be seen yet.
+            onFocus={() => {
+              if (water === "moving" && deep.current?.style.opacity !== "1") start.current?.scrollIntoView();
+            }}
+          >
+            <canvas ref={picture} className="picture" aria-hidden="true" />
+            <Opening
+              question={QUESTION}
+              cast={cast ?? []}
+              pair={pair}
+              sides={sides}
+              questionRef={question}
+              lampRefs={[firstLamp, secondLamp]}
+              onChoose={choose}
+              onRetry={retry}
+              onAsk={askLive}
+              onOpen={(role, cited) => setDocument({ role, cited })}
+            />
+          </section>
+        </div>
+        <OwnQuestion
+          cast={cast ?? []}
+          conversations={conversations}
+          isAnsweredAbove={[isAnswered(pair[0]), isAnswered(pair[1])]}
+          onAsk={own.ask}
+          onAskAgain={own.askAgain}
+          onStartAnew={own.startAnew}
+          onOpen={(role, cited) => setDocument({ role, cited })}
+        />
       </main>
       {document && <OpenedDocument {...document} onClose={() => setDocument(null)} />}
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SOURCE_NAMES } from "./answer-text";
 import { ApiError, asEmployee, type Citation, type MemberRole, type OpenedDocument as Opened } from "./api";
-import { Problem } from "./opening";
+import { Problem } from "./reply";
 
 /** The whole document that an answer cites, over the page. Asked for with the employee's own token, so it may be gone by now. */
 export function OpenedDocument({ role, cited, onClose }: { role: MemberRole; cited: Citation; onClose: () => void }) {

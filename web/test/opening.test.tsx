@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isValidElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type Answer, ApiError, type CastMember } from "../app/api";
 import { Opening, type Side } from "../app/opening";
+import { press } from "./press";
 
 const CAST: CastMember[] = [
   { role: "finance", name: "Laura Bennett", title: "Chief Financial Officer" },
@@ -43,20 +44,6 @@ const read = (side: Side | undefined) =>
     .replace(/<\/(p|button|li)>/g, " | ")
     .replace(/^>|<[^>]*>/g, "")
     .trim();
-
-/** Presses the first button with these words. */
-function press(node: ReactNode, words: string): boolean {
-  if (Array.isArray(node)) return node.some((one) => press(one, words));
-  if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(node)) return false;
-  if (typeof node.type === "function") {
-    return press((node.type as (props: unknown) => ReactNode)(node.props), words);
-  }
-  if (node.type === "button" && node.props.children === words) {
-    node.props.onClick?.();
-    return true;
-  }
-  return press(node.props.children, words);
-}
 
 test("every state has its own words", () => {
   assert.equal(read(undefined), "Loading… |");

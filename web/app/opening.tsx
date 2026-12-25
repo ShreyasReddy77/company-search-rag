@@ -1,6 +1,7 @@
 import type { Ref } from "react";
-import { AnswerText, SOURCE_NAMES } from "./answer-text";
 import type { Answer, ApiError, CastMember, Citation, MemberRole } from "./api";
+import type { Pair } from "./conversations";
+import { Problem, ReplyShown } from "./reply";
 
 /** What the page knows about one employee. */
 export type Side =
@@ -13,9 +14,9 @@ export type Side =
       answer: Answer | null;
       asking: "no" | "waiting" | ApiError;
     };
-export type Pair = [MemberRole, MemberRole];
 
-const PLACES = ["First employee", "Second employee"];
+/** What a column is called as long as the cast is not there. */
+export const PLACES = ["First employee", "Second employee"] as const;
 
 /** One question, already answered for two employees side by side. */
 export function Opening({
@@ -109,12 +110,7 @@ function SideAnswer({
 }) {
   if (side.state === "loading") return <p role="status">Loading…</p>;
   if (side.state === "failed") return <Problem message={side.message} action="Try again" onAction={onRetry} />;
-  if (side.asking === "waiting") {
-    return <p role="status">Searching and reading. Usually under 10 seconds, never more than 20.</p>;
-  }
-  if (side.asking !== "no") {
-    return <Problem message={side.asking.message} action={side.asking.canAskAgain ? "Ask again" : null} onAction={onAsk} />;
-  }
+  if (side.asking !== "no") return <ReplyShown reply={side.asking} onAskAgain={onAsk} onOpen={onOpen} />;
   if (side.answer === null) {
     return (
       <>
@@ -125,41 +121,5 @@ function SideAnswer({
       </>
     );
   }
-  return (
-    <>
-      <AnswerText text={side.answer.text} citations={side.answer.citations} onOpen={onOpen} />
-      {side.answer.citations.length > 0 && (
-        <ul className="sources" aria-label="Sources">
-          {side.answer.citations.map((cited) => (
-            <li key={cited.name}>
-              <button type="button" onClick={() => onOpen(cited)}>
-                <span className="tool">{SOURCE_NAMES[cited.source]}:</span> {cited.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-export function Problem({
-  message,
-  action,
-  onAction,
-}: {
-  message: string;
-  action: string | null;
-  onAction: () => void;
-}) {
-  return (
-    <>
-      <p role="alert">{message}</p>
-      {action !== null && (
-        <button type="button" className="action" onClick={onAction}>
-          {action}
-        </button>
-      )}
-    </>
-  );
+  return <ReplyShown reply={side.answer} onAskAgain={onAsk} onOpen={onOpen} />;
 }

@@ -1,0 +1,165 @@
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { CastMember, Citation, MemberRole } from "./api";
+import { type AskedQuestion, type Conversations, isWaiting, type Pair, type Place } from "./conversations";
+import { PLACES } from "./opening";
+import { ReplyShown } from "./reply";
+
+// As in api.py.
+const LONGEST_QUESTION = 500;
+// A practice question of the benchmark. Connor O'Brien may read its documents, Laura Bennett may not.
+const EXAMPLE = "For example: How many weekly status updates marked Project Orion as “At Risk”?";
+
+type Actions = {
+  /** For each of the two, whether the saved answer to the opening question is on the page. */
+  isAnsweredAbove: [boolean, boolean];
+  onAskAgain: (place: Place) => void;
+  onStartAnew: () => void;
+  onOpen: (role: MemberRole, cited: Citation) => void;
+};
+
+/** The box for the visitor's own question, and under it what both employees were asked and got. */
+export function OwnQuestion({
+  cast,
+  conversations,
+  onAsk,
+  onStartAnew,
+  ...actions
+}: Actions & { cast: CastMember[]; conversations: Conversations; onAsk: (question: string) => void }) {
+  const [question, setQuestion] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const last = useRef<HTMLLIElement>(null);
+  const { pair, asked } = conversations;
+  const names: [string, string] = [nameOf(cast, pair, 0), nameOf(cast, pair, 1)];
+  const isOff = question.trim() === "" || isWaiting(conversations);
+
+  useEffect(() => {
+    // Not returned: new browsers give a promise here, and React would call it as the clean-up.
+    last.current?.scrollIntoView({ block: "nearest" });
+  }, [asked.length]);
+
+  function send(event: FormEvent) {
+    event.preventDefault();
+    if (isOff) return;
+    onAsk(question.trim());
+    setQuestion("");
+  }
+
+  function sendWithEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // While a word is being put together, as in Japanese, Enter only ends the word.
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
+  function startAnew() {
+    onStartAnew();
+    // The button that was pressed is gone now.
+    box.current?.focus();
+  }
+
+  return (
+    <section className="own" aria-labelledby="own-question">
+      <h2 id="own-question">Ask your own question</h2>
+      {cast.length > 0 && (
+        <p className="asked-as">
+          It is asked as {names[0]} and as {names[1]}.
+        </p>
+      )}
+      <form className="box" onSubmit={send}>
+        <textarea
+          ref={box}
+          id="box"
+          aria-labelledby="own-question"
+          aria-describedby="usage-notice"
+          enterKeyHint="send"
+          maxLength={LONGEST_QUESTION}
+          placeholder={asked.length > 0 ? "Ask a follow-up" : EXAMPLE}
+          rows={2}
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={sendWithEnter}
+        />
+        <div className="send">
+          {/* Not `disabled`, which would throw the focus out of a button that was just pressed. */}
+          <button type="submit" className="action" aria-disabled={isOff}>
+            Ask both
+          </button>
+          {asked.length > 0 && (
+            <button type="button" className="link" onClick={startAnew}>
+              New conversation
+            </button>
+          )}
+          <p role="status">
+            {question.length === LONGEST_QUESTION && `${LONGEST_QUESTION} characters at most.`}
+          </p>
+        </div>
+      </form>
+      <p id="usage-notice" className="usage-notice">
+        Answers are written by AI. aicredits.in keeps questions for 7 days and passes them to the model’s maker. Enter
+        nothing personal or unlawful, and don’t use the answers for decisions about people.
+      </p>
+      {asked.length > 0 && (
+        <ol className="conversation">
+          {asked.map((one, place) => (
+            <li key={place} ref={place === asked.length - 1 ? last : null}>
+              <Asked
+                {...actions}
+                {...one}
+                number={place + 1}
+                isLast={place === asked.length - 1}
+                pair={pair}
+                names={names}
+                onStartAnew={startAnew}
+              />
+            </li>
+          ))}
+        </ol>
+      )}
+      {asked.length > 0 && !isWaiting(conversations) && (
+        <a className="link" href="#box">
+          Ask a follow-up
+        </a>
+      )}
+    </section>
+  );
+}
+
+/** One question of the conversation, with what each of the two got. */
+export function Asked({
+  number,
+  question,
+  replies,
+  isLast,
+  pair,
+  names,
+  isAnsweredAbove,
+  onAskAgain,
+  onStartAnew,
+  onOpen,
+}: Actions & AskedQuestion & { number: number; isLast: boolean; pair: Pair; names: [string, string] }) {
+  return (
+    <>
+      <p className="number">Question {number}</p>
+      <h3>{question}</h3>
+      {([0, 1] as const).map((place) => (
+        <article key={place} aria-label={names[place]}>
+          <p className="name" aria-hidden="true">
+            {names[place]}
+          </p>
+          <div className="reply" aria-live="polite">
+            <ReplyShown
+              reply={replies[place]}
+              onAskAgain={isLast ? () => onAskAgain(place) : null}
+              onStartAnew={onStartAnew}
+              isAnsweredAbove={isAnsweredAbove[place]}
+              onOpen={(cited) => onOpen(pair[place], cited)}
+            />
+          </div>
+        </article>
+      ))}
+    </>
+  );
+}
+
+const nameOf = (cast: CastMember[], pair: Pair, place: Place): string =>
+  cast.find(({ role }) => role === pair[place])?.name ?? PLACES[place];

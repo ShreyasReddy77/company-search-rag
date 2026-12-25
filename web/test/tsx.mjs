@@ -1,4 +1,4 @@
-// Lets `node --test` read .tsx, and imports without an ending, as Next.js does.
+// Lets `node --test` read .tsx and .json, and imports without an ending, as Next.js does.
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,10 @@ registerHooks({
     }
   },
   load(url, context, next) {
+    if (url.endsWith(".json")) {
+      const source = `export default ${readFileSync(fileURLToPath(url), "utf8")}`;
+      return { format: "module", shortCircuit: true, source };
+    }
     if (!/\.tsx?(\?|$)/.test(url)) return next(url, context);
     const source = readFileSync(fileURLToPath(url), "utf8");
     return { format: "module", shortCircuit: true, source: ts.transpileModule(source, { compilerOptions }).outputText };
