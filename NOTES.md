@@ -982,7 +982,8 @@ questions, the eleventh refused, then an empty pot. All 39 model calls arrived a
   entry. Finding out who asks comes before that, with 5 seconds to connect and 5 for the query (`LOOK_UP_SECONDS`), so 36 in all. Several queries that each take almost their whole
   time could add up to more. Postgres itself counts the seconds of a query: a server that no longer answers at all is waited for until the connection breaks.
 - **All addresses of the database's name share the seconds to connect.** psycopg gives them to each address, and a name can have several. With three that hang, opening a document
-  took 15 seconds and a question 60 before it was stopped; now 5 and 20 (`review2-hands-on/b4.py`, same folder, before and after).
+  took 15 seconds and a question 60 before it was stopped; now 5 and 20 (`review2-hands-on/b4.py`, same folder, before and after). One address gets half of them, rounded up, so that the
+  next has a chance: a name with a single address gets 3 of the 5 seconds (`connect` in `database.py`).
 - **A question without an audit entry:** one that is refused as invalid (400); one that comes while the database fails before it is known who asks; one whose connection to the database
   breaks, or whose entry can't be written; and one that ends in a mistake of our own (500). In the last two cases it may have been counted, and nothing says so in the audit log.
 - **Many at once** (stand-ins for the models, 25 Dec; `review-hands-on/a8_settle.py`, same folder): of 30 questions at the same moment, 16 got an answer and 14 were stopped after 20

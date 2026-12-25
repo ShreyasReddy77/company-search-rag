@@ -807,13 +807,26 @@ def test_a_connection_that_breaks_while_the_model_writes_gives_503(
     assert (reply.status_code, reply.json(), reply.headers["Retry-After"]) == (503, DATABASE_FAILED, "10")
 
 
-def test_another_error_of_the_database_is_not_called_busy(
-    visitor: Browser, owner: psycopg.Connection, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    ("code", "error", "status", "message"),
+    [
+        ("deadlock_detected", "DeadlockDetected", 500, {"error": "Something went wrong."}),
+        ("connection_failure", "ConnectionFailure", 503, DATABASE_FAILED),
+    ],
+)
+def test_only_a_lost_connection_is_called_busy(
+    visitor: Browser,
+    owner: psycopg.Connection,
+    caplog: pytest.LogCaptureFixture,
+    code: str,
+    error: str,
+    status: int,
+    message: dict[str, str],
 ) -> None:
     """psycopg calls a deadlock an `OperationalError` too, like a lost connection. That one is our own mistake."""
     owner.execute(
         "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS"
-        " $$ BEGIN RAISE EXCEPTION 'our mistake' USING ERRCODE = 'deadlock_detected'; END $$"
+        " $$ BEGIN RAISE EXCEPTION 'on purpose' USING ERRCODE = '" + code + "'; END $$"
     )
     try:
         for table in ("answer_counts", "audit_log"):
@@ -821,8 +834,8 @@ def test_another_error_of_the_database_is_not_called_busy(
         replies = [visitor.ask(), visitor.request("GET", "/documents/handbook")]
     finally:
         owner.execute("DROP FUNCTION fail CASCADE")
-    assert [(reply.status_code, reply.json()) for reply in replies] == [(500, {"error": "Something went wrong."})] * 2
-    assert caplog.text.count("DeadlockDetected: our mistake") >= 2
+    assert [(reply.status_code, reply.json()) for reply in replies] == [(status, message)] * 2
+    assert caplog.text.count(f"{error}: on purpose") >= 2
 
 
 def test_an_answer_that_is_just_in_time_is_still_saved(

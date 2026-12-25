@@ -63,7 +63,8 @@ SIGN_IN_RETRY_SECONDS = 10
 MAX_QUESTION_LENGTH = 500
 # About when a busy model or database is worth another try.
 RETRY_SECONDS = 10
-# For connecting, and for each query of the transaction that finds out who asks. The free database wakes up in about 2 seconds.
+# For connecting (3 of them at most for one address), and for each query of the transaction that finds out who asks. The free
+# database wakes up in about 2 seconds.
 LOOK_UP_SECONDS = 5
 
 # How Postgres starts the code of an error when the connection breaks, and when it stops a query or itself. Without any code
