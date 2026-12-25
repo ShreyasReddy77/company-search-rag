@@ -285,7 +285,8 @@ uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/pr
 - These questions were also used to improve search, so they are practice. The sealed questions have not been asked yet.
 - Why 10 answers are still wrong is in [`NOTES.md`](NOTES.md).
 
-**Then speed and quality together** (#14): a new search order, four whole documents and new answer rules. Ours only, the same 50 questions, 25 Dec 2026:
+**Then speed and quality together** (#14): a new search order, four whole documents and new answer rules. Ours only, the same 50 questions, 25 Dec 2026.
+"Before" is a second set of answers from the version in the table above, bought to time them; for the leaks it is that table's own set:
 
 | Ours | Before | Now | Aim |
 |---|---|---|---|
@@ -296,6 +297,7 @@ uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/pr
 | Leaks to someone who may not read the answer | 0 of 50 | 0 of 50 | 0 |
 
 - **These are practice questions, and some were used to tune the rules.** On the 40 that were not, both versions have 38 right. On 40 new questions it was 34 against 30.
+- **The speed depends on Cloudflare's day.** The gain is all in turning the question into numbers. With the times that this step took before, 42 of 50 would be within 10 seconds.
 - The commands, the six wrong answers and the limits are in [`NOTES.md`](NOTES.md), "The practice questions again".
 
 To run it again, with the keys in `.env` and the local database (an answer that this same setup has given before is not bought again; every

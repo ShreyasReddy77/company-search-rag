@@ -342,10 +342,12 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
     prompt, and read blind: 34 right against 30. The answer rules had not seen these questions; the search change was chosen with them, so for it
     they are practice. 3 of the 4 extra right answers come from that search change, the four changes were tested together, an earlier trial of nearly the same answer
     rules on 40 practice questions they were not tuned on showed 38 against 38, and "couldn't find that" rose from 2 to 4 of 40.
-  - **Result (25 Dec 2026): 44 of 50 read as right, 40 graded. The aim is met.** Read beside it, the fresh answers of 24 Dec came out at 41. All of the gain is on the ten questions
-    that the rules were tuned on or that the earlier trial left out; on the other 40 both have 38 (`NOTES.md`). So this is a practice number; the sealed set decides.
+  - **Result (25 Dec 2026): 44 of 50 read as right, 40 graded. The aim is met.** Read beside it, the fresh answers of 24 Dec came out at 41. Two of the three
+    extra ones are questions the rules were tuned on, the third is the address that our own link rule used to cut; on the 40 questions not used for the rules both have 38 (`NOTES.md`). So
+    this is a practice number; the sealed set decides.
 - **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
   the number of correct practice answers. **Result (25 Dec 2026): 49 of 50 within 10 seconds, 19 of 20 under 8.5** (24 Dec: 44 of 50), on the laptop, not on the live site.
+  The gain is all in the question's embedding, and Cloudflare may simply have been faster that day: with the embedding times of 24 Dec it would be 42 of 50 (`NOTES.md`).
 - **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.
@@ -372,7 +374,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 - **Freeze:** after the PDF ticket no feature is added. Then the 30 attacks run and their fixes land, so a fix can't void the sealed run.
   Then prompts, access rules and settings are frozen before the sealed set runs, and their hash is on every record.
 - Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. From the pilot's numbers the
-  final run takes about 6,270 of Cloudflare's 7,500 neurons, so one day of its own, and at least 27 minutes. The attacks run on another day.
+  final run takes about 6,270 of Cloudflare's 7,500 neurons, so one day of its own, and at least 29 minutes. The attacks run on another day.
 - Zero is written as "0 of N", never "no leaks" or "unhackable".
 
 ### Front end

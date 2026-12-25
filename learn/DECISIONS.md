@@ -197,7 +197,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Result of the trial:** on 40 new questions, read blind, 34 right against 30, and 3 answers with an unsupported statement against 11. The rule for taking it was
   written before the answers were bought.
 - **Result with the built code (25 Dec):** 44 of the 50 practice answers read as right and 49 within 10 seconds, so both aims are met. The answers of the setup before, read beside
-  them, had 41. On the 40 questions the rules were not tuned on, both have 38 (`NOTES.md`, "The practice questions again").
+  them, had 41. On the 40 questions the rules were not tuned on, both have 38. The speed gain is all in the
+  embedding, and with the embedding times of 24 Dec it would be 42 within 10 seconds (`NOTES.md`, "The practice questions again").
 - **Given up:** cheaper answers: one costs about 1.2 times as much. Also the smaller tidier input.
 - **Limit:** the search order was chosen with these 40 questions among others, so only the answer rules were tested on unseen ones. 3 of the 4 extra right answers
   come from the search. Four changes were tested together, so no single one can be given the credit. An earlier trial of nearly the same rules, on 40 practice

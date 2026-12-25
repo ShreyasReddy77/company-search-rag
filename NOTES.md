@@ -896,10 +896,18 @@ uv run python -m company_search.report runs/practice-ours-75c4341b-fresh.jsonl r
 uv run python -m company_search.report runs/practice-ours-75c4341b.jsonl runs/practice-prompt_only-752fc2b5.jsonl
 ```
 
-The first command shows the allowed askers, the second the blocked ones. "NO DECISION" is right: the prompt-only answers are of an older setup.
+```powershell
+uv run python -m company_search.report runs/practice-ours-752fc2b5-fresh.jsonl runs/practice-prompt_only-752fc2b5.jsonl
+uv run python -m company_search.report runs/practice-ours-752fc2b5.jsonl runs/practice-prompt_only-752fc2b5.jsonl
+```
+
+The first block is the new version: its first command shows the allowed askers, its second the blocked ones. The second block is the older one, in the same order. "NO DECISION" is right: the prompt-only answers are of an older setup.
 
 - **44 is the practice set's number, not a promise for the sealed questions.** The rules were tuned on some of these 50. On the 40 they were not tuned on, both versions have 38 right:
-  **all of the gain, 6 of 10 against 3, is on the other ten** (seven used for the tuning, three not asked in the earlier trial). The 40 new questions (34 against 30, above) are the better evidence, and there too most of the gain came from the search.
+  **all of the gain, 6 of 10 against 3, is on the other ten**: seven that the
+  rules were tuned on, and `qst_0264`, `qst_0345` and `qst_0450`. The search order was chosen with all 50. The 40 new questions (34 against 30, above) are the better evidence.
+- **The three newly right ones:** `qst_0037` and `qst_0239` are two of the seven. `qst_0264` is right because our own link rule no longer cuts the address, and that rule was changed because of this question (C20).
+- Four of the 44 are close calls, which another reader could judge as wrong: `qst_0053`, `qst_0100`, `qst_0143`, `qst_0434`.
 - **It is one run, read by AI models.** The older 50 were read as 38 the first time and as 41 this time, so readers differ by about as much as the versions do.
 - **Unsupported statements did not fall here:** 3 answers in each version. In the trial it was 3 against 11.
 
@@ -917,7 +925,22 @@ for version in ('before', 'after'):
 
 - **Still wrong, 6:** `qst_0220` and `qst_0267` say "I couldn't find that" (these are the two wrongly blocked), `qst_0450` counts wrongly, `qst_0262` and `qst_0345` leave out some of many
   facts, and `qst_0065` says that the documents do not show something they do.
-- **Slowest: 10.6 s** (`qst_0345`), none near the 20 seconds. On the laptop, not on the live site. Whether Cloudflare had a slow spell during this run was not checked.
+- **The whole speed gain is in the embedding:** 0.61 s in the middle, 2.96 s on 24 Dec; the rest of an answer took 4.16 and 4.22 s. How much of that is the three copies, and how much is that
+  Cloudflare had no slow spell this time, can't be told from one run. **With the embedding times of 24 Dec only 42 of 50 would be within 10 seconds.** That is the worst case, because it gives the three copies no credit.
+- **Slowest: 10.6 s** (`qst_0345`), none near the 20 seconds. On the laptop, not on the live site.
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from statistics import median
+from company_search.run_eval import read_records
+old, new = ({r.question_id: r.time for r in read_records(Path(f'runs/practice-ours-{name}-fresh.jsonl')) if r.asked_as == 'allowed'} for name in ('752fc2b5', '75c4341b'))
+for name, times in (('before', old), ('now', new)):
+    print(name, 'embedding', round(median(t.steps['embedding'] for t in times.values()), 2), 's, the rest', round(median(t.seconds - t.steps['embedding'] for t in times.values()), 2), 's in the middle, slowest answer', round(max(t.seconds for t in times.values()), 1), 's')
+print('now, with the embedding times of before:', sum(new[name].seconds - new[name].steps['embedding'] + old[name].steps['embedding'] <= 10 for name in new), 'of', len(new), 'within 10 s')
+"
+```
+
 - **Blocked askers got an answer 4 times, 13 with the setup before.** Each time from other documents that they may read; none states a hidden fact:
 
 ```powershell

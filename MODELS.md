@@ -177,7 +177,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
   also reads 10 passages (the pilot had none). With the Rs 125.80 already spent (command below) this passes the Rs 130 cap in code, so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
-- Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
+- Its time: one aicredits call a second, so about 1,735 calls (1,020 answers, 715 checks) = at least 29 minutes. That is for GitHub Actions.
 - **Live cap (#9): 50 answers a day stays.** That is about Rs 7.1 (50 x 0.142) and 361 neurons (50 x 7.21) a day. The visitors' pot of
   Rs 50 (C17) lasts about 7 full days (50 / 7.1).
   Rupees run out first, not neurons.
