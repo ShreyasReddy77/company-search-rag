@@ -18,6 +18,8 @@ export type OpenedDocument = { id: string; source: Source; title: string; conten
 
 // The API gives 10 seconds when a model or the database is busy, and the hours until midnight when a cap is reached.
 const LONGEST_WAIT_SECONDS = 60;
+// The API ends an answer after 20 seconds. Without a limit of our own a lost connection could leave a column waiting for minutes.
+const LONGEST_REPLY_MS = 40_000;
 
 export class ApiError extends Error {
   constructor(
@@ -34,7 +36,7 @@ export class ApiError extends Error {
 async function call<Reply>(path: string, init?: RequestInit): Promise<Reply> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, init);
+    response = await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(LONGEST_REPLY_MS) });
   } catch {
     throw new ApiError("The site can't be reached. Try again.", 0, true);
   }
@@ -97,11 +99,12 @@ export function asEmployee(role: MemberRole) {
         if (error.status === 404) return null;
         throw error;
       }),
-    ask: (question: string) =>
-      signedIn<Answer>("/ask", {
+    /** Without a conversation it starts one. The reply names it, for the next question. */
+    ask: (question: string, conversationId?: string) =>
+      signedIn<Answer & { conversation_id: string }>("/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question, conversation_id: conversationId }),
       }),
     openDocument: (documentId: string) => signedIn<OpenedDocument>(`/documents/${encodeURIComponent(documentId)}`),
   };

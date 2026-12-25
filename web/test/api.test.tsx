@@ -78,6 +78,19 @@ test("a token that is over is replaced once, also when two calls find out togeth
   assert.equal(signIns, 3);
 });
 
+test("a call that never gets a reply ends, and can be asked again", async (context) => {
+  await asEmployee("finance").countDocuments();
+  const clock = new AbortController();
+  const limit = context.mock.method(AbortSignal, "timeout", () => clock.signal);
+  globalThis.fetch = (_, init) =>
+    new Promise((_, refuse) => init?.signal?.addEventListener("abort", () => refuse(init.signal!.reason)));
+  const asked = asEmployee("finance").ask("Who?");
+  await settled();
+  clock.abort(new DOMException("Too long.", "TimeoutError"));
+  await assert.rejects(asked, { message: "The site can't be reached. Try again.", canAskAgain: true });
+  assert.deepEqual(limit.mock.calls.map((call) => call.arguments), [[40_000]]);
+});
+
 test("after a failure the next try starts again", async () => {
   reply = () => Promise.reject(new TypeError("no network"));
   await assert.rejects(asEmployee("finance").countDocuments(), { message: "The site can't be reached. Try again." });
