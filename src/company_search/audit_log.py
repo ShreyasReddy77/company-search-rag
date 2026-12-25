@@ -12,6 +12,7 @@ LISTED_ENTRIES = 100
 
 Action = Literal["open", "remove", "restore", "delete", "ask"]
 # not_found: a hidden document and a missing one alike, and a question without a readable answer.
+# no_answer: a question that was refused, stopped or failed. Someone else's conversation and a missing one alike.
 AuditOutcome = Literal["done", "not_found", "no_answer"]
 
 

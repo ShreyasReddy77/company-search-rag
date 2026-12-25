@@ -5,11 +5,12 @@ import re
 import runpy
 import threading
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, LiteralString
 
 import httpx2
 import psycopg
@@ -35,7 +36,7 @@ from conftest import (
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from company_search import llm
+from company_search import api, llm
 from company_search.access import remove_access
 from company_search.answer import ANSWERING_MODEL
 from company_search.api import create_app
@@ -495,6 +496,48 @@ def test_an_empty_pot_has_its_own_message(
     assert (models.asked, counted(owner)) == ([], [])
 
 
+@contextmanager
+def long_documents(owner: psycopg.Connection, gateway: Gateway) -> Iterator[None]:
+    """Finance reads six. Four are given whole, and single passages of the other two come on top."""
+
+    def write(content: str) -> None:
+        owner.execute("UPDATE documents SET content = replace(%s, 'NAME', id)", (content,))
+        owner.execute("DELETE FROM passages")
+        fill_passages(owner)
+
+    write("About time off in NAME. " + "Vacation – 25 days a year. " * 230)
+    embed_passages(owner, gateway)
+    try:
+        yield
+    finally:
+        write("Marker-NAME.")
+
+
+@pytest.mark.parametrize("dear", ["conversation", "documents"])
+def test_a_question_that_the_pot_could_not_pay_is_not_counted(
+    visitor: Browser, models: FakeModels, fake_time: FakeTime, owner: psycopg.Connection, gateway: Gateway, dear: str
+) -> None:
+    """The conversation and the documents are sent along, so an answer can cost far more than the one before."""
+    conversation_id = None
+    if dear == "conversation":
+        # About as long as an answer can be.
+        models.chat = lambda _: "A long answer. " * 1000 + "[D1]"
+        for number in range(9):
+            reply = visitor.ask(f"{'more ' * 98}{number}", conversation_id, "finance")
+            conversation_id = reply.json()["conversation_id"]
+    with long_documents(owner, gateway) if dear == "documents" else nullcontext():
+        owner.execute("TRUNCATE model_calls, answer_counts")
+        models.chat = lambda _: (500, {})
+        assert visitor.ask("What about time off?", conversation_id, "finance").json() == BUSY
+        [(booked,)] = owner.execute("SELECT cost FROM model_calls WHERE provider = 'aicredits'").fetchall()
+        assert booked > 0.6
+        owner.execute("TRUNCATE model_calls, answer_counts")
+        models.asked.clear()
+        add_past_call(owner, "aicredits", POT_RUPEES - booked + 0.001, fake_time.now)
+        assert visitor.ask("What about time off?", conversation_id, "finance").json() == POT_IS_EMPTY
+    assert (models.asked, counted(owner)) == ([], [])
+
+
 def test_a_key_that_is_used_up_gives_the_same_message(visitor: Browser, models: FakeModels) -> None:
     models.chat = lambda _: (402, {"error": {"code": "insufficient_quota"}})
     reply = visitor.ask()
@@ -626,6 +669,76 @@ def test_a_busy_or_failing_model_gives_503_with_retry_after(
     assert visitor.ask().json()["outcome"] == "answered"
 
 
+@pytest.mark.parametrize(
+    ("table", "hangs"),
+    [
+        ("conversation_questions", "at once"),
+        ("model_calls", "at once"),
+        ("answer_counts", "at once"),
+        ("conversation_questions", "while the model writes"),
+    ],
+)
+def test_a_database_that_hangs_stops_the_question(
+    visitor: Browser,
+    models: FakeModels,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+    table: LiteralString,
+    hangs: str,
+) -> None:
+    """Reading the conversation, looking at the pot, counting, and saving."""
+    conversation_id = visitor.ask().json()["conversation_id"]
+    # One of them is over on the clock of the tests before the second answer has its turn.
+    monkeypatch.setattr(api, "ANSWER_LIMIT_SECONDS", 2)
+    works = models.chat
+    with held(database_url, f"LOCK TABLE {table}") as take_lock:
+
+        def hang_and_answer(asked: dict[str, Any]) -> str | tuple[int, Any]:
+            take_lock()
+            return works(asked)
+
+        if hangs == "at once":
+            take_lock()
+        else:
+            models.chat = hang_and_answer
+        reply = visitor.ask("And why?", conversation_id)
+    assert (reply.status_code, reply.headers["Retry-After"]) == (503, "10")
+    assert reply.json() == {"error": "This could not be answered within 2 seconds. Please ask again."}
+    assert visitor.newest_audit_entry()["outcome"] == "no_answer"
+    assert len(visitor.answers(conversation_id)) == 1
+    assert len(models.asked_of(ANSWERING_MODEL)) == (1 if hangs == "at once" else 2)
+
+
+@pytest.mark.parametrize("table", ["employees", "audit_log"])
+def test_a_database_that_hangs_where_nothing_can_be_written_down_gives_503(
+    visitor: Browser, database_url: str, monkeypatch: pytest.MonkeyPatch, table: LiteralString
+) -> None:
+    """Before it is known who asks, and in the entry itself."""
+    for limit in ("LOOK_UP_SECONDS", "ANSWER_LIMIT_SECONDS", "SAVING_SECONDS"):
+        monkeypatch.setattr(api, limit, 1)
+    with held(database_url, f"LOCK TABLE {table}") as take_lock:
+        take_lock()
+        reply = visitor.ask()
+    assert (reply.status_code, reply.headers["Retry-After"]) == (503, "10")
+    assert reply.json() == {"error": "The database is busy or not working. Please try again."}
+
+
+def test_an_answer_that_is_just_in_time_is_still_saved(
+    visitor: Browser, models: FakeModels, fake_time: FakeTime, database_url: str
+) -> None:
+    with psycopg.connect(database_url) as busy:
+
+        def answer_late(_: dict[str, Any]) -> str:
+            # 0.1 seconds before the end, or a little less.
+            fake_time.now += timedelta(seconds=19.9)
+            busy.execute("LOCK TABLE conversation_questions")
+            threading.Timer(0.5, busy.rollback).start()
+            return "25 days [D1]."
+
+        models.chat = answer_late
+        assert visitor.ask().json()["outcome"] == "answered"
+
+
 def test_a_used_up_free_day_of_search_says_so(
     visitor: Browser, models: FakeModels, fake_time: FakeTime, owner: psycopg.Connection
 ) -> None:
@@ -726,6 +839,21 @@ def test_every_question_is_in_the_audit_log(visitor: Browser, models: FakeModels
         ("engineer", "ask", given, "done"),
     ]
     assert len(given) == 3
+
+
+def test_a_refused_question_is_in_the_audit_log_too(visitor: Browser, owner: psycopg.Connection) -> None:
+    conversation_id = visitor.ask().json()["conversation_id"]
+    refused = {"employee_id": "sales", "action": "ask", "document_ids": [], "outcome": "no_answer"}
+    # The engineer's, and one that never was: the entry must not tell which.
+    for asked_for in (conversation_id, "0" * 32):
+        assert visitor.ask("And why?", asked_for, "sales").status_code == 404
+        assert visitor.newest_audit_entry() == refused
+    owner.execute("UPDATE answer_counts SET answers = 10")
+    assert visitor.ask().status_code == 429
+    assert visitor.newest_audit_entry() == {**refused, "employee_id": "engineer"}
+    assert counted(owner) == [10, 10]
+    assert visitor.ask("x" * 501).status_code == 400
+    assert len(visitor.request("GET", "/audit-log").json()) == 4
 
 
 def test_logs_and_traces_hold_no_question_token_or_ip_address(

@@ -74,7 +74,7 @@ def read_conversation(
 
 
 def add_question(
-    employee: SignedInEmployee, conversation_id: str, question: str, given: Answer, earlier: list[SavedQuestion]
+    employee: SignedInEmployee, conversation_id: str, question: str, new_answer: Answer, earlier: list[SavedQuestion]
 ) -> SavedQuestion:
     """Save a question with its answer, and return it as it may be shown now: access may have been removed since the search.
     `earlier`: what the model was shown of the conversation."""
@@ -85,10 +85,10 @@ def add_question(
         " VALUES (%s, %s, %s, %s, %s) RETURNING id",
         (conversation_id, employee.employee_id, employee.visitor.id, question, employee.visitor.expires_at),
     ).fetchall()
-    if given.outcome == "answered":
+    if new_answer.outcome == "answered":
         # The documents that were given come first, so a document's place here is its D number. Then those of the earlier answers,
         # or "say that again" would carry a fact into an answer that no longer knows where it is from.
-        used = [passage.document_id for passage in given.passages]
+        used = [passage.document_id for passage in new_answer.passages]
         used += [document_id for one in earlier for document_id in one.used_document_ids]
         used = list(dict.fromkeys(used))
         employee.connection.execute(
@@ -99,9 +99,9 @@ def add_question(
             """,
             {
                 "question_id": question_id,
-                "text": given.text,
+                "text": new_answer.text,
                 "used": used,
-                "cited_numbers": [used.index(document_id) + 1 for document_id in given.cited_document_ids],
+                "cited_numbers": [used.index(document_id) + 1 for document_id in new_answer.cited_document_ids],
                 **employee.may_read_values,
             },
         )

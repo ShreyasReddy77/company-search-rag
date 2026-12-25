@@ -1,7 +1,6 @@
 """Decides who may read what, and lets a visitor take that away in their own sandbox. Lock 1 is `MAY_READ`; lock 2 is
 Postgres, which needs `identify` or `SignedInEmployee.transaction` in each transaction."""
 
-import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -9,6 +8,7 @@ from datetime import timedelta
 
 import psycopg
 
+from company_search.database import limit_queries
 from company_search.visitor import Visitor
 
 # The one access rule (P1): a condition for any query on `documents`, whether it opens one or searches them all.
@@ -49,10 +49,7 @@ class SignedInEmployee:
                 self.may_read_values,
             )
             if seconds is not None:
-                # Rounded up, because 0 means no limit.
-                self.connection.execute(
-                    "SELECT set_config('statement_timeout', %s, true)", (f"{math.ceil(seconds * 1000)}ms",)
-                )
+                limit_queries(self.connection, seconds)
             yield
 
 

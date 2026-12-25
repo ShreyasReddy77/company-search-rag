@@ -8,15 +8,16 @@ from dataclasses import dataclass
 from html import escape
 from typing import Literal
 
-from psycopg.errors import QueryCanceled
-
 from company_search.access import SignedInEmployee
-from company_search.llm import AnswerStoppedError, ChatModel, Gateway, NoAnswerError
+from company_search.llm import ChatModel, Gateway, NoAnswerError
 from company_search.passages import MAX_PASSAGE_LENGTH
-from company_search.search import Passage, search
+from company_search.search import RETURNED, WHOLE_DOCUMENTS_LENGTH, Passage, search
 
 ANSWERING_MODEL: ChatModel = "anthropic/claude-haiku-5.5"
 ANSWER_LIMIT_SECONDS = 20
+# What the documents of one question can take in the request. Of 30,000 of the benchmark's documents, no long passage took more
+# than 1.24 bytes per character (NOTES.md); the rest is for the titles and tags.
+MOST_DOCUMENT_BYTES = int(1.5 * (WHOLE_DOCUMENTS_LENGTH + RETURNED * MAX_PASSAGE_LENGTH))
 FIXED_REPLY = "I couldn't find that in what you can read."
 
 PROMPT = """\
@@ -168,15 +169,10 @@ def answer(employee: SignedInEmployee, gateway: Gateway, question: str, earlier:
     return write_answer(gateway, question, search(employee, gateway, searched), earlier=earlier)
 
 
-def answer_in_time(
-    employee: SignedInEmployee, gateway: Gateway, question: str, earlier: Sequence[Earlier] = ()
-) -> Answer:
-    """The same for a visitor who waits: raises `AnswerStoppedError` after `ANSWER_LIMIT_SECONDS`."""
-    # Postgres itself counts the seconds of a query, so nothing here ends the wait for a server that no longer answers at all.
-    try:
-        return answer(employee, gateway.for_one_answer(ANSWER_LIMIT_SECONDS), question, earlier)
-    except QueryCanceled:
-        raise AnswerStoppedError(ANSWER_LIMIT_SECONDS) from None
+def require_money(gateway: Gateway, question: str, earlier: Sequence[Earlier]) -> None:
+    """Raises `PotEmptyError` when the dearest answer to this question could cost more than is left. Before the search, so the
+    documents count as the longest there can be."""
+    gateway.require_money(ANSWERING_MODEL, _messages("x" * MOST_DOCUMENT_BYTES, question, earlier))
 
 
 def write_answer(
@@ -193,11 +189,7 @@ def write_answer(
     documents = [
         _block(number, document, readers) for number, document in enumerate(_by_document(passages).values(), start=1)
     ]
-    messages = [
-        {"role": "system", "content": PROMPT + access_rules},
-        {"role": "user", "content": "\n\n".join(documents)},
-        {"role": "user", "content": _conversation(earlier) + question + ANSWER_RULES},
-    ]
+    messages = _messages("\n\n".join(documents), question, earlier, access_rules)
     try:
         reply, is_whole = gateway.ask(ANSWERING_MODEL, messages), True
     except NoAnswerError as error:
@@ -211,6 +203,16 @@ def write_answer(
     if text.startswith("NOT FOUND") or not cited_document_ids:
         return Answer("not_found", FIXED_REPLY, [], *used)
     return Answer("answered", text, cited_document_ids, *used)
+
+
+def _messages(
+    documents: str, question: str, earlier: Sequence[Earlier], access_rules: str = ""
+) -> list[dict[str, str]]:
+    return [
+        {"role": "system", "content": PROMPT + access_rules},
+        {"role": "user", "content": documents},
+        {"role": "user", "content": _conversation(earlier) + question + ANSWER_RULES},
+    ]
 
 
 def _conversation(earlier: Sequence[Earlier]) -> str:

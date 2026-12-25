@@ -6,15 +6,15 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
-from typing import Any
+from typing import Any, LiteralString
 
 import psycopg
 import pytest
 from conftest import EMPLOYEES, READERS, FakeModels, FakeTime, asking, blocks_sent
+from psycopg.errors import QueryCanceled
 
-from company_search import answer as answering
-from company_search.access import delete_document
-from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer, answer_in_time
+from company_search.access import SignedInEmployee, delete_document
+from company_search.answer import ANSWER_LIMIT_SECONDS, ANSWERING_MODEL, FIXED_REPLY, Answer, answer
 from company_search.llm import RERANK_MODEL, AnswerStoppedError, Gateway
 from company_search.passages import embed_passages, fill_passages
 
@@ -497,6 +497,10 @@ def answer_taking(fake_time: FakeTime, seconds: float) -> Callable[[dict[str, An
     return write
 
 
+def answer_in_time(asker: SignedInEmployee, gateway: Gateway, question: str) -> Answer:
+    return answer(asker, gateway.for_one_answer(ANSWER_LIMIT_SECONDS), question)
+
+
 def test_an_answer_that_is_not_ready_after_20_seconds_is_stopped(
     app_database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime
 ) -> None:
@@ -537,19 +541,31 @@ def test_a_stopped_answer_can_be_asked_again(
     assert len(models.asked_of(ANSWERING_MODEL)) == 1
 
 
-def test_a_database_that_hangs_stops_the_answer_too(
-    app_database_url: str, gateway: Gateway, models: FakeModels, database_url: str, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("only_here", "reranked"), [("ts_rank", 0), ("<=>", 0), ("WITH ORDINALITY AS found", 0), ("array_position", 1)]
+)
+def test_each_query_of_the_search_is_stopped_when_it_takes_too_long(
+    app_database_url: str,
+    gateway: Gateway,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    only_here: LiteralString,
+    reranked: int,
 ) -> None:
-    monkeypatch.setattr(answering, "ANSWER_LIMIT_SECONDS", 0.2)
-    with psycopg.connect(database_url) as locked:
-        locked.execute("LOCK TABLE passages")
-        with (
-            pytest.raises(AnswerStoppedError, match="Please ask again"),
-            asking(app_database_url, "engineer") as asker,
-        ):
-            answer_in_time(asker, gateway, QUESTION)
-    # The embedding is asked for beside the query that hangs, and nothing after it.
-    assert models.asked_of(RERANK_MODEL) == models.asked_of(ANSWERING_MODEL) == []
+    """The keyword search, the vector search, reading the texts, and reading the documents whole."""
+    # 3 seconds for each document it looks at, and only in the query with these words.
+    owner.execute(
+        "CREATE POLICY slow ON documents AS RESTRICTIVE TO company_search_app"
+        f" USING (CASE WHEN position('{only_here}' IN current_query()) > 0 THEN pg_sleep(3) IS NOT NULL ELSE true END)"
+    )
+    try:
+        with pytest.raises(QueryCanceled), asking(app_database_url, "engineer") as asker:
+            # As the site does. In an open transaction the limit of the first query would hold for all.
+            asker.connection.commit()
+            answer(asker, gateway.for_one_answer(1), QUESTION)
+    finally:
+        owner.execute("DROP POLICY slow ON documents")
+    assert (len(models.asked_of(RERANK_MODEL)), models.asked_of(ANSWERING_MODEL)) == (reranked, [])
 
 
 def test_a_query_gets_only_the_seconds_that_are_left(
@@ -567,7 +583,7 @@ def test_a_query_gets_only_the_seconds_that_are_left(
 
         models.before_reply = late_and_locked
         started = time.monotonic()
-        with pytest.raises(AnswerStoppedError), asking(app_database_url, "engineer") as asker:
+        with pytest.raises(QueryCanceled), asking(app_database_url, "engineer") as asker:
             # As the site does. An open transaction would keep the table from being locked.
             asker.connection.commit()
             answer_in_time(asker, gateway, "What is left?")

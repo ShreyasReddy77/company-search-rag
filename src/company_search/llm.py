@@ -28,6 +28,7 @@ from psycopg.rows import TupleRow
 from psycopg.types.json import Json
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from company_search.database import limit_queries
 from company_search.settings import setting
 from company_search.tracing import Tracer
 
@@ -66,8 +67,6 @@ RERANK_TOKENS_PER_TEXT = 512
 # The eval's. The live site has its own key and its own cap: the pot for visitors' questions.
 SPENDING_CAP_RUPEES = 130.0
 POT_RUPEES = 50.0
-# More than an answer usually costs at most, so that hardly any is refused after its search.
-LEAST_FOR_AN_ANSWER_RUPEES = 1.0
 # aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
 RUPEES_PER_DOLLAR = 120
 MAX_NEURONS_A_DAY = 0.75 * 10_000
@@ -81,7 +80,7 @@ TIME_BETWEEN_CALLS: dict[Provider, timedelta] = {
 }
 REQUEST_TIMEOUT_SECONDS = 60
 RETRY_WAITS_SECONDS = (2, 8, 20)
-# What an answer whose time is over may still use to write down a call that was made: a paid reply is not bought again.
+# What an answer whose time is over may still use for each query that writes something down: a paid reply is not bought again.
 SAVING_SECONDS = 2
 # 529 is Anthropic's "overloaded".
 BUSY_STATUSES = {429, 502, 503, 504, 529}
@@ -381,20 +380,20 @@ class Gateway:
         """Waits a few seconds at most. Call it once the reply is sent."""
         self._tracer.finish()
 
-    def require_money(self) -> None:
-        """Raises `PotEmptyError` when too little is left for an answer, so that a question is turned away before it is counted
-        or paid."""
-        with self._database(_OneAnswer(self._clock())) as execute:
-            if _counted(execute, "aicredits") + LEAST_FOR_AN_ANSWER_RUPEES > self._most_rupees:
-                raise PotEmptyError(f"Less than Rs {LEAST_FOR_AN_ANSWER_RUPEES:g} is left.")
+    def require_money(self, model: ChatModel, messages: list[dict[str, str]]) -> None:
+        """Raises `PotEmptyError` when too little is left to ask this, without asking it."""
+        most_rupees = _chat_call(model, messages).highest_cost
+        with self._database(self._one_answer or _OneAnswer(self._clock())) as execute:
+            if _counted(execute, "aicredits") + most_rupees > self._most_rupees:
+                raise PotEmptyError(f"Less than Rs {most_rupees:.2f} is left.")
 
     @property
     def _most_rupees(self) -> float:
         return SPENDING_CAP_RUPEES if self._spending_cap is None else self._spending_cap
 
-    def seconds_left(self) -> float | None:
+    def seconds_left(self, at_least: float = 0) -> float | None:
         """For what the answer does between two calls. None without a limit. Raises `AnswerStoppedError` when none are left."""
-        return self._one_answer.seconds_left(self._clock()) if self._one_answer else None
+        return self._one_answer.seconds_left(self._clock(), at_least) if self._one_answer else None
 
     def time(self) -> AnswerTime:
         """How long the answer has taken until now."""
@@ -432,12 +431,7 @@ class Gateway:
         answer, a refusal or none."""
         if model not in CHAT_PRICES:
             raise ValueError(f"{model} is not on the allowed list in llm.py.")
-        # A token is at least one byte.
-        most_input_tokens = len(json.dumps(messages, ensure_ascii=False).encode())
-        price_in, price_out = CHAT_PRICES[model]
-        dollars = (most_input_tokens * price_in + MAX_ANSWER_TOKENS * price_out) / 1_000_000
-        body = {"model": model, "max_tokens": MAX_ANSWER_TOKENS, **_messages(model, messages)}
-        call = _Call("aicredits", model, body, dollars * RUPEES_PER_DOLLAR, most_input_tokens)
+        call = _chat_call(model, messages)
         full_reply: _ChatReply | _AnthropicReply = (
             self._ask(call, _AnthropicReply) if model == ANTHROPIC_MODEL else self._ask(call, _ChatReply)
         )
@@ -517,12 +511,12 @@ class Gateway:
         def execute(query: LiteralString, values: Params) -> psycopg.Cursor[TupleRow]:
             left = one_answer.seconds_left(self._clock(), at_least)
             if left is not None:
-                # Rounded up, here and below, because 0 means no limit.
-                connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{math.ceil(left * 1000)}ms",))
+                limit_queries(connection, left)
             return connection.execute(query, values)
 
         left = one_answer.seconds_left(self._clock(), at_least)
         try:
+            # Rounded up, because 0 means no limit.
             connect_timeout = None if left is None else math.ceil(left)
             with psycopg.connect(self._database_url, connect_timeout=connect_timeout) as connection:
                 yield execute
@@ -689,6 +683,15 @@ def gateway_from_settings(database_url: str) -> Gateway:
     return Gateway(
         database_url, setting("CLOUDFLARE_ACCOUNT_ID"), setting("CLOUDFLARE_API_TOKEN"), setting("AICREDITS_API_KEY")
     )
+
+
+def _chat_call(model: ChatModel, messages: list[dict[str, str]]) -> _Call:
+    # A token is at least one byte.
+    most_input_tokens = len(json.dumps(messages, ensure_ascii=False).encode())
+    price_in, price_out = CHAT_PRICES[model]
+    dollars = (most_input_tokens * price_in + MAX_ANSWER_TOKENS * price_out) / 1_000_000
+    body = {"model": model, "max_tokens": MAX_ANSWER_TOKENS, **_messages(model, messages)}
+    return _Call("aicredits", model, body, dollars * RUPEES_PER_DOLLAR, most_input_tokens)
 
 
 def _messages(model: ChatModel, messages: list[dict[str, str]]) -> dict[str, Any]:

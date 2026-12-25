@@ -3,6 +3,7 @@
 Run: uv run python -m company_search.database
 """
 
+import math
 from pathlib import Path
 
 import psycopg
@@ -12,6 +13,12 @@ from company_search.settings import setting
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def limit_queries(connection: psycopg.Connection, seconds: float) -> None:
+    """From now until this transaction ends, Postgres stops each query after so many seconds with `QueryCanceled`."""
+    # Rounded up, because 0 means no limit.
+    connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{math.ceil(seconds * 1000)}ms",))
 
 
 def migrate(connection: psycopg.Connection) -> None:

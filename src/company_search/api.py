@@ -11,6 +11,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Requ
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from psycopg.errors import ConnectionTimeout, QueryCanceled
 from psycopg.rows import class_row
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
@@ -18,13 +19,21 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from company_search import access, audit_log
 from company_search.access import SignedInEmployee, identify, require_lock_2
-from company_search.answer import Earlier, answer_in_time
+from company_search.answer import ANSWER_LIMIT_SECONDS, Earlier, answer, require_money
 from company_search.audit_log import Action, AuditEntry, AuditOutcome
 from company_search.benchmark import Source
 from company_search.caps import CapReachedError, count_answer, seconds_until_tomorrow
 from company_search.conversations import AnsweredQuestion, add_question, read_conversation
+from company_search.database import limit_queries
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
-from company_search.llm import AnswerStoppedError, Gateway, LimitReachedError, ModelUnavailableError, PotEmptyError
+from company_search.llm import (
+    SAVING_SECONDS,
+    AnswerStoppedError,
+    Gateway,
+    LimitReachedError,
+    ModelUnavailableError,
+    PotEmptyError,
+)
 from company_search.request_log import RequestLogRecord, start_request
 from company_search.search import WARM_UP_SECONDS, warm_up
 from company_search.sign_in import CastMember, MemberRole, SignIn, TooManyAttemptsError, WrongPasswordError
@@ -51,8 +60,10 @@ SIGN_IN_RETRY_SECONDS = 10
 
 # The longest practice question has 412.
 MAX_QUESTION_LENGTH = 500
-# About when a busy model is worth another try.
-ASK_RETRY_SECONDS = 10
+# About when a busy model or database is worth another try.
+RETRY_SECONDS = 10
+# For connecting, and for each query of the transaction that finds out who asks. The free database wakes up in about 2 seconds.
+LOOK_UP_SECONDS = 5
 
 DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
 # `uuid4().hex`
@@ -129,7 +140,8 @@ def create_app(
             user_id = tokens.user_id(credentials.credentials)
         except TokenRefusedError as error:
             raise refused from error
-        with psycopg.connect(database_url) as connection:
+        with psycopg.connect(database_url, connect_timeout=LOOK_UP_SECONDS) as connection:
+            limit_queries(connection, LOOK_UP_SECONDS)
             employee_id = identify(connection, user_id, request.state.visitor.id)
             if employee_id is None:
                 raise refused
@@ -148,6 +160,8 @@ def create_app(
     app.exception_handler(StarletteHTTPException)(_http_error)
     app.exception_handler(RequestValidationError)(_invalid_request)
     app.exception_handler(SignInUnavailableError)(_sign_in_unavailable)
+    app.exception_handler(ConnectionTimeout)(_database_too_slow)
+    app.exception_handler(QueryCanceled)(_database_too_slow)
 
     @app.middleware("http")
     async def with_request_id_and_visitor(
@@ -244,33 +258,38 @@ def create_app(
     def ask(request: Request, asked: Question, employee: Employee) -> AskReply:
         request_id = request.state.request_id
         conversation_id = asked.conversation_id or uuid4().hex
-        earlier = read_conversation(employee, conversation_id)
-        if asked.conversation_id and not earlier:
-            raise HTTPException(404, CONVERSATION_NOT_FOUND)
+        # Its clock starts here, and each step below gets only the seconds that are left.
+        in_time = gateway.for_one_answer(ANSWER_LIMIT_SECONDS)
         # From here on every look at the database is a transaction of its own: none may be open while a model is called.
         employee.connection.commit()
         try:
-            gateway.require_money()
-            with employee.transaction():
-                count_answer(employee.connection, employee.visitor.id, clock())
+            with employee.transaction(in_time.seconds_left()):
+                earlier = read_conversation(employee, conversation_id)
+            if asked.conversation_id and not earlier:
+                raise HTTPException(404, CONVERSATION_NOT_FOUND)
             shown = [Earlier(one.question, one.text if one.outcome == "answered" else None) for one in earlier]
-            given = answer_in_time(employee, gateway, asked.question, shown)
+            require_money(in_time, asked.question, shown)
+            with employee.transaction(in_time.seconds_left()):
+                count_answer(employee.connection, employee.visitor.id, clock())
+            new_answer = answer(employee, in_time, asked.question, shown)
+            if new_answer.outcome == "no_answer":
+                # No `Retry-After`: the saved reply would come again.
+                raise HTTPException(503, "The AI model gave no whole answer. Please ask in other words.")
+            with employee.transaction(in_time.seconds_left(SAVING_SECONDS)):
+                saved = add_question(employee, conversation_id, asked.question, new_answer, earlier)
+                outcome: AuditOutcome = "done" if saved.outcome == "answered" else "not_found"
+                audit_log.record(employee, request_id, "ask", saved.used_document_ids, outcome)
+            return AskReply(conversation_id=conversation_id, **dict(saved))
+        except HTTPException as error:
+            refusal = error
         except CapReachedError as error:
-            raise HTTPException(429, str(error), _until_tomorrow(clock())) from error
-        except (AnswerStoppedError, LimitReachedError, ModelUnavailableError) as error:
+            refusal = HTTPException(429, str(error), _until_tomorrow(clock()))
+        except (AnswerStoppedError, QueryCanceled, LimitReachedError, ModelUnavailableError) as error:
             # Its message never holds a question or a reply.
             log.warning("No answer: %s", error)
             refusal = _no_answer(error, clock())
-        else:
-            if given.outcome != "no_answer":
-                with employee.transaction():
-                    saved = add_question(employee, conversation_id, asked.question, given, earlier)
-                    outcome: AuditOutcome = "done" if saved.outcome == "answered" else "not_found"
-                    audit_log.record(employee, request_id, "ask", saved.used_document_ids, outcome)
-                return AskReply(conversation_id=conversation_id, **dict(saved))
-            # No `Retry-After`: the saved reply would come again.
-            refusal = HTTPException(503, "The AI model gave no whole answer. Please ask in other words.")
-        with employee.transaction():
+        # After the transaction that was refused, which takes back what it had counted.
+        with employee.transaction(in_time.seconds_left(SAVING_SECONDS)):
             audit_log.record(employee, request_id, "ask", [], "no_answer")
         raise refusal
 
@@ -306,11 +325,15 @@ def _until_tomorrow(now: datetime) -> dict[str, str]:
     return {"Retry-After": str(seconds_until_tomorrow(now))}
 
 
-def _no_answer(error: AnswerStoppedError | LimitReachedError | ModelUnavailableError, now: datetime) -> HTTPException:
+def _no_answer(
+    error: AnswerStoppedError | QueryCanceled | LimitReachedError | ModelUnavailableError, now: datetime
+) -> HTTPException:
     """With `Retry-After` the same question can be asked again, without it that does not help."""
     match error:
-        case AnswerStoppedError():
-            return HTTPException(503, str(error), {"Retry-After": str(ASK_RETRY_SECONDS)})
+        case AnswerStoppedError() | QueryCanceled():
+            return HTTPException(
+                503, str(AnswerStoppedError(ANSWER_LIMIT_SECONDS)), {"Retry-After": str(RETRY_SECONDS)}
+            )
         case PotEmptyError():
             return HTTPException(
                 503, "The money for visitors' own questions is used up. No new questions can be answered."
@@ -321,12 +344,17 @@ def _no_answer(error: AnswerStoppedError | LimitReachedError | ModelUnavailableE
             return HTTPException(
                 503,
                 "The AI model is busy or not working. Please ask again.",
-                {"Retry-After": str(ASK_RETRY_SECONDS)},
+                {"Retry-After": str(RETRY_SECONDS)},
             )
 
 
 def _sign_in_unavailable(_: Request, __: SignInUnavailableError) -> JSONResponse:
     return _error(503, "Sign-in is unavailable. Try again.", {"Retry-After": str(SIGN_IN_RETRY_SECONDS)})
+
+
+def _database_too_slow(_: Request, error: ConnectionTimeout | QueryCanceled) -> JSONResponse:
+    log.warning("The database took too long: %s", error)
+    return _error(503, "The database is busy or not working. Please try again.", {"Retry-After": str(RETRY_SECONDS)})
 
 
 def _invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
