@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import uuid4
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -26,8 +26,9 @@ from company_search.conversations import AnsweredQuestion, add_question, read_co
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
 from company_search.llm import AnswerStoppedError, Gateway, LimitReachedError, ModelUnavailableError, PotEmptyError
 from company_search.request_log import RequestLogRecord, start_request
+from company_search.search import WARM_UP_SECONDS, warm_up
 from company_search.sign_in import CastMember, MemberRole, SignIn, TooManyAttemptsError, WrongPasswordError
-from company_search.visitor import VisitorCookie
+from company_search.visitor import Visitor, VisitorCookie
 
 log = logging.getLogger(__name__)
 
@@ -178,20 +179,34 @@ def create_app(
                 429, "Too many sign-ins. Try again later.", {"Retry-After": str(error.retry_after_seconds)}
             ) from error
 
+    def warm_up_search(token: str, visitor: Visitor) -> None:
+        """Runs after the sign-in's reply is sent."""
+        try:
+            with psycopg.connect(database_url, connect_timeout=WARM_UP_SECONDS) as connection:
+                if employee_id := identify(connection, tokens.user_id(token), visitor.id):
+                    warm_up(SignedInEmployee(employee_id, visitor, connection))
+        except Exception:
+            # Every error: the visitor is signed in, and only their first question is slower.
+            log.warning("The warm-up failed.", exc_info=True)
+
     @app.get("/cast")
     def list_cast() -> list[CastMember]:
         return sign_in.cast()
 
     @app.post("/sign-in", dependencies=[Depends(count_attempt)])
-    def sign_in_with_password(login: Login) -> SignedIn:
+    def sign_in_with_password(login: Login, request: Request, after_reply: BackgroundTasks) -> SignedIn:
         try:
-            return SignedIn(token=sign_in.with_password(login.email, login.password))
+            token = sign_in.with_password(login.email, login.password)
         except WrongPasswordError as error:
             raise HTTPException(401, "Wrong email or password.") from error
+        after_reply.add_task(warm_up_search, token, request.state.visitor)
+        return SignedIn(token=token)
 
     @app.post("/sign-in/{role}", dependencies=[Depends(count_attempt)])
-    def sign_in_with_one_click(role: MemberRole) -> SignedIn:
-        return SignedIn(token=sign_in.with_one_click(role))
+    def sign_in_with_one_click(role: MemberRole, request: Request, after_reply: BackgroundTasks) -> SignedIn:
+        token = sign_in.with_one_click(role)
+        after_reply.add_task(warm_up_search, token, request.state.visitor)
+        return SignedIn(token=token)
 
     def finish(request: Request, employee: SignedInEmployee, action: Action, document_id: str, *, found: bool) -> None:
         """Save the change with its audit entry, then refuse what was not found."""

@@ -1,6 +1,5 @@
 """Asking through the API: conversations, follow-ups, the caps and the pot, on a real Postgres with fake models."""
 
-import asyncio
 import json
 import re
 import runpy
@@ -27,6 +26,7 @@ from conftest import (
     eventually,
     message_reply,
     new_visitor,
+    send_and_note_the_reply,
     signed_in,
 )
 from fastapi import FastAPI
@@ -769,29 +769,8 @@ def test_the_reply_does_not_wait_for_the_traces_but_the_request_does(
             reply_was_first.append(replied.wait(timeout=2))
 
     models.before_reply = hold_the_trace
-    body = json.dumps({"question": QUESTION}).encode()
-    headers = {**signed_in(auth_origin, "engineer"), "Host": "testserver", "Content-Type": "application/json"}
-    scope = {
-        "type": "http", "http_version": "1.1", "method": "POST", "scheme": "https", "path": "/ask", "raw_path": b"/ask",
-        "query_string": b"", "root_path": "", "client": ("testclient", 1), "server": ("testserver", 443),
-        "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
-    }  # fmt: skip
-    received = iter([{"type": "http.request", "body": body, "more_body": False}])
-
-    # Not the test client, which gives the reply only once the request is over.
-    async def receive() -> dict[str, Any]:
-        if message := next(received, None):
-            return message
-        await asyncio.Event().wait()
-        raise AssertionError("Nobody hangs up.")
-
-    async def send(message: Any) -> None:
-        if message["type"] == "http.response.start":
-            assert message["status"] == 200
-        elif not message.get("more_body"):
-            replied.set()
-
-    asyncio.run(site(scope, receive, send))
+    status = send_and_note_the_reply(site, "/ask", {"question": QUESTION}, signed_in(auth_origin, "engineer"), replied)
+    assert status == 200
     # The embedding, the reranker and the answer.
     assert (reply_was_first, len(models.traces)) == ([True] * 3, 3)
 

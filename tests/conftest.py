@@ -1,5 +1,6 @@
 """The shared set-up: a throwaway database with a tiny company in it, a stand-in for Neon Auth, and the app."""
 
+import asyncio
 import json
 import logging
 import os
@@ -343,6 +344,36 @@ def eventually(is_true: Callable[[], bool]) -> bool:
             return False
         time.sleep(0.01)
     return True
+
+
+def send_and_note_the_reply(
+    app: FastAPI, path: str, body: dict[str, Any], headers: dict[str, str], replied: threading.Event
+) -> int:
+    """A POST that sets `replied` as soon as its whole reply is sent, and returns its status once the request is over. The test
+    client can't tell the two apart."""
+    sent = {"Host": "testserver", "Content-Type": "application/json", **headers}
+    scope = {
+        "type": "http", "http_version": "1.1", "method": "POST", "scheme": "https", "path": path,
+        "raw_path": path.encode(), "query_string": b"", "root_path": "", "client": ("testclient", 1),
+        "server": ("testserver", 443), "headers": [(name.lower().encode(), text.encode()) for name, text in sent.items()],
+    }  # fmt: skip
+    received = iter([{"type": "http.request", "body": json.dumps(body).encode(), "more_body": False}])
+    statuses: list[int] = []
+
+    async def receive() -> dict[str, Any]:
+        if message := next(received, None):
+            return message
+        await asyncio.Event().wait()
+        raise AssertionError("Nobody hangs up.")
+
+    async def send(message: Any) -> None:
+        if message["type"] == "http.response.start":
+            statuses.append(message["status"])
+        elif not message.get("more_body"):
+            replied.set()
+
+    asyncio.run(app(scope, receive, send))
+    return statuses[0]
 
 
 class FakeTime:

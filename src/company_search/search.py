@@ -8,7 +8,7 @@ from contextvars import copy_context
 from dataclasses import dataclass
 
 from company_search import access
-from company_search.llm import Gateway
+from company_search.llm import VECTOR_SIZE, Gateway
 
 # How many passages each of the two searches gives, how many of them the reranker reads, and how many are the best ones.
 FOUND = 100
@@ -20,6 +20,10 @@ WHOLE_DOCUMENTS = 4
 WHOLE_DOCUMENTS_LENGTH = 25_000
 # The usual constant of reciprocal rank fusion: how little the first places count more than the next ones.
 RANK_CONSTANT = 60
+# For each of the two searches. On a database that had just woken, the slower one took 6 seconds.
+WARM_UP_SECONDS = 10
+# Any fixed number, together with the employee.
+WARM_UP_LOCK = 7
 
 # A passage's document and its place in it.
 PassageKey = tuple[str, int]
@@ -59,6 +63,19 @@ def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -
     best = sorted(scores, key=lambda place: -scores[place])[:RETURNED]
     with employee.transaction(gateway.seconds_left()):
         return _with_whole_documents(employee, [passages[place] for place in best])
+
+
+def warm_up(employee: access.SignedInEmployee) -> None:
+    """Runs both searches once, without a model, and throws away what they find: a database that was asleep has to read all
+    passages this employee may read again, and their first question should not wait for that."""
+    with employee.transaction(WARM_UP_SECONDS):
+        # One at a time for each employee, so that many sign-ins at once can't hold all connections.
+        [(is_only_one,)] = employee.connection.execute(
+            "SELECT pg_try_advisory_xact_lock(%s, hashtext(%s))", (WARM_UP_LOCK, employee.employee_id)
+        ).fetchall()
+        if is_only_one:
+            keyword_search(employee, "company")
+            vector_search(employee, [1.0] * VECTOR_SIZE)
 
 
 def keyword_search(employee: access.SignedInEmployee, question: str) -> list[PassageKey]:

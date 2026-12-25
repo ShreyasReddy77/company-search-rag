@@ -9,6 +9,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import HTTPServer
+from typing import Any
 
 import httpx2
 import jwt
@@ -23,13 +24,16 @@ from conftest import (
     SIGN_IN_SECRET,
     TEST_KEY,
     KeyServer,
+    eventually,
     new_visitor,
+    send_and_note_the_reply,
 )
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
 
-from company_search import sign_in
+from company_search import api, search, sign_in
+from company_search.access import SignedInEmployee
 from company_search.api import create_app
 from company_search.llm import Gateway
 from company_search.prepare_site import prepare_site
@@ -178,6 +182,97 @@ def test_one_click_and_password_sign_in_open_a_document(client: TestClient, neon
         headers = {"Authorization": f"Bearer {token}"}
         assert client.get(f"/documents/{readable}", headers=headers).status_code == 200
         assert client.get(f"/documents/{hidden}", headers=headers).status_code == 404
+
+
+@pytest.fixture
+def searches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Which search was sent to Postgres, and as whom."""
+    sent: list[tuple[str, str]] = []
+    execute = psycopg.Connection.execute
+
+    def note(connection: psycopg.Connection, query: Any, *values: Any, **more: Any) -> Any:
+        for kind, sign in {"by words": "ts_rank", "by meaning": "<=>"}.items():
+            if sign in str(query):
+                [(employee,)] = execute(connection, "SELECT current_setting('app.employee_id')").fetchall()
+                sent.append((employee, kind))
+        return execute(connection, query, *values, **more)
+
+    monkeypatch.setattr(psycopg.Connection, "execute", note)
+    return sent
+
+
+@pytest.mark.parametrize("way", ["one click", "password"])
+def test_signing_in_warms_up_the_search(
+    prepared_app: FastAPI,
+    neon: FakeNeonAuth,
+    owner: psycopg.Connection,
+    searches: list[tuple[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    way: str,
+) -> None:
+    replied = threading.Event()
+    reply_was_first: list[bool] = []
+    warm_up = search.warm_up
+
+    def look(employee: SignedInEmployee) -> None:
+        reply_was_first.append(replied.wait(timeout=2))
+        warm_up(employee)
+
+    monkeypatch.setattr(api, "warm_up", look)
+    email = sign_in_address("sales")
+    path, body = {
+        "one click": ("/sign-in/sales", {}),
+        "password": ("/sign-in", {"email": email, "password": neon.passwords[email]}),
+    }[way]
+    assert send_and_note_the_reply(prepared_app, path, body, {}, replied) == 200
+    assert reply_was_first == [True]
+    assert searches == [("sales", "by words"), ("sales", "by meaning")]
+    # Nothing is asked, counted or written down.
+    for table in ("model_calls", "answer_counts", "audit_log WHERE action = 'ask'"):
+        assert owner.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+
+
+def test_a_failing_warm_up_leaves_the_sign_in_working(
+    client: TestClient, owner: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    owner.execute("REVOKE SELECT ON passages FROM company_search_app")
+    try:
+        reply = client.post("/sign-in/sales")
+    finally:
+        owner.execute("GRANT SELECT ON passages TO company_search_app")
+    assert reply.status_code == 200
+    assert "The warm-up failed." in caplog.text
+    assert reply.json()["token"] not in caplog.text
+
+
+def test_a_slow_warm_up_is_stopped(
+    client: TestClient, database_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(search, "WARM_UP_SECONDS", 0.2)
+    with psycopg.connect(database_url) as other:
+        # Without the limit the test fails instead of hanging.
+        other.execute("SET idle_in_transaction_session_timeout = '10s'")
+        other.execute("LOCK TABLE passages")
+        assert client.post("/sign-in/sales").status_code == 200
+        other.execute("SELECT 1")
+    assert "The warm-up failed." in caplog.text
+
+
+def test_many_sign_ins_at_once_warm_up_only_once(
+    client: TestClient, owner: psycopg.Connection, database_url: str, searches: list[tuple[str, str]]
+) -> None:
+    """Each warm-up holds a connection."""
+    client.post("/sign-in/sales")
+    searches.clear()
+    with ThreadPoolExecutor(8) as threads, psycopg.connect(database_url) as other:
+        other.execute("LOCK TABLE passages")
+        sign_ins = [threads.submit(client.post, "/sign-in/sales") for _ in range(8)]
+        try:
+            assert eventually(lambda: sum(sign_in.done() for sign_in in sign_ins) == 7)
+            assert searches == [("sales", "by words")]
+        finally:
+            other.rollback()
+    assert [sign_in.result().status_code for sign_in in sign_ins] == [200] * 8
 
 
 def test_cast_lists_the_five_with_their_sign_in_address(client: TestClient) -> None:
