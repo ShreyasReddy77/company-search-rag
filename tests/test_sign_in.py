@@ -25,6 +25,7 @@ from conftest import (
     TEST_KEY,
     KeyServer,
     eventually,
+    held,
     new_visitor,
     send_and_note_the_reply,
     site_settings,
@@ -256,6 +257,23 @@ def test_a_slow_warm_up_is_stopped(
         other.execute("LOCK TABLE passages")
         assert client.post("/sign-in/sales").status_code == 200
         other.execute("SELECT 1")
+    assert "The warm-up failed." in caplog.text
+
+
+def test_a_warm_up_that_hangs_on_who_asks_is_stopped_too(
+    client: TestClient, database_url: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(api, "WARM_UP_SECONDS", 1)
+    ask_neon_auth = sign_in.ask_neon_auth
+    with held(database_url, "LOCK TABLE employees") as take_lock:
+
+        def ask_and_lock(*asked: Any) -> Any:
+            """The sign-in itself has read the table by now."""
+            take_lock()
+            return ask_neon_auth(*asked)
+
+        monkeypatch.setattr(sign_in, "ask_neon_auth", ask_and_lock)
+        assert client.post("/sign-in/sales").status_code == 200
     assert "The warm-up failed." in caplog.text
 
 

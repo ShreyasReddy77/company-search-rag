@@ -203,6 +203,7 @@ def create_app(
         """Runs after the sign-in's reply is sent."""
         try:
             with connect(database_url, WARM_UP_SECONDS) as connection:
+                limit_queries(connection, WARM_UP_SECONDS)
                 if employee_id := identify(connection, tokens.user_id(token), visitor.id):
                     warm_up(SignedInEmployee(employee_id, visitor, connection))
         except Exception:
