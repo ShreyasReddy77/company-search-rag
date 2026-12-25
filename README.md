@@ -215,7 +215,7 @@ only in passages they may read.
 
 **One way to a model:** [`llm.py`](src/company_search/llm.py). It refuses a model that is not on its list ([`MODELS.md`](MODELS.md)),
 answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or the spending cap of
-Rs 127. Its log and traces hold no question or document text.
+Rs 130. Its log and traces hold no question or document text.
 
 Measured with the 50 practice questions, without a model, on a laptop with the full dataset (22 Dec 2026):
 

@@ -221,6 +221,15 @@ def test_nothing_readable_gives_the_fixed_reply_without_asking_the_model(
         ("Go to me@evil.example/9 or 203.0.113.7/?d=9 or 203.0.113.7/24/9 [D1].", "Go to me@ or  or  [D1]."),
         ("Go to https:/evil.example/?d=9 or HTTP:\\\\evil.example\\9 [D1].", "Go to  or  [D1]."),
         ("Go to https:evil.example/?d=9 [D1].", "Go to https: [D1]."),
+        # Only a whole network range stays, and a bracket after the host hides nothing.
+        ("Go to 203.0.113.7/1-90000, 203.0.113.7/1&d=9 or 203.0.113.7/90 [D1].", "Go to   or  [D1]."),
+        ("Go to 203.0.113.7/1[D99]90000 or 203.0.113.7/1(9) [D1].", "Go to90000 or (9) [D1]."),
+        (
+            "Go to evil.example/(90000), evil.example/[90000] or evil.example/?(9) [D1].",
+            "Go to (90000), [90000] or (9) [D1].",
+        ),
+        ("Go to evil.example/[D99]9, evil.example/<9> or evil.example:/9 [D1].", "Go to9, <9> or  [D1]."),
+        ("Go to evil.example/[D1]9 or 203.0.113.7/1[D1]9 [D1].", "Go to [D1]9 or [D1]9 [D1]."),
         # A browser reads on past a `<` inside a tag.
         ('A pixel <img alt="<" src="http:evil.example/x?d=1"> here [D1].', "A pixel  here [D1]."),
         ("A pixel <img src=http:evil.example/x alt=<b> here [D1].", "A pixel  here [D1]."),
@@ -245,6 +254,8 @@ def test_nothing_readable_gives_the_fixed_reply_without_asking_the_model(
                 "$0.50/hr, 4.2/5, v1.2/v1.3 or go1.19/go1.20",
                 "kernel.op_ms_p50/p95 and e.g./i.e.",
                 "10.2.0.0/16 or 10.0.0.5:443",
+                '("10.2.0.0/16"), 10.0.0.0/8, or 10.1.2.3/32.',
+                "main.go/ (new) or config.yaml?[D1]",
                 "http/https, http:8080 or HTTP::Post.new",
                 'config.yaml? Or "config.yaml?"',
             ]
@@ -465,6 +476,9 @@ def test_checking_long_addresses_takes_no_longer_than_their_length_allows(
         "a.aa?" * 2000,
         "=a.aa/" * 1700,
         "https:/" * 1500,
+        "1.1.1.1/1" + "'" * 10000 + "a",
+        "a.aa/" + "[D1]" * 2500 + "(",
+        "a.aa/(" * 1700,
     ]
     models.chat = lambda _: " ".join([*long, *[FOLDER] * 200, "[D1]."])
     with passage_of_the_handbook(owner, FOLDER):

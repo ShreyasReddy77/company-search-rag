@@ -257,7 +257,7 @@ Nothing costs money every month (C17).
   that are no network range (`10.2.0.0/16`), then a path or a query: `evil.example/?d=9`. It is cut unless the whole of it stands in such a document. There the domain does not count, because settings and repositories
   look the same (`kubernetes.io/hostname`). The content security policy also blocks outside images.
   Limit: a planted document can still make an address of a company domain, or any address without `//`, appear, and with a list of them the model can signal something
-  by its choice. A host name alone (`evil.example`), one inside a longer path, or an address in disguise (`evil[.]example`) stays.
+  by its choice. A host name alone (`evil.example`) or with `#` or `\` after it, one inside a longer path, or an address in disguise (`evil[.]example`) stays.
 - The prompt-only version exists only in the eval. The live site never runs it; it shows saved results.
 
 ### API
@@ -270,7 +270,7 @@ Nothing costs money every month (C17).
   A side-by-side question is two answers. Starter answers don't count.
 - **The pot:** visitors' own questions are paid from one pot of Rs 50, filled once and never refilled. The live site has its own
   aicredits key with that budget. When it is empty, typed questions get a clear message and the saved starter answers go on working. At the
-  daily cap the pot lasts about 8 days.
+  daily cap the pot lasts about 6 days.
 - **Audit log:** time, request ID, employee, visitor, action, documents used, outcome. The visitor sees only their own
   sandbox, and a refused document shows as "not found".
 - Logs and live traces hold IDs, timings and token counts, not question text, tokens or IP addresses.

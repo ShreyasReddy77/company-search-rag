@@ -745,8 +745,9 @@ docker exec company-search-db psql -U postgres -d company_search -c "WITH found 
 The two cut-offs were chosen after seeing this table, so that a domain with many services counts and a single name does not.
 
 **An address without `//`** (24 Dec, after the review): `evil.example/?d=9` stayed in an answer, and is now cut unless a given document holds exactly this one. None of the
-1,450 saved answers has such an address, so none changes. 394 of the 8,000 documents do, such as `github.com/...` and `kubernetes.io/...`, so ordinary text would be lost without that exception.
+1,450 saved answers has such an address, so none changes. 409 of the 8,000 documents do, such as `github.com/...` and `kubernetes.io/...`, so ordinary text would be lost without that exception.
 **Limit:** one that is glued to other text, as in `image=ghcr.io/redwood/qo`, is still cut, and so is one that the model puts together itself (`Node.js/React`).
+A second review (25 Dec) found that data could still hide after a false network range (`203.0.113.7/1-90000`) or in brackets (`evil.example/(90000)`); both are cut now.
 
 ```powershell
 uv run python -c "
@@ -798,7 +799,17 @@ for version in ('before', 'after'):
   new search gives to the model, and that search was chosen with these questions. Only `new_038` is left for the answer rules.
 - **Four changes at once:** the search order, four documents instead of three, the answer rules, and the low effort. No single one can be given the credit.
 - **An earlier trial showed no gain.** Nearly the same rules (only the last one differs) with low effort, on the old search and the 40 of the 50 practice questions they were
-  not tuned on: 38 right against 38. Only 2 of the 40 were wrong before, so it could hardly show a gain. Its files are not in the repo.
+  not tuned on: 38 right against 38. Only 2 of the 40 were wrong before, so it could hardly show a gain. The readings are in `runs/practice-40-rules.yaml`:
+
+```powershell
+uv run python -c "
+import yaml
+from pathlib import Path
+questions = yaml.safe_load(Path('runs/practice-40-rules.yaml').read_text(encoding='utf-8'))
+print(len(questions), [(version, sum(question[version]['right'] for question in questions)) for version in ('before', 'after')])
+"
+```
+
 - **"I couldn't find that" rose from 2 to 4 of 40,** though all these askers may read the answer: `new_006`, `new_020` and `new_036` are new, `new_023` is gone, `new_004` stays.
 - The rule for taking the new version was written before the answers were bought: at least as many right, and not over 2 more answers with an unsupported statement.
 

@@ -1,0 +1,727 @@
+# An earlier trial of nearly the same answer rules (only the last rule differs) with low effort (ticket 14, 24 Dec 2026), on the 40 of the 50 practice
+# questions that they were not tuned on (3 more were not asked). The search was the old one.
+# before: the answers in practice-ours-752fc2b5-fresh.jsonl. after: the trial's, with their text. Read blind by AI models, not people, in random order.
+# The count and its command: NOTES.md, "40 new practice questions".
+- question_id: qst_0013
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'Phase A is preflight, with no live swap [D1]:
+
+      1. Provision a new KMS key version and point the alias kms/gpu-image-signer to it (key-vN) [D1].
+
+      2. Deploy the CI signing adapter (sign-image-action) in a feature-flagged mode that uses key-vN. Run test signings that do not change the promotion
+      ledger, and confirm the attestation service accepts key-vN signatures [D1].
+
+      3. Run a shadow cross-account copy with the ephemeral role using the new signing metadata, and confirm copies succeed in all target regions [D1].
+
+      4. Monitor for 24 hours, or for three release windows, for unexpected pull auth regressions [D1].
+
+
+      Phase B is the cutover [D1]:
+
+      1. Schedule a change window with a blind window under 30 minutes [D1].
+
+      2. Atomically swap the alias kms/gpu-image-signer to key-vN [D1].
+
+      3. After a 5-minute grace period, revoke the short-lived CI credentials tied to key-v(N-1), and rotate ephemeral role sessions [D1].
+
+      4. Promote a canary image signed with key-vN, and verify its health for 20 minutes across latency and error metrics [D1].
+
+      5. If no triggers fire, proceed to full fleet promotion [D1].
+
+
+      Rollback is part of Phase B. If any trigger fires, revert the alias to key-v(N-1) and mark key-vN as revocation-pending for forensic review [D1].
+      The promotion safety matrix sets specific triggers and actions [D1]:
+
+      - Signature verification failure: stop promotion, alert security, revoke the CI key version, and block until the signature chain is validated [D1].
+
+      - Pull auth errors of 3% or more across at least two regions: pause promotion and force an ephemeral credential refresh. If this persists for 10 minutes,
+      roll back automatically and revoke the ephemeral role [D1].
+
+      - Canary 99th latency up 40% or more, or 5xx error rate above 0.5%: halt or abort promotion, with the specific rollback timings given in the matrix
+      [D1].
+
+
+      For emergencies, the on-call runbook says to revoke ephemeral sessions if pull auth failures reach 3% across two or more regions [D1]. If problems
+      persist beyond 10 minutes, revert the image tag on affected warm pools with terraform apply [D1].'
+- question_id: qst_0017
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'Redwood''s counterproposal set a 99.95% uptime baseline with quarterly reconciliation [D1]. The proposed service credits were:
+
+      - 10% for uptime between 99.9% and 99.95% [D1]
+
+      - 30% for uptime between 99.5% and 99.9% [D1]
+
+      - 60% for uptime below 99.5% [D1]
+
+
+      Redwood also wants a maximum credit cap of six months'' fees [D1]. The schedule was a proposal to Horizon Quay''s legal team, and the documents do
+      not record a final agreement [D1].'
+- question_id: qst_0022
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The recommended cap language is in the Template Clauses section of the Legal Risk Triage & Escalation SOP [D1]. It reads: "Except for willful
+      misconduct or breach of confidentiality, liability shall not exceed the greater of (i) USD 1,000,000 or (ii) the fees paid in the 12 months preceding
+      the claim." [D1]
+
+
+      The key exceptions are willful misconduct and breach of confidentiality. Liability for either is not capped by this language [D1].
+
+
+      The cap amount is the greater of two figures: a fixed USD 1,000,000, or the fees paid in the 12 months before the claim [D1].
+
+
+      The documents do not say what happens to liability above the cap, or how the cap applies in other respects.'
+- question_id: qst_0029
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'An Okta Conditional Access policy change caused the failures. Admin admin.carol updated policy pol-2026-02-27-7 at 2026-02-27T23:57Z to enforce
+      device_trust=true for the group ''/Services/NonInteractive'' [D1]. The Identity team later confirmed the rollout targeted the wrong group because
+      of a matching rule [D1].
+
+
+      Okta then revoked the refresh tokens for that group [D1]. When the nightly eval-runner requested a token from identity-broker, Okta returned HTTP
+      400 invalid_grant with the description "The refresh token is invalid or has been revoked" [D1]. The identity-broker log recorded "refresh exchange
+      failed for svc-eval-runner: okta response 400 invalid_grant (token revoked by policy)" at 2026-02-28T01:09:58Z [D1].
+
+
+      Identity-broker treats an Okta invalid_grant as non-retriable, so the eval-runner failed and exited [D1]. The scheduler then marked the job failed,
+      logging "unable to authenticate: refresh failed" for eval-20260228-01 at 01:10:03Z [D1]. About 12 scheduled prod us-east jobs failed and retried until
+      retries were exhausted [D1].
+
+
+      The revocation was external, not an expired token. The last successful rotation for svc-eval-runner was 2026-02-20, with no scheduled rotation in
+      the previous week [D1].
+
+
+      The impact spread beyond eval jobs. Lina S. saw the same pattern in the backup-prune and billing-usage cron jobs, which confirmed the policy scope
+      was too broad [D1].
+
+
+      The Identity team reverted the policy at 2026-02-28T05:45 UTC, which restored token refresh [D1]. Two jobs that had exhausted retries were manually
+      requeued and completed [D1].'
+- question_id: qst_0058
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: For the 24-month renewal option (Option B), Sam Jenkins of LaunchDarkly proposed a peak throughput SLA for bursts up to 4M evaluations per minute
+      [D1]. Markus Klein had asked for stronger throughput guarantees for peak windows if Redwood went with 24 months [D1]. Neha Kapoor later listed a burst
+      throughput SLA for peak rollouts among Redwood's negotiation priorities [D1]. The documents do not say what happens beyond the 4M evaluations per
+      minute limit [D1].
+- question_id: qst_0059
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: The question concerns the runner token incident in D1. D1 states that the audit window is 2026-03-13T17:50Z to 2026-03-13T18:20Z [D1]. It says
+      the team should audit artifact uploads and git pushes in that window [D1]. The window runs from 30 minutes... more precisely, it starts 8 minutes
+      before the token was minted at 17:58Z and ends 18 minutes after the 18:02Z security alert [D1]. The purpose is to find any artifact uploads or git
+      pushes made with the token during the period of suspected misuse [D1]. The window was set as an immediate request, and the documents do not record
+      its completion [D1].
+- question_id: qst_0068
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: The default grace window is 10ms for Dedicated and 5ms for Hosted. [D2] Ravi Patel had suggested 5ms for Hosted as a conservative setting, and
+      Ava Martinez reduced the default to 10ms for Dedicated and 5ms for Hosted in a later commit. [D2] The window is the short wait that lets closely timed
+      tool calls be batched, which reduces duplicate warmups and stabilizes streaming handshakes. [D2] A runtime policy can override the default. [D2]
+- question_id: qst_0072
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The triage checklist in the partner S3 transit quarantine thread (D3) lists five steps:
+
+
+      1. Suspend partner service account keys [D3].
+
+      2. Revoke partner Vault tokens with `-prefix partner-` [D3].
+
+      3. Remove the decrypt IAM binding for the partner principal [D3].
+
+      4. Enable an audit sink for KMS and Vault decrypts, kept for 90 days [D3].
+
+      5. Search other buckets and objects for ciphertext patterns [D3].
+
+
+      Priya later said she would disallow the cryptoKeyDecrypter role for the partner principal, disable the SA keys, run the Vault revocations, and enable
+      KMS audit export to BigQuery [D3]. Noah was assigned the quarantine and scan work [D3].'
+- question_id: qst_0078
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The anchor-based trace drilldown panel is described in D1 (Span Beacon). The MVP limit is a single anchor: "MVP will support a single anchored
+      span or correlation ID per workspace to reduce complexity" [D1]. The same reason is given at kickoff, where the team chose single-anchor UX over multi-anchor
+      "to reduce cognitive overhead" [D1].
+
+
+      Multiple anchors are deferred. Observability lead Marcus Chen asked to "pin multiple correlation badges for cross-session stitching in future iterations"
+      [D1]. The documents do not describe what happens if a user tries to pin a second anchor during the MVP.'
+- question_id: qst_0093
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The Trialbridge Legal Solutions founder said: "We cannot have PHI/PII leave US borders; audit trail is table stakes." [D4]
+
+
+      For the hosted API trial, the company wanted a self-serve hosted API, a US-only region, and strong audit logs. [D4] On the discovery call they asked
+      whether Redwood could guarantee US region routing for hosted, and about audit log retention windows. [D4] Redwood sent an IaC snippet to keep traffic
+      in the us-west region. [D4]'
+- question_id: qst_0097
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The question concerns the Responses v3 compatibility work in D1. Overly large seeds are handled as follows.
+
+
+      Amit Patel asked how to normalize a requested seed that exceeds 64 bits, and suggested hashing it down with siphash and recording the original in
+      compat_metadata [D1]. Marisol Vega reported that normalization was added to the translator using siphash64, with a test case for large seeds in tests/integration/test_responses_v3_compat.py
+      [D1]. The hashed value is what fits the 64-bit seed, so the seed stays within a fixed width and repeat runs map to the same value [D1].
+
+
+      The original seed is stored in compat_metadata as seed_raw, for auditability [D1]. The translator also keeps unknown fields in a passthrough map under
+      compat_metadata [D1].
+
+
+      Benji Rosen approved the change after the siphash change and docs clarification were pushed [D1].'
+- question_id: qst_0100
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The question concerns the us-west-2 KV cache and continuous batching regression described in D1 (incident INF-4321, inference-prod, us-west-2).
+
+
+      The main change was a hotpatch by linh that disabled continuous batching on the affected routes [D1]. It was applied through a feature-flag flip on
+      the control plane API and a kubectl patch of the batch-config configmap [D1]. The same patch also lowered max_batch_tokens from 4096 to 2048 and batch_timeout_ms
+      from 15 to 5 [D1]. The stated purpose was to reduce queue growth and KV write pressure from the continuous-batching interaction with MQA parallel
+      paths [D1].
+
+
+      The effect was recorded by matt. After the toggle, queue depth dropped about 70% in 90 seconds, and 95th latency for the llama route fell from 1.8s
+      to 520ms [D1]. GPU idle returned to normal, and KV write amplification was still slightly elevated but stabilizing [D1].
+
+
+      Other steps were taken alongside it. Jose pushed fallback routing for mistral and qwen to smaller quantized variants, triggered when latency exceeded
+      900ms for 30 seconds [D1]. The hotpatch was meant to stay in place until a staged test confirmed no regression before any revert [D1].'
+- question_id: qst_0109
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: The DayStarter Labs founder said they would be sold if the demo showed under 100ms p95 for short prompts [D1]. This came from the in-app feedback
+      form [D1].
+- question_id: qst_0148
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The SDK update that added typed streaming errors and the reconnecting iterable API is described in D2. D2 states the released versions: Python
+      1.8.0, TypeScript 2.3.0, and Go v0.9.1 [D2].
+
+
+      D2 says these bumps were made alongside the new TypedError/StreamError classes and the StreamIterable API (python: StreamIterable, ts: createStreamIterable,
+      go: StreamIterator), which yield typed results and attempt a single reconnect on retriable failures [D2].
+
+
+      Other documents list different versions for other changes, such as D1 (Python 0.10.0, TypeScript 1.5.0, Go 0.9.0) [D1], but those belong to a different
+      PR.'
+- question_id: qst_0150
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The documents state the required scopes for an API key in the canonical fix for a 401 during onboarding. The key must include the scopes inference:invoke
+      and metrics:read [D1]. The playbook''s steps for a 401 are: confirm REDWOOD_API_KEY is set, create a key via the console if it is missing, and for
+      expired keys, rotate the key and confirm that its scopes include those two [D1]. Support runs the reproduction script with the -v flag and escalates
+      to the SDK owner if the repro fails [D1].'
+- question_id: qst_0161
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The question concerns the OpenAI compatibility adapter update for Redwood deployments, which is described in D1. D1 states that in the rare case
+      of conflicting tool signals, the normalizer uses, in order: the explicit_invocation field, then the highest-confidence tool_choice, then a deterministic
+      fallback to the first available tool that matches the schema [D1].
+
+
+      The explicit_invocation field is checked first [D1]. The highest-confidence tool_choice is checked second [D1]. The deterministic fallback to the
+      first matching available tool is used last [D1].
+
+
+      The purpose of this order is to produce one canonical selected_tool hint, which prevents duplicate tool invocations and brittle routing [D1]. Public
+      OpenAI-visible response fields do not change; the runtime uses the normalized selected_tool hint internally [D1].'
+- question_id: qst_0165
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: The agreed condition was a 6-week gate with demonstrable latency and incident improvements. Vivek Kulkarni's acknowledgment specified that the
+      gate would require a 95th percentile latency improvement and an incident reduction above 20% before the hire is unfrozen [D2]. If the metrics meet
+      the threshold, Finance will greenlight the hire for Q4 [D2]. Vivek owns the latency and incident target definition and measurement plan, due 06/04,
+      so Talent knows the gating criteria [D2].
+- question_id: qst_0171
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The question concerns the staggered canary incident in us-east-1 for rw-instruct-7b-v3, so the answer comes from D1.
+
+
+      The prewarm handshake had a non-atomic ordering: node marked healthy, then edge cookie rotation, then orchestrator snapshot commit [D1]. The hotfix
+      changed this so the orchestrator commits the pin mapping before issuing the edge cookie rotation [D1]. The aim was to stop edge shards from resolving
+      the tenant to the legacy variant during the window when the new pin was not yet committed [D1]. The change was deployed to us-east-1 dedicated pools
+      at 2025-11-04T04:00Z, via a canary rollout (5%, 25%, 100%) over three hours [D1]. The hotfix is in PR 3184 [D1]. After the fix, the customer confirmed
+      no legacy outputs in a one-hour window [D1].
+
+
+      Two related mitigations were also applied: increased health-probe smoothing for prewarm nodes, and an edge-proxy guard that prefers the orchestrator
+      pin mapping when epoch differences appear within a 30s window [D1].'
+- question_id: qst_0172
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The header value was x-client-type: "web-prod" [D2]. Maria Chen noted that the staging replay requests carried this value, which matches neither
+      predicate: the primary route requires == "web" and the fallback requires == "internal" [D2]. Requests therefore fell through to fallthrough-route,
+      which has auth disabled [D2]. Sophia Rivera saw the resulting 401 spikes around 03:12 UTC during the overnight replay of /v1/generate [D2]. The runbook
+      describes the same failure mode and cause [D1].'
+- question_id: qst_0185
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The recommended split was 40% in us-east, 40% in eu-west, and 20% in ap-southeast, with a 10% global burst pool on low-cost, spot-like capacity
+      for short-lived surges [D1]. The team adopted it by vote: Maria, Eli, and Julian gave thumbs-up, with Julian''s approval pending cache numbers [D1].
+
+
+      The reasons for each part:
+
+      - us-east gets 40% because it has the cheapest committed unit price, the lowest egress to US customers, and high availability for A100-like SKUs [D1].
+
+      - eu-west gets 40% to keep EU chat latency under the 60ms p95 target and to avoid cross-region tail latency. It also has a 7% enterprise discount
+      on sustained commitments, and medium availability with a 3-6 week lead time for reserved pools [D1][D1]. Applying the current negotiated term to the
+      new capacity requires a contract amendment, with about 2 weeks for legal [D1].
+
+      - ap-southeast gets 20% as a smaller commit. It is the most expensive region with higher egress, and it has low availability for large contiguous
+      commitments, so it may take 8+ weeks or require alternate GPU models [D1][D1]. Embedding-only traffic would run on cheaper SKUs there, with generation
+      models kept in us and eu to limit egress and commit size [D1].
+
+
+      The Karthik NPV test over 3 years, at a 6% discount rate, found the multi-region commit wins on SLO and costs about 3% more in spend than a single-region
+      commit. If SLO breaches cost more than 5% of revenue, multi-region is strictly better [D1].
+
+
+      Open follow-ups:
+
+      - Karthik is preparing a 12-month committed ordering plan by region and an NPV spreadsheet, with sensitivity to spot availability and 6, 12, and 36-month
+      commit lengths [D1].
+
+      - Infra opened INFRA-7412 for procurement, and billing opened BILL-334 for the contract amendment check [D1].
+
+      - Julian is scoping the cache warmup plan and worst-case failover egress estimate [D1].'
+- question_id: qst_0187
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'For a safety regression sustained across two consecutive evaluation windows, the platform must take three automated actions [D1]:
+
+
+      1. Traffic shifting: Automatically shift traffic back to the last-known-good model for up to 75% of traffic [D1]. This limits exposure to the regressed
+      model. The document does not say what happens to the remaining traffic.
+
+      2. Incident: Open an incident in the tracking system with a pre-filled template [D1].
+
+      3. Notifications: Notify on-call via PagerDuty and the Console alerting channel [D1].
+
+
+      The trigger is a safety flag rate increase of at least 2x and an absolute increase of at least 0.3% in any cohort, within the observation window [D1].
+      Safety regressions have higher priority and bypass soft cooldown gates [D1]. Each automated decision, including fallback and rollback, must be recorded
+      in an immutable audit log with the rollout ID, model version, cohort, window times, metrics snapshot, decision reason, and runbook link [D1].'
+- question_id: qst_0202
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: Procurement first told the AE of a company-wide budget freeze on 2026-01-20, with the freeze lasting until Q3 [D1]. The later 2026-02-10 procurement
+      reply said the deal was "paused until Q3 budget cycle" [D1].
+- question_id: qst_0220
+  before:
+    right: false
+    missing:
+    - 'all facts: says it could not find the answer'
+  after:
+    right: false
+    missing:
+    - 'all facts: says it could not find the answer'
+    text: I couldn't find that in what you can read.
+- question_id: qst_0231
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The healthcare client contract review about sending patient records through the connector is D2, the Medicor DPA follow-up.
+
+
+      Retention for ingestion-related audit traces: Hannah Schmitt committed to 12-month log retention for ingest/audit traces, with export on request.
+      If Medicor needs longer, Redwood would evaluate it as an add-on in procurement [D2].
+
+
+      Default way to obtain exports: Marissa Cole said Redwood will provide monthly audit log exports by default, and ad-hoc exports within 5 business days
+      when requested by customer legal [D2].'
+- question_id: qst_0251
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'For the overnight vectorization run, PearlGate wants a reliable nightly batch job covering about 5M documents per month, processed as incremental
+      deltas. Embedding throughput should reach about 400 qps at peak during batch windows, with parallel workers. [D3]
+
+
+      For the interactive top-ten results, the target is under 150ms end-to-end for top-10 retrieval plus re-rank. [D3]
+
+
+      This is still being planned. A 2-week Dedicated POC covering ingest and query load testing was agreed, and SRE still needs a load test script for
+      the nightly batch. [D3]'
+- question_id: qst_0256
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: I couldn't find that in what you can read.
+- question_id: qst_0260
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: On the July 29, 2025 call, Rafael showed the search route in the Console. The predictive Optimize suggestions panel recommended a batch size of
+      8 and a quantization profile of x4, based on Sandstone's load and quantization profile [D1].
+- question_id: qst_0267
+  before:
+    right: false
+    missing:
+    - 8MB per-pool workspace watermark
+    - watermark prevented paged-attn kernel fallback
+    - biggest tail latency reduction in the test
+    - p99 about 310 ms
+  after:
+    right: false
+    missing:
+    - 8MB per-pool workspace watermark
+    - watermark prevented paged-attn kernel fallback
+    - biggest tail latency reduction in the test
+    - p99 about 310 ms
+    text: No document reports a measured tail-latency reduction from a change that stopped a scratch-driven switch to a slower attention kernel in an uneven-prompt
+      load test. The closest match is the attention execution tiering and prefill memory adapter in [D4]. It picks an attention kernel variant and prefill
+      chunk size from live KV-cache memory pressure and headroom estimates [D4]. Its stated goal is to cut 99.9th percentile prefill latency by at least
+      15% on the longest-context workloads without raising average token cost by more than 5% [D4]. This is a target, and no result is recorded [D4]. The
+      related adaptive scratch allocator in [D1] can pick a lower-scratch kernel variant when a soft cap would be exceeded [D1]. Its recorded effect on
+      tail latency is an increase, of +4% median and +9% at the 95th percentile [D1].
+- question_id: qst_0284
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: Hannah Patel, the recruiter, gave Priya Rao's phone number as +1 (415) 555-0123 [D1]. Nikhil Sharma had asked for a number so the team could reach
+      Priya quickly if she ran late [D1]. Hannah sent it in her reply confirming the 2/23 14:30 PT slot [D1].
+- question_id: qst_0294
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The lab standard for a golden trace is a JSON file with a top-level array of spans [D1]. Each span must contain these string fields [D1]:
+
+
+      - trace_id
+
+      - span_id
+
+      - parent_id: nullable, but include it as an empty string if there is no parent [D1]
+
+      - name, such as http.request, sdk.serialize, or runtime.infer [D1]
+
+      - start_ts, in ISO 8601 [D1]
+
+      - end_ts, in ISO 8601 [D1]
+
+      - attributes: a single flattened, comma-separated key=value string [D1]
+
+
+      The attributes string must include model_variant, token_count, route_key, and billing_unit [D1]. An example is "model_variant=m-latest,token_count=42,route_key=us-east-1,billing_unit=gen_token"
+      [D1].
+
+
+      The baseline is saved as traces/golden_baseline.json, and failure traces are saved as traces/failure_mode_<name>.json [D1]. The quality check compares
+      a baseline trace file with a target trace file [D1]. The documents describe the format only for golden traces, so they do not confirm that failure
+      traces use the same format.'
+- question_id: qst_0306
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The alert was an LB target group TLS handshake failure rate above 60% for redwood-edge-prod (us-west-2). It fired as PagerDuty incident PD-83421,
+      rated P1 [D3].
+
+
+      The two preventative follow-ups were set by vince_net before the thread was closed. Both were planned, not yet built [D3].
+
+
+      1. Automated pre-deploy validation for TLS policy changes. This addresses the root cause: a Terraform deployment the day before had changed the ALB
+      listener TLS policy, which caused handshake incompatibility for some backend OS and OpenSSL combinations [D3].
+
+
+      2. A canary rollout that probes multiple resolver chains. This is meant to detect mixed-DNS scenarios, where DNS propagation left some clients on
+      old VIPs and new VIPs at the same time [D3].
+
+
+      The follow-ups were assigned to the infra team [D3].'
+- question_id: qst_0307
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The benchmark model is rdx-13b, run on StrataCore''s S100 card. The goal is perf/W and throughput. [D1]
+
+
+      The post-run internal results bundle, for signoff, is to contain the telemetry, the CSVs and the BIOS snapshots. [D1]
+
+
+      Telemetry and CSVs:
+
+      - Telemetry from the lab runs, per the schema telemetry_schema_sc1.json, with ambient_temp_c and psu.model fields added. [D1]
+
+      - Per-minute CSVs from the SI site, with the run_tag mapping from the lab. [D1]
+
+
+      The bundle is made and checked by the team after the runs. Its results doc is internal and is for signoff. Numbers and logos are not published without
+      signoff. [D1]'
+- question_id: qst_0322
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The flag is "runtime.bandwidth_fanout.enabled". It is on by default for Dedicated and Private and off for Hosted until the canary completes [D1].
+      The planner builds a minimal spanning fanout for allreduce that avoids slow links and increases per-hop concurrency when it detects bandwidth heterogeneity
+      [D1]. If the topology probe fails or links look homogeneous, it falls back to the existing balanced tree [D1].
+
+
+      The other new components in D1 are:
+
+
+      - KV-shard coalescer: groups adjacent KV cache shards into aligned coalesced writes. This reduces small allgathers, per-step launch overhead, and
+      DMA cost for common prefix cache hits [D1]. It uses at most a 1.5x temporary buffer [D1].
+
+      - Stride-optimized memcpy kernel: a small vectorized kernel for strided copies under 4KB, used by the coalescer, to cut memcpy time [D1].
+
+      - Stream mapper: a startup probe collects link bandwidths and maps collective streams to links, routing them away from congested links [D1].
+
+      - Scheduler tweak: a hint to launch compute kernels on the stream that finished the local reduce, to improve KV reuse and overlap [D1].'
+- question_id: qst_0327
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The two unit primitives are the token-generation-unit (TGU) and the embedding-unit (EU) [D1]. A TGU represents 1k generated tokens of model output,
+      billed at model-profile rates [D1]. An EU represents one embedding vector invocation [D1].
+
+
+      The pricing catalog and token definitions are in this Confluence file: /confluence/product-docs/pricing-and-packaging/token-bundle-flex-enterprise-metering-2026-08-20.json
+      [D1].'
+- question_id: qst_0333
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: Arcadia's p95 latency target for interactive queries is 150ms. Priya said anything above 250ms is a problem [D2]. Jordan said they would aim to
+      upload the sample requests by Friday, and the call was held on 2027-07-22 [D2].
+- question_id: qst_0388
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The root cause, as D1 records it, is a race in sse-gateway. An edge-proxy idle probe sent a TCP RST after 30 seconds of idle time, and the gateway''s
+      in-flight terminal chunk flush and its scheduled keepalive/heartbeat frames interleaved. The terminal ''end'' event was dropped when the client resumed
+      under tight timing [D1]. The trigger was an upstream idle probe from an edge load balancer on apg-12, which SRE tied to an edge config change [D1].
+      The RST left sse-gateway partially closed, and the gateway retransmitted a heartbeat while serving-runtime was still finalizing the stream [D1]. The
+      client SDK made the problem worse by retrying immediately and resuming with last_seq, so the gateway interleaved the replayed heartbeat with the resumed
+      payload [D1]. The error logged was end_event_not_emitted, and the duplicate heartbeat was logged with duplicate=1 [D1]. Reproduction in canary showed
+      the missing end event when the client resumed 100-200ms after the RST [D1].
+
+
+      The server-side fix was inference-runtime PR 2147 [D1]. It was deployed to canary on 2026-03-11 and rolled out globally on 2026-03-12 [D1]. The PR
+      does the following:
+
+      - It makes terminal ''end'' event emission atomic, so the terminal event is written whole [D1].
+
+      - It orders heartbeat frames behind the terminal flush [D1].
+
+      - It changes the sse-gateway flush path to wait for the terminal payload write to finish before accepting a resume from the same session_id [D1].
+
+      - It adds a server-side resume-grace-window of 250ms, so the upstream socket close can be observed and interleaving is avoided. The documents give
+      no limit beyond this window [D1].
+
+      - It adds a short backoff on client resume acceptance to tolerate in-flight socket tear-downs. The documents give no value for this backoff [D1].
+
+
+      After the fix, Nimbus Health reported no further truncated sessions for the affected session IDs over 12 hours, and the issue was closed from the
+      customer''s side on 2026-03-12 [D1]. The team also updated the SSE runbook and added a dashboard for heartbeat-duplication rate [D1].
+
+
+      Follow-up work is planned, not yet recorded as done: a synthetic long-lived SSE test that injects idle probes (OPS-1, SRE), metrics for heartbeat_dup_count
+      and end_event_drop_count per instance (ENG-2, Serving Runtime), client SDK resume guidance with exponential backoff (DOC-3, Developer Experience),
+      and a review of edge-proxy idle probe configuration for other customers (SEC-4, Network) [D1].'
+- question_id: qst_0389
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'After the v4.3.2 rollout, saving a linked sub-report from the editor modal reset the dashboard''s preset. Frontend PR 4521 added a `propagateChanges=true`
+      option to the editor save path [D1]. After a successful save, the report-editor component dispatched a `presets:clear` event. Before this change,
+      the editor only updated local report metadata [D1]. The event reached the global Redux store and reset the filter state to ''Default (All)'' [D1].
+      The frontend logs showed the reset at the same timestamp as the sub-report save, and the query service showed no query for the preset change [D1].
+      Reports began after the v4.3.0 to v4.3.2 deploy, rolled out on 2026-03-10 [D1].
+
+
+      The planned hotfix is on branch hotfix/disable-global-preset-clear [D1]. It scopes post-save events to local editor state, so a modal save no longer
+      dispatches ''presets:clear'' globally [D1]. It passed staging validation with NimbleDocs QA [D1]. A canary to 10% of prod users was scheduled for
+      2026-03-14 at 16:00 UTC, with full rollout after a 6-hour no-regression window [D1]. The documents do not confirm that the canary or full rollout
+      has completed [D1].
+
+
+      Until the hotfix is deployed, customers should avoid ''Save and propagate'' and save as a draft or edit reports in the Reports workspace [D1]. Reverting
+      propagation stops the symptom but needs review, because the analytics team relies on propagation for auto-bump alerts [D1].'
+- question_id: qst_0423
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'The office keycard audit is covered by D1 and D2. D2 is the later version and supersedes D1''s plan.
+
+
+      Security asked for a 12-month access log export, not 18 months [D2]. D1 had said to export 18 months [D1], but D2 records that Security changed this
+      to 12 months for the initial cross-check [D2]. The 12-month window is for the initial cross-check only [D2]. Security will widen the window only if
+      anomalies are found [D2].
+
+
+      Omar Singh confirmed on 2025-11-14 that Security wants a 12-month access export first [D2]. He is coordinating the export and the deprovision list
+      [D2].'
+- question_id: qst_0434
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'Fintech had the most Q4 2025 customer stories, with three: LumenMoney, a one-page success story [D1], and the CedarBank [D3] and Northbridge
+      Payments [D5] case studies. Legal (BrieflyAI [D2]), e-commerce (BrightCart [D4]), and healthcare (HelixCare [D6]) each had one.
+
+
+      Only the LumenMoney [D1] and BrieflyAI [D2] documents carry the "published" marker. The three case studies [D3][D4][D5] do not show one. If only marked
+      assets count, Fintech and Legal would tie at one each.'
+- question_id: qst_0435
+  before:
+    right: true
+    missing: []
+  after:
+    right: true
+    missing: []
+    text: 'Three weekly status updates for Project Orion marked the project as "At Risk":
+
+
+      - 2026-01-16 [D1]: The runtime router applied fallback in a different code path than the control plane expected. This could require a refactor, which
+      would slip the console beta by 1–2 weeks.
+
+      - 2026-01-23 [D3]: The runtime routing integration risk remained, and an auditability requirement for fallback decisions was added for enterprise
+      customers.
+
+      - 2026-02-06 [D2]: Console validation and policy preview work was larger than planned, and beta cohort onboarding might slip.
+
+
+      The other three updates for Project Orion (2026-01-09 [D4], 2026-01-30 [D6], and 2026-02-13 [D5]) marked it "On Track."'

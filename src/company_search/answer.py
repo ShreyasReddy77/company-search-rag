@@ -66,13 +66,16 @@ def _without_tag(tag: re.Match[str]) -> str:
 
 
 # An address without `//`: a host name that ends in letters, or four numbers, with a path or a query. It is no part of a longer
-# path (/etc/conf.d/a), a number (0.50/hr) or a range of a network (10.2.0.0/16). It starts where the characters of a host do,
+# path (/etc/conf.d/a), a number (0.50/hr) or a whole range of a network (10.2.0.0/16). It starts where the characters of a host do,
 # so that a long text is read once.
-# shortcut: a host alone (90000.evil.example) or one in disguise (evil[.]example) stays, look again if answers ever get links.
+# shortcut: a host alone (90000.evil.example), with `#` or `\` after it, or in disguise (evil[.]example) stays, look again if
+# answers ever get links.
 BARE_ADDRESS = re.compile(
-    r"(?<![\w./-])(?:[\w.-]*\w\.(?:[^\W\d_]{2,}|xn--[\w-]+)\.?|\d+(?:\.\d+){3}(?!/\d\d?(?![\w/?])))(?::\d+)?"
-    # Not only the end of a sentence, as in "Is it in config.yaml?".
-    r"[/?](?=[^\s\[\]()<>]*\w)[^\s\[\]()<>]+",
+    r"(?<![\w./-])(?:[\w.-]*\w\.(?:[^\W\d_]{2,}|xn--[\w-]+)\.?"
+    # A range ends there: only closing marks and citations may follow, or "/1-90000" would pass as one.
+    r"|\d+(?:\.\d+){3}(?!/(?:3[0-2]|[12]?\d)(?:\[D\d[\dD,; ]*\]|[.,;:!?\"'`*)\]}])*(?:\s|\Z)))(?::\d*)?"
+    # Not only the end of a sentence, as in "Is it in config.yaml?[D1]". Something in brackets counts, as in "evil.example/(9)".
+    r"[/?](?=(?:\[D\d+\]|(?!\[D\d)[^\s\w])*\w)[^\s\[\]()<>]*",
     re.IGNORECASE,
 )
 # An address, also one like //[2001:db8::1]/a. Brackets without a colon may be a citation.

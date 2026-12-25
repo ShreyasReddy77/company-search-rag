@@ -36,7 +36,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
   `anthropic-version: 2023-06-01`, because only there `"output_config": {"effort": "low"}` changes anything: the first one accepts it and ignores it
   (`learn/plans/slice-08.md`). Its `input_tokens` leave out what a cache wrote or read, so we add those; hidden thinking is inside `output_tokens`.
   Any `stop_reason` other than `end_turn`, such as `refusal` or `max_tokens`, is no answer.
-- **Spending cap Rs 127**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
+- **Spending cap Rs 130**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
   That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
@@ -172,7 +172,7 @@ print('Sealed run: Rs', round(answers * after / before, 1), 'and for grading Rs'
 - **Sealed run (#8): about Rs 167, an estimate** (157.3 for the answers, 9.9 for the grading; Rs 140 with the setup before, Rs 120 at the pilot's prices). It takes the
   1.21 for blocked askers and the prompt-only version too, where nobody measured it. **That is over its row of Rs 120 in
   `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 110.60 already spent (command below) this passes the Rs 127 cap in code, so #8 must raise it.
+  also reads 10 passages (the pilot had none). With the Rs 110.60 already spent (command below) this passes the Rs 130 cap in code, so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,600 calls = at least 27 minutes. That is for GitHub Actions.
