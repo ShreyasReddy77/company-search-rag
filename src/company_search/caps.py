@@ -49,7 +49,12 @@ def count_answer(connection: psycopg.Connection, visitor_id: str, now: datetime)
         raise CapReachedError(
             f"Today's {ANSWERS_FOR_ALL} answers for all visitors are used up. Please come back tomorrow."
         )
-    connection.execute("DELETE FROM answer_counts WHERE day < %s", (day,))
+    # Around midnight, a question of the day before may still hold its row and wait for ours: it is skipped, not waited for.
+    connection.execute(
+        "DELETE FROM answer_counts WHERE (day, visitor_id) IN"
+        " (SELECT day, visitor_id FROM answer_counts WHERE day < %s FOR UPDATE SKIP LOCKED)",
+        (day,),
+    )
 
 
 def seconds_until_tomorrow(now: datetime) -> int:

@@ -25,6 +25,7 @@ from conftest import (
     blocks_sent,
     broken_documents,
     eventually,
+    held,
     message_reply,
     new_visitor,
     send_and_note_the_reply,
@@ -465,6 +466,19 @@ def test_the_caps_start_again_at_midnight(visitor: Browser, fake_time: FakeTime,
     assert visitor.ask().status_code == 200
     # The day before is gone.
     assert counted(owner) == [1, 1]
+
+
+def test_a_question_does_not_wait_for_one_of_the_day_before(
+    visitor: Browser, fake_time: FakeTime, owner: psycopg.Connection, database_url: str
+) -> None:
+    """That one holds its visitor's row while it waits for everybody's, which this one would delete: a deadlock."""
+    yesterday = fake_time.now.date() - timedelta(days=1)
+    owner.execute("INSERT INTO answer_counts VALUES (%(day)s, '', 1), (%(day)s, 'late', 1)", {"day": yesterday})
+    with held(database_url, "SELECT 1 FROM answer_counts WHERE visitor_id = 'late' FOR UPDATE") as take_lock:
+        take_lock()
+        assert visitor.ask().status_code == 200
+    left = owner.execute("SELECT visitor_id FROM answer_counts WHERE day = %s", (yesterday,)).fetchall()
+    assert left == [("late",)]
 
 
 def test_an_empty_pot_has_its_own_message(
