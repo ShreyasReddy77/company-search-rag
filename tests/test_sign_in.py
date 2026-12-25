@@ -17,6 +17,7 @@ import pytest
 from conftest import (
     COOKIE_SECRET,
     EMPLOYEES,
+    GATEWAY_LOGIN,
     READERS,
     SERVER_URL,
     SIGN_IN_SECRET,
@@ -26,6 +27,7 @@ from conftest import (
 )
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from psycopg.conninfo import make_conninfo
 
 from company_search import sign_in
 from company_search.api import create_app
@@ -111,9 +113,11 @@ def running_neon() -> Iterator[FakeNeonAuth]:
 
 def run_script(neon: FakeNeonAuth, database_url: str, app_database_url: str) -> None:
     with psycopg.connect(f"{SERVER_URL}/postgres") as server:
-        # The script sets the shared role's password; see `owner` in conftest.
+        # The script sets the shared roles' passwords; see `owner` in conftest.
         server.execute("SELECT pg_advisory_xact_lock(1)")
-        prepare_site(database_url, app_database_url, neon.url, SIGN_IN_SECRET)
+        prepare_site(
+            database_url, app_database_url, make_conninfo(database_url, **GATEWAY_LOGIN), neon.url, SIGN_IN_SECRET
+        )
 
 
 @pytest.fixture(scope="module")
@@ -330,6 +334,32 @@ def test_script_leaves_existing_accounts_alone_and_checks_sign_up_is_closed(
             "UPDATE employees SET auth_user_id = %s WHERE id = 'sales'", (f"id-of-{sign_in_address('sales')}",)
         )
     assert neon.passwords == before
+
+
+def test_script_sets_the_password_of_both_roles(
+    neon: FakeNeonAuth, database_url: str, app_database_url: str, owner: psycopg.Connection
+) -> None:
+    def saved() -> set[tuple[str, str]]:
+        # Salted, so the same password looks different each time it is set.
+        rows = owner.execute("SELECT rolname, rolpassword FROM pg_authid WHERE rolname LIKE 'company_search_%'")
+        return {(role, password) for role, password in rows}
+
+    neon.sign_up_open = False
+    before = saved()
+    run_script(neon, database_url, app_database_url)
+    assert {role for role, _ in saved() - before} == {"company_search_app", "company_search_gateway"}
+
+
+def test_script_wants_each_address_with_its_own_role(
+    neon: FakeNeonAuth, database_url: str, app_database_url: str
+) -> None:
+    gateway_url = make_conninfo(database_url, **GATEWAY_LOGIN)
+    for name, addresses in {
+        "APP_DATABASE_URL must log in as company_search_app": (gateway_url, gateway_url),
+        "GATEWAY_DATABASE_URL must log in as company_search_gateway": (app_database_url, app_database_url),
+    }.items():
+        with pytest.raises(SystemExit, match=name):
+            prepare_site(database_url, *addresses, neon.url, SIGN_IN_SECRET)
 
 
 @pytest.mark.parametrize(

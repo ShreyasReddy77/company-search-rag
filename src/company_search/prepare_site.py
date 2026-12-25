@@ -23,16 +23,17 @@ TOO_MANY_REQUESTS = 429
 SIGN_UP_CLOSED = "EMAIL_PASSWORD_SIGN_UP_DISABLED"
 
 
-def prepare_site(owner_url: str, app_url: str, auth_base_url: str, sign_in_secret: str) -> None:
-    """Newest tables, the limited role's password (taken from `app_url`), and an account for each cast member."""
-    app_login = conninfo_to_dict(app_url)
-    if app_login.get("user") != "company_search_app" or not app_login.get("password"):
-        raise SystemExit("APP_DATABASE_URL must log in as company_search_app, with a password.")
+def prepare_site(owner_url: str, app_url: str, gateway_url: str, auth_base_url: str, sign_in_secret: str) -> None:
+    """Newest tables, the passwords of the two limited roles (taken from their addresses), and an account for each cast
+    member."""
+    passwords = {
+        "company_search_app": _password("APP_DATABASE_URL", app_url, "company_search_app"),
+        "company_search_gateway": _password("GATEWAY_DATABASE_URL", gateway_url, "company_search_gateway"),
+    }
     with psycopg.connect(owner_url, autocommit=True) as connection:
         migrate(connection)
-        connection.execute(
-            sql.SQL("ALTER ROLE company_search_app PASSWORD {}").format(sql.Literal(app_login["password"]))
-        )
+        for role, password in passwords.items():
+            connection.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(password)))
         members = read_cast(connection)
         if not members:
             raise SystemExit("The database holds no cast. Run load_dataset first.")
@@ -51,6 +52,13 @@ def prepare_site(owner_url: str, app_url: str, auth_base_url: str, sign_in_secre
     if status != 400 or SIGN_UP_CLOSED not in reply:
         raise SystemExit(f"Can't tell whether sign-up is closed. Neon Auth replied: {status} {reply}")
     log.info("The accounts are ready and sign-up is closed.")
+
+
+def _password(name: str, url: str, role: str) -> str:
+    login = conninfo_to_dict(url)
+    if login.get("user") != role or not login.get("password"):
+        raise SystemExit(f"{name} must log in as {role}, with a password.")
+    return str(login["password"])
 
 
 def _make_account(connection: psycopg.Connection, member: CastMember, auth_base_url: str, sign_in_secret: str) -> None:
@@ -93,6 +101,7 @@ def main() -> None:
     prepare_site(
         owner_database_url(),
         setting("APP_DATABASE_URL"),
+        setting("GATEWAY_DATABASE_URL"),
         setting("NEON_AUTH_BASE_URL"),
         secret_setting("SIGN_IN_SECRET"),
     )

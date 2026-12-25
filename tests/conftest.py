@@ -44,8 +44,9 @@ def database_url() -> Iterator[str]:
         server.execute(f"DROP DATABASE {name} WITH (FORCE)")
 
 
-# The role is shared by every database on the test server, so this always sets the same throwaway password.
+# The roles are shared by every database on the test server, so this always sets the same throwaway password.
 APP_LOGIN = {"user": "company_search_app", "password": "postgres"}
+GATEWAY_LOGIN = {"user": "company_search_gateway", "password": "postgres"}
 
 # Hand-written: who may read each document. One line per document, one name per reader.
 EMPLOYEES = ["engineer", "sales", "people", "finance", "contractor"]
@@ -57,7 +58,15 @@ READERS = {
     "shared_page": ["engineer", "contractor"],
     "personal_note": [],
 }
-PROTECTED_TABLES = ["documents", "document_readers", "sandbox_changes", "audit_log", "passages"]
+PROTECTED_TABLES = [
+    "documents",
+    "document_readers",
+    "sandbox_changes",
+    "audit_log",
+    "passages",
+    "conversation_questions",
+    "conversation_answers",
+]
 
 TEST_KEY = Ed25519PrivateKey.generate()
 COOKIE_SECRET = "a secret used only by the tests, 32+ bytes"
@@ -101,7 +110,10 @@ def owner(database_url: str) -> Iterator[psycopg.Connection]:
         with psycopg.connect(f"{SERVER_URL}/postgres") as server:
             # Test files may run side by side, and Postgres refuses two changes to one role at the same moment.
             server.execute("SELECT pg_advisory_xact_lock(1)")
-            server.execute(sql.SQL("ALTER ROLE company_search_app PASSWORD {}").format(APP_LOGIN["password"]))
+            for login in (APP_LOGIN, GATEWAY_LOGIN):
+                server.execute(
+                    sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(login["user"]), login["password"])
+                )
         for name in EMPLOYEES:
             connection.execute(
                 "INSERT INTO employees (id, name, title, team, email, cast_role, auth_user_id)"
@@ -121,6 +133,11 @@ def owner(database_url: str) -> Iterator[psycopg.Connection]:
 @pytest.fixture(scope="module")
 def app_database_url(owner: psycopg.Connection, database_url: str) -> str:
     return make_conninfo(database_url, **APP_LOGIN)
+
+
+@pytest.fixture(scope="module")
+def gateway_database_url(owner: psycopg.Connection, database_url: str) -> str:
+    return make_conninfo(database_url, **GATEWAY_LOGIN)
 
 
 @pytest.fixture(scope="module")
