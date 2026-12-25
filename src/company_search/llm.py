@@ -93,11 +93,15 @@ MODEL_CALLS_LOCK = 6
 
 
 class LimitReachedError(Exception):
-    """The spending cap or the free daily limit is used up. Asking again soon does not help."""
+    """A limit of our own or of the provider stops this call. Asking again soon does not help, except after `MoneyHeldError`."""
 
 
 class PotEmptyError(LimitReachedError):
     """The money is used up, by our own count or by that of aicredits.in. It never comes back by itself."""
+
+
+class MoneyHeldError(LimitReachedError):
+    """What is left may all go to the calls in progress, each counted at its highest cost. Most cost far less in the end."""
 
 
 class AnswerStoppedError(Exception):
@@ -381,15 +385,24 @@ class Gateway:
         self._tracer.finish()
 
     def require_money(self, model: ChatModel, messages: list[dict[str, str]]) -> None:
-        """Raises `PotEmptyError` when too little is left to ask this, without asking it."""
-        most_rupees = _chat_call(model, messages).highest_cost
+        """Raises `PotEmptyError` or `MoneyHeldError` when too little is left to ask this, without asking it."""
         with self._database(self._one_answer or _OneAnswer(self._clock())) as execute:
-            if _counted(execute, "aicredits") + most_rupees > self._most_rupees:
-                raise PotEmptyError(f"Less than Rs {most_rupees:.2f} is left.")
+            self._require_rupees(execute, _chat_call(model, messages).highest_cost)
 
-    @property
-    def _most_rupees(self) -> float:
-        return SPENDING_CAP_RUPEES if self._spending_cap is None else self._spending_cap
+    def _require_rupees(self, execute: _Execute, rupees: float) -> None:
+        cap = SPENDING_CAP_RUPEES if self._spending_cap is None else self._spending_cap
+        # One query, because a call in progress can end between two.
+        # shortcut: a call that failed but may be charged looks as if it were in progress for this long, mark such calls if
+        # visitors ask again too often in that minute.
+        [(counted, held)] = execute(
+            "SELECT coalesce(sum(cost), 0), coalesce(sum(cost) FILTER (WHERE latency_seconds IS NULL AND started_at > %s), 0)"
+            " FROM model_calls WHERE provider = 'aicredits'",
+            (self._clock() - timedelta(seconds=REQUEST_TIMEOUT_SECONDS),),
+        ).fetchall()
+        if counted - held + rupees > cap:
+            raise PotEmptyError(f"This call could pass the spending cap of Rs {cap:.0f}.")
+        if counted + rupees > cap:
+            raise MoneyHeldError(f"This call could pass the spending cap of Rs {cap:.0f}, with those in progress.")
 
     def seconds_left(self, at_least: float = 0) -> float | None:
         """For what the answer does between two calls. None without a limit. Raises `AnswerStoppedError` when none are left."""
@@ -540,10 +553,10 @@ class Gateway:
 
             if call.provider == "cloudflare":
                 midnight = starts_at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-                if _counted(execute, call.provider, midnight) + call.highest_cost > MAX_NEURONS_A_DAY:
+                if _neurons_since(execute, midnight) + call.highest_cost > MAX_NEURONS_A_DAY:
                     raise LimitReachedError("This call could pass 75% of today's free Cloudflare limit.")
-            elif _counted(execute, call.provider) + call.highest_cost > self._most_rupees:
-                raise PotEmptyError(f"This call could pass the spending cap of Rs {self._most_rupees:.0f}.")
+            else:
+                self._require_rupees(execute, call.highest_cost)
 
             call_id = execute(
                 "INSERT INTO model_calls (request_hash, provider, model, started_at, cost)"
@@ -656,13 +669,11 @@ class Gateway:
         )
 
 
-def _counted(execute: _Execute, provider: Provider, since: datetime | None = None) -> float:
-    """The cost of the calls made `since` then, or of all."""
-    [(cost,)] = execute(
-        "SELECT coalesce(sum(cost), 0) FROM model_calls WHERE provider = %s AND started_at >= %s",
-        (provider, since or datetime.min.replace(tzinfo=UTC)),
+def _neurons_since(execute: _Execute, moment: datetime) -> float:
+    [(neurons,)] = execute(
+        "SELECT coalesce(sum(cost), 0) FROM model_calls WHERE provider = 'cloudflare' AND started_at >= %s", (moment,)
     ).fetchall()
-    return float(cost)
+    return float(neurons)
 
 
 def live_gateway() -> Gateway:

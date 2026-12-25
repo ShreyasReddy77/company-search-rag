@@ -27,6 +27,7 @@ from conftest import (
     blocks_sent,
     broken_documents,
     eventually,
+    for_the_first,
     held,
     message_reply,
     new_visitor,
@@ -502,6 +503,22 @@ def test_an_empty_pot_has_its_own_message(
     assert (reply.status_code, reply.json()) == (503, POT_IS_EMPTY)
     assert "Retry-After" not in reply.headers
     assert (models.asked, counted(owner)) == ([], [])
+
+
+def test_money_that_an_answer_in_progress_holds_is_not_called_used_up(
+    visitor: Browser, models: FakeModels, fake_time: FakeTime, owner: psycopg.Connection
+) -> None:
+    add_past_call(owner, "aicredits", 48.9, fake_time.now)
+    meanwhile: list[tuple[httpx2.Response, list[int]]] = []
+    models.before_reply = for_the_first(
+        ANSWERING_MODEL, lambda: meanwhile.append((visitor.ask("And now?"), counted(owner)))
+    )
+    assert visitor.ask().status_code == 200
+    [(reply, counted_then)] = meanwhile
+    assert (reply.status_code, reply.json(), reply.headers["Retry-After"]) == (503, BUSY, "10")
+    # Only the one in progress.
+    assert counted_then == [1, 1]
+    assert visitor.ask("And now?").status_code == 200
 
 
 @contextmanager

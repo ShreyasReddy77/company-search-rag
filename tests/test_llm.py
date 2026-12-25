@@ -37,6 +37,7 @@ from company_search.llm import (
     Gateway,
     LimitReachedError,
     ModelUnavailableError,
+    MoneyHeldError,
     NoAnswerError,
     PotEmptyError,
 )
@@ -176,6 +177,32 @@ def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
         list(pool.map(ask, range(8)))
     assert len(models.asked) == 2
     assert sum(costs(owner)) <= llm.SPENDING_CAP_RUPEES
+
+
+def test_only_money_that_calls_in_progress_hold_can_come_back(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
+) -> None:
+    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.3, fake_time.now)
+    refused: list[type[Exception]] = []
+
+    def ask_two_more() -> None:
+        # Rs 0.24 at most, and 1.44.
+        for question in ("Me too?", "x" * 100_000):
+            with pytest.raises(LimitReachedError) as raised:
+                gateway.ask(HAIKU, [{"role": "user", "content": question}])
+            refused.append(raised.type)
+
+    models.before_reply = for_the_first(HAIKU, ask_two_more)
+    gateway.ask(HAIKU, MESSAGES)
+    assert refused == [MoneyHeldError, PotEmptyError]
+    assert len(models.asked) == 1
+    # It cost Rs 0.04 in the end. The next one may be charged in full, and nobody ever tells.
+    models.next = [(500, {})]
+    with pytest.raises(ModelUnavailableError):
+        gateway.ask(HAIKU, [{"role": "user", "content": "Me too?"}])
+    fake_time.now += timedelta(seconds=llm.REQUEST_TIMEOUT_SECONDS)
+    with pytest.raises(PotEmptyError):
+        gateway.ask(HAIKU, [{"role": "user", "content": "And me?"}])
 
 
 @pytest.mark.parametrize(

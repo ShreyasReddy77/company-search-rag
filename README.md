@@ -254,7 +254,8 @@ conversation. With that ID the next question is a follow-up. `GET /api/conversat
   A stopped answer counts too, because it may have been paid for.
 - **The pot:** the live site has its own key with Rs 50, filled once. Before anything is counted, a question is checked against the most its answer could cost;
   when that is no longer there, it gets a message of its own. Only when the money runs out after that check, or when aicredits.in itself says that the key is
-  empty, does the question count although it gets this message.
+  empty, does the question count although it gets this message. A call in progress is counted at the most it can cost. When only such calls are in the way, the
+  message is that the model is busy, and the question can be asked again; it counts only if it had passed the check before.
 - **20 seconds** for all steps together, the database included, then a message, and the question can be asked again. Finding out who asks comes before, and
   saving a finished answer may take a little longer ([`NOTES.md`](NOTES.md)). No database transaction is open while a model is called.
 - **Every question is in the audit log**, also one that a cap refused, except when it is not a valid one (too long, for example).

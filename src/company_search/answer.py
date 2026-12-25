@@ -170,8 +170,8 @@ def answer(employee: SignedInEmployee, gateway: Gateway, question: str, earlier:
 
 
 def require_money(gateway: Gateway, question: str, earlier: Sequence[Earlier]) -> None:
-    """Raises `PotEmptyError` when the dearest answer to this question could cost more than is left. Before the search, so the
-    documents count as the longest there can be."""
+    """Raises a `LimitReachedError` when the dearest answer to this question could cost more than is left. Before the search,
+    so the documents count as the longest there can be."""
     gateway.require_money(ANSWERING_MODEL, _messages("x" * MOST_DOCUMENT_BYTES, question, earlier))
 
 

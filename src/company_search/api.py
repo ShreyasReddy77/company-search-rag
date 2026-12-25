@@ -32,6 +32,7 @@ from company_search.llm import (
     Gateway,
     LimitReachedError,
     ModelUnavailableError,
+    MoneyHeldError,
     PotEmptyError,
 )
 from company_search.request_log import RequestLogRecord, start_request
@@ -338,14 +339,14 @@ def _no_answer(
             return HTTPException(
                 503, "The money for visitors' own questions is used up. No new questions can be answered."
             )
-        case LimitReachedError():
-            return HTTPException(503, "Search is used up for today. Please come back tomorrow.", _until_tomorrow(now))
-        case ModelUnavailableError():
+        case ModelUnavailableError() | MoneyHeldError():
             return HTTPException(
                 503,
                 "The AI model is busy or not working. Please ask again.",
                 {"Retry-After": str(RETRY_SECONDS)},
             )
+        case LimitReachedError():
+            return HTTPException(503, "Search is used up for today. Please come back tomorrow.", _until_tomorrow(now))
 
 
 def _sign_in_unavailable(_: Request, __: SignInUnavailableError) -> JSONResponse:

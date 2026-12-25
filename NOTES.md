@@ -993,5 +993,7 @@ questions, the eleventh refused, then an empty pot. All 39 model calls arrived a
 - **The pot is checked against the most this answer could cost,** with the documents at 1.5 bytes per character. In a sample of 30,000 of the benchmark's documents no passage over 1,000
   characters needed more than 1.24 (`bytes_per_character.py`, same folder). A first question needs about Rs 1; the tenth question after nine long answers about Rs 2.8, because the whole conversation is
   sent along.
+- **Little money left and many at once:** a call in progress is counted at its highest cost, so for a moment the pot looks emptier than it is. When only that is in the way, the
+  visitor reads that the model is busy and can ask again. A call that failed but may have been paid for looks the same for 60 seconds; after that it counts as money that is used up.
 - Nothing ran on Vercel or Neon with this code: not the times, not whether the traces arrive from there, not the warm-up after a real pause.
 - The reply 402 of an empty key comes from the docs of aicredits.in; no key was spent empty.

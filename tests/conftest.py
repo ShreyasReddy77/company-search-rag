@@ -226,8 +226,10 @@ def held(database_url: str, lock: LiteralString) -> Iterator[Callable[[], None]]
 
 
 def add_past_call(owner: psycopg.Connection, provider: str, cost: float, at: datetime) -> None:
+    """One that is over: only a call in progress has no latency yet."""
     owner.execute(
-        "INSERT INTO model_calls (request_hash, provider, model, started_at, cost) VALUES ('past', %s, '', %s, %s)",
+        "INSERT INTO model_calls (request_hash, provider, model, started_at, cost, latency_seconds)"
+        " VALUES ('past', %s, '', %s, %s, 1)",
         (provider, at, cost),
     )
 
