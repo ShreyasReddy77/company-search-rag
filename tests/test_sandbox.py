@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from company_search.access import identify
 from company_search.api import create_app
+from company_search.llm import Gateway
 
 COOKIE = "__Host-visitor"
 
@@ -125,13 +126,17 @@ def test_lock_2_alone_keeps_each_sandbox_to_its_visitor(app_database_url: str) -
 
 
 def test_sandbox_is_ignored_after_24_hours_and_its_rows_go_on_the_next_change(
-    app_database_url: str, auth_origin: str, owner: psycopg.Connection
+    app_database_url: str, auth_origin: str, owner: psycopg.Connection, idle_gateway: Gateway
 ) -> None:
     # The clock starts in the past, because Postgres checks the end of a sandbox against its own real clock.
     now = datetime.now(UTC) - timedelta(hours=25)
-    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, clock=lambda: now)
+    app = create_app(
+        app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway, lambda: now
+    )
     client = new_visitor(app)
-    live = new_visitor(create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET))
+    live = new_visitor(
+        create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
+    )
 
     def saved(document: str) -> int:
         return len(owner.execute("SELECT 1 FROM sandbox_changes WHERE document_id = %s", (document,)).fetchall())
@@ -150,10 +155,12 @@ def test_sandbox_is_ignored_after_24_hours_and_its_rows_go_on_the_next_change(
 
 
 def test_removal_holds_until_the_cookie_ends_when_the_database_clock_is_ahead(
-    app_database_url: str, auth_origin: str
+    app_database_url: str, auth_origin: str, idle_gateway: Gateway
 ) -> None:
     now = datetime.now(UTC) - timedelta(hours=24, minutes=1)
-    app = create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, clock=lambda: now)
+    app = create_app(
+        app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway, lambda: now
+    )
     client = new_visitor(app)
     # The sandbox is over by the database's clock, but the cookie is still good by ours.
     now += timedelta(hours=23, minutes=59)
@@ -200,9 +207,11 @@ def test_visitor_cookie_never_signs_anyone_in(client: TestClient, auth_origin: s
     assert status(client, auth_origin, "sales", "GET /documents/salary_page") == 404
 
 
-def test_app_refuses_to_start_with_a_short_cookie_secret(app_database_url: str, auth_origin: str) -> None:
+def test_app_refuses_to_start_with_a_short_cookie_secret(
+    app_database_url: str, auth_origin: str, idle_gateway: Gateway
+) -> None:
     with pytest.raises(ValueError, match="32 bytes"):
-        create_app(app_database_url, auth_origin, "", SIGN_IN_SECRET)
+        create_app(app_database_url, auth_origin, "", SIGN_IN_SECRET, idle_gateway)
 
 
 @pytest.mark.usefixtures("locks")

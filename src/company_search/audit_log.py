@@ -1,4 +1,4 @@
-"""The audit log: one entry for every document opened, removed, restored or deleted, and for every refusal."""
+"""The audit log: one entry for every document opened, removed, restored or deleted, for every refusal, and for every question."""
 
 from datetime import datetime
 from typing import Literal
@@ -10,7 +10,9 @@ from company_search.access import SignedInEmployee
 
 LISTED_ENTRIES = 100
 
-Action = Literal["open", "remove", "restore", "delete"]
+Action = Literal["open", "remove", "restore", "delete", "ask"]
+# not_found: a hidden document and a missing one alike, and a question without a readable answer.
+AuditOutcome = Literal["done", "not_found", "no_answer"]
 
 
 class AuditEntry(BaseModel):
@@ -19,23 +21,18 @@ class AuditEntry(BaseModel):
     employee_id: str
     action: Action
     document_ids: list[str]
-    outcome: Literal["done", "not_found"]
+    outcome: AuditOutcome
 
 
-def record(employee: SignedInEmployee, request_id: str, action: Action, document_id: str, *, found: bool) -> None:
-    """`found` is false for a hidden document and a missing one alike: lock 2 hides the difference from us too."""
+def record(
+    employee: SignedInEmployee, request_id: str, action: Action, document_ids: list[str], outcome: AuditOutcome
+) -> None:
+    """For a question, `document_ids` are those its answer could come from, and none without an answer."""
     # shortcut: old entries are never removed, add a clean-up if the table nears the free database's size.
     employee.connection.execute(
         "INSERT INTO audit_log (request_id, employee_id, visitor_id, action, document_ids, outcome)"
         " VALUES (%s, %s, %s, %s, %s, %s)",
-        (
-            request_id,
-            employee.employee_id,
-            employee.visitor.id,
-            action,
-            [document_id],
-            "done" if found else "not_found",
-        ),
+        (request_id, employee.employee_id, employee.visitor.id, action, document_ids, outcome),
     )
 
 

@@ -15,6 +15,7 @@ from conftest import (
     READERS,
     SIGN_IN_SECRET,
     TEST_KEY,
+    FakeModels,
     KeyServer,
     broken_documents,
     claims,
@@ -26,6 +27,8 @@ from fastapi.testclient import TestClient
 
 from company_search.access import identify
 from company_search.api import create_app
+from company_search.llm import Gateway
+from company_search.passages import embed_passages, fill_passages
 
 # Every endpoint, with the documents it works on for each employee. An endpoint missing here fails the first test.
 PERMISSIONS = {
@@ -34,12 +37,17 @@ PERMISSIONS = {
     "DELETE /documents/{document_id}/access": READERS,
     "PUT /documents/{document_id}/access": READERS,
     "GET /audit-log": {"no document": EMPLOYEES},
+    # Which documents an answer may come from.
+    "POST /ask": READERS,
+    "GET /conversations/{conversation_id}": READERS,
 }
 # For visitors who are not signed in yet: tested in test_sign_in.py.
 BEFORE_SIGN_IN = {"GET /cast", "POST /sign-in", "POST /sign-in/{role}"}
+ASKING = ["POST /ask", "GET /conversations/{conversation_id}"]
 CASES = [
     (endpoint, employee, document, employee in readers)
     for endpoint, documents in PERMISSIONS.items()
+    if endpoint not in ASKING
     for document, readers in documents.items()
     for employee in EMPLOYEES
 ]
@@ -63,6 +71,30 @@ def test_every_endpoint_and_employee_gets_what_the_table_says(
     assert reply.status_code == ((200 if method == "GET" else 204) if allowed else 404)
     assert ("Title of" in reply.text) == (allowed and endpoint == "GET /documents/{document_id}")
     assert reply.headers["Cache-Control"] == "private, no-store"
+
+
+@pytest.mark.usefixtures("locks")
+@pytest.mark.parametrize("employee", EMPLOYEES)
+def test_asking_gives_each_employee_what_the_table_says(
+    client: TestClient,
+    auth_origin: str,
+    owner: psycopg.Connection,
+    gateway: Gateway,
+    models: FakeModels,
+    employee: str,
+) -> None:
+    fill_passages(owner)
+    embed_passages(owner, gateway)
+    # Cites whatever it is given.
+    models.chat = lambda asked: " ".join(f"[D{number}]" for number in range(1, 7))
+    headers = signed_in(auth_origin, employee)
+    first = client.post("/ask", json={"question": "What is in the text?"}, headers=headers)
+    path = f"/conversations/{first.json()['conversation_id']}"
+    for endpoint, reply in zip(ASKING, (first, client.get(path, headers=headers)), strict=True):
+        assert reply.status_code == 200
+        readable = {document for document, readers in PERMISSIONS[endpoint].items() if employee in readers}
+        assert {document for document in READERS if document in reply.text} == readable
+        assert reply.headers["Cache-Control"] == "private, no-store"
 
 
 @pytest.mark.parametrize("employee", EMPLOYEES)
@@ -172,19 +204,19 @@ def test_app_role_cannot_bypass_or_change_access(app_database_url: str) -> None:
 
 
 @pytest.mark.usefixtures("owner")
-def test_app_refuses_to_start_as_the_owner(database_url: str, auth_origin: str) -> None:
+def test_app_refuses_to_start_as_the_owner(database_url: str, auth_origin: str, idle_gateway: Gateway) -> None:
     with pytest.raises(RuntimeError, match="row level security"):
-        create_app(database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET)
+        create_app(database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
 
 
 @pytest.mark.parametrize("table", PROTECTED_TABLES)
 def test_app_refuses_to_start_when_a_table_has_no_lock_2(
-    app_database_url: str, auth_origin: str, owner: psycopg.Connection, table: str
+    app_database_url: str, auth_origin: str, owner: psycopg.Connection, idle_gateway: Gateway, table: str
 ) -> None:
     owner.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
     try:
         with pytest.raises(RuntimeError, match="row level security"):
-            create_app(app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET)
+            create_app(app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
     finally:
         owner.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
 
@@ -212,7 +244,7 @@ def test_errors_share_one_format(client: TestClient, auth_origin: str, owner: ps
 
 
 @pytest.mark.parametrize("keys", [None, b"<html>Down</html>", b"null", b'{"keys": []}'])
-def test_sign_in_outage_is_503_not_401(app_database_url: str, keys: bytes | None) -> None:
+def test_sign_in_outage_is_503_not_401(app_database_url: str, idle_gateway: Gateway, keys: bytes | None) -> None:
     """`None` = nothing answers; the rest are answers that hold no key."""
 
     class BrokenKeyServer(KeyServer):
@@ -227,7 +259,9 @@ def test_sign_in_outage_is_503_not_401(app_database_url: str, keys: bytes | None
         else:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         origin = f"http://127.0.0.1:{server.server_port}"
-        client = TestClient(create_app(app_database_url, f"{origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET))
+        client = TestClient(
+            create_app(app_database_url, f"{origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
+        )
         reply = client.get("/documents/handbook", headers=signed_in(origin, "people"))
         if keys is not None:
             server.shutdown()

@@ -30,6 +30,9 @@ from company_search.database import migrate
 from company_search.llm import Gateway
 from company_search.visitor import Visitor
 
+# No test reaches a real provider, not even one that forgets the `models` below.
+llm.CLOUDFLARE_URL = llm.AICREDITS_URL = "http://127.0.0.1:1"
+
 # The throwaway Postgres from README.md; CI sets its own.
 SERVER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:54329")
 
@@ -141,8 +144,16 @@ def gateway_database_url(owner: psycopg.Connection, database_url: str) -> str:
 
 
 @pytest.fixture(scope="module")
-def app(app_database_url: str, auth_origin: str) -> FastAPI:
-    return create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET)
+def idle_gateway(gateway_database_url: str) -> Gateway:
+    """For an app that is asked nothing, or only together with `models`. On the real clock, and without traces."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+        return Gateway(gateway_database_url, "test-account", "cloudflare key", "aicredits key")
+
+
+@pytest.fixture(scope="module")
+def app(app_database_url: str, auth_origin: str, idle_gateway: Gateway) -> FastAPI:
+    return create_app(app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
 
 
 def new_visitor(app: FastAPI) -> TestClient:
@@ -259,6 +270,8 @@ class FakeModels:
     def __init__(self) -> None:
         self._asked: list[tuple[str, dict[str, Any]]] = []
         self.traces: list[dict[str, Any]] = []
+        # Which keys the requests came with.
+        self.keys: set[str] = set()
         # What to do with the next requests: an HTTP status and body, "drop" the connection, or None to answer normally.
         self.next: list[tuple[int, Any] | str | None] = []
         # What a chat model writes, given the request: its text, or a whole reply.
@@ -354,6 +367,7 @@ def models(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeModels]:
     class ModelServer(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            fake.keys.add(self.headers["Authorization"])
             reply = fake.reply(self.path, body)
             if self.path.endswith("/messages") and self.headers["anthropic-version"] != "2023-06-01":
                 reply = 400, {}

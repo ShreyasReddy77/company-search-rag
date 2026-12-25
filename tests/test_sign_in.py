@@ -31,6 +31,7 @@ from psycopg.conninfo import make_conninfo
 
 from company_search import sign_in
 from company_search.api import create_app
+from company_search.llm import Gateway
 from company_search.prepare_site import prepare_site
 
 SESSION_COOKIE = "__Secure-neon-auth.session_token"
@@ -122,13 +123,17 @@ def run_script(neon: FakeNeonAuth, database_url: str, app_database_url: str) -> 
 
 @pytest.fixture(scope="module")
 def prepared_app(
-    running_neon: FakeNeonAuth, owner: psycopg.Connection, database_url: str, app_database_url: str
+    running_neon: FakeNeonAuth,
+    owner: psycopg.Connection,
+    database_url: str,
+    app_database_url: str,
+    idle_gateway: Gateway,
 ) -> FastAPI:
     """The app after the script has made the five accounts."""
     owner.execute("UPDATE employees SET auth_user_id = NULL")
     with pytest.raises(SystemExit, match="sign-up is still open"):
         run_script(running_neon, database_url, app_database_url)
-    return create_app(app_database_url, running_neon.url, COOKIE_SECRET, SIGN_IN_SECRET)
+    return create_app(app_database_url, running_neon.url, COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
 
 
 @pytest.fixture
@@ -404,10 +409,17 @@ def test_every_reply_has_security_headers(client: TestClient, owner: psycopg.Con
 
 @pytest.mark.usefixtures("prepared_app")
 def test_a_missing_setting_stops_startup_with_its_name(
-    monkeypatch: pytest.MonkeyPatch, app_database_url: str, running_neon: FakeNeonAuth
+    monkeypatch: pytest.MonkeyPatch, app_database_url: str, gateway_database_url: str, running_neon: FakeNeonAuth
 ) -> None:
     settings = {
         "APP_DATABASE_URL": app_database_url,
+        "GATEWAY_DATABASE_URL": gateway_database_url,
+        "CLOUDFLARE_ACCOUNT_ID": "test-account",
+        "CLOUDFLARE_API_TOKEN": "cloudflare key",
+        "AICREDITS_LIVE_API_KEY": "aicredits key",
+        "LANGFUSE_PUBLIC_KEY": "public",
+        "LANGFUSE_SECRET_KEY": "secret",
+        "LANGFUSE_BASE_URL": "http://127.0.0.1:1",
         "NEON_AUTH_BASE_URL": running_neon.url,
         "COOKIE_SECRET": COOKIE_SECRET,
         "SIGN_IN_SECRET": SIGN_IN_SECRET,

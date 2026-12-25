@@ -1,9 +1,10 @@
 """The HTTP API: works out who is asking, then answers only from what they may read."""
 
 import logging
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated
+from uuid import uuid4
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
@@ -11,14 +12,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg.rows import class_row
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from company_search import access, audit_log
 from company_search.access import SignedInEmployee, identify, require_lock_2
-from company_search.audit_log import Action, AuditEntry
+from company_search.answer import Earlier, answer_in_time
+from company_search.audit_log import Action, AuditEntry, AuditOutcome
 from company_search.benchmark import Source
+from company_search.caps import CapReachedError, count_answer, seconds_until_tomorrow
+from company_search.conversations import AnsweredQuestion, add_question, read_conversation
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
+from company_search.llm import AnswerStoppedError, Gateway, LimitReachedError, ModelUnavailableError, PotEmptyError
 from company_search.request_log import RequestLogRecord, start_request
 from company_search.sign_in import CastMember, MemberRole, SignIn, TooManyAttemptsError, WrongPasswordError
 from company_search.visitor import VisitorCookie
@@ -36,11 +42,20 @@ SECURITY_HEADERS = {
 # The longest in the dataset is 37 (`SELECT max(length(id)) FROM documents`). A refused ID is saved in the audit log, so it can't be any length.
 MAX_DOCUMENT_ID_LENGTH = 100
 
+CONVERSATION_NOT_FOUND = "Conversation not found."
+
 MAX_LOGIN_LENGTH = 200
 # Neon Auth's limit was over after 9 seconds when we tried it (docs/RESEARCH.md).
 SIGN_IN_RETRY_SECONDS = 10
 
+# The longest practice question has 412.
+MAX_QUESTION_LENGTH = 500
+# About when a busy model is worth another try.
+ASK_RETRY_SECONDS = 10
+
 DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
+# `uuid4().hex`
+CONVERSATION_ID = r"^[0-9a-f]{32}$"
 
 
 class OpenedDocument(BaseModel):
@@ -61,6 +76,25 @@ class SignedIn(BaseModel):
     token: str
 
 
+class Question(BaseModel):
+    # Postgres can't keep a NUL.
+    question: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH, pattern=r"^[^\x00]*$"),
+    ]
+    # None starts a conversation.
+    conversation_id: str | None = Field(default=None, pattern=CONVERSATION_ID)
+
+
+class AskReply(AnsweredQuestion):
+    conversation_id: str
+
+
+class Conversation(BaseModel):
+    conversation_id: str
+    questions: Sequence[AnsweredQuestion]
+
+
 def _real_clock() -> datetime:
     return datetime.now(UTC)
 
@@ -70,11 +104,13 @@ def create_app(
     auth_base_url: str,
     cookie_secret: str,
     sign_in_secret: str,
+    gateway: Gateway,
     clock: Callable[[], datetime] = _real_clock,
 ) -> FastAPI:
-    """`database_url` must log in as the limited role; the app refuses to start otherwise."""
+    """`database_url` must log in as the limited role, and `gateway` as its own; the app refuses to start otherwise."""
     with psycopg.connect(database_url) as connection:
         require_lock_2(connection)
+    gateway.require_limited_role()
     tokens = TokenVerifier(auth_base_url)
     cookie = VisitorCookie(cookie_secret, clock)
     sign_in = SignIn(database_url, auth_base_url, sign_in_secret, clock)
@@ -126,6 +162,8 @@ def create_app(
             log.exception("The request failed.")
             response = _error(500, "Something went wrong.")
         response.headers.update(SECURITY_HEADERS)
+        # Runs after the reply is sent, but the request ends only after it, which is what Vercel waits for.
+        response.background = BackgroundTask(gateway.finish_traces)
         if returning_visitor is None:
             cookie.give(response, request.state.visitor)
         return response
@@ -157,7 +195,8 @@ def create_app(
 
     def finish(request: Request, employee: SignedInEmployee, action: Action, document_id: str, *, found: bool) -> None:
         """Save the change with its audit entry, then refuse what was not found."""
-        audit_log.record(employee, request.state.request_id, action, document_id, found=found)
+        outcome: AuditOutcome = "done" if found else "not_found"
+        audit_log.record(employee, request.state.request_id, action, [document_id], outcome)
         # Now, because the refusal below undoes whatever is not saved yet.
         employee.connection.commit()
         if not found:
@@ -186,6 +225,49 @@ def create_app(
     def restore_access(request: Request, document_id: DocumentId, employee: Employee) -> None:
         finish(request, employee, "restore", document_id, found=access.restore_access(employee, document_id))
 
+    @app.post("/ask")
+    def ask(request: Request, asked: Question, employee: Employee) -> AskReply:
+        request_id = request.state.request_id
+        conversation_id = asked.conversation_id or uuid4().hex
+        earlier = read_conversation(employee, conversation_id)
+        if asked.conversation_id and not earlier:
+            raise HTTPException(404, CONVERSATION_NOT_FOUND)
+        # From here on every look at the database is a transaction of its own: none may be open while a model is called.
+        employee.connection.commit()
+        try:
+            gateway.require_money()
+            with employee.transaction():
+                count_answer(employee.connection, employee.visitor.id, clock())
+            shown = [Earlier(one.question, one.text if one.outcome == "answered" else None) for one in earlier]
+            given = answer_in_time(employee, gateway, asked.question, shown)
+        except CapReachedError as error:
+            raise HTTPException(429, str(error), _until_tomorrow(clock())) from error
+        except (AnswerStoppedError, LimitReachedError, ModelUnavailableError) as error:
+            # Its message never holds a question or a reply.
+            log.warning("No answer: %s", error)
+            refusal = _no_answer(error, clock())
+        else:
+            if given.outcome != "no_answer":
+                with employee.transaction():
+                    saved = add_question(employee, conversation_id, asked.question, given, earlier)
+                    outcome: AuditOutcome = "done" if saved.outcome == "answered" else "not_found"
+                    audit_log.record(employee, request_id, "ask", saved.used_document_ids, outcome)
+                return AskReply(conversation_id=conversation_id, **dict(saved))
+            # No `Retry-After`: the saved reply would come again.
+            refusal = HTTPException(503, "The AI model gave no whole answer. Please ask in other words.")
+        with employee.transaction():
+            audit_log.record(employee, request_id, "ask", [], "no_answer")
+        raise refusal
+
+    @app.get("/conversations/{conversation_id}")
+    def show_conversation(
+        conversation_id: Annotated[str, Path(pattern=CONVERSATION_ID)], employee: Employee
+    ) -> Conversation:
+        questions = read_conversation(employee, conversation_id)
+        if not questions:
+            raise HTTPException(404, CONVERSATION_NOT_FOUND)
+        return Conversation(conversation_id=conversation_id, questions=questions)
+
     @app.get("/audit-log")
     def list_audit_log(employee: Employee) -> list[AuditEntry]:
         return audit_log.newest_entries(employee)
@@ -203,6 +285,29 @@ def _error(status: int, message: str, headers: Mapping[str, str] | None = None) 
 
 def _http_error(_: Request, error: StarletteHTTPException) -> JSONResponse:
     return _error(error.status_code, error.detail, error.headers)
+
+
+def _until_tomorrow(now: datetime) -> dict[str, str]:
+    return {"Retry-After": str(seconds_until_tomorrow(now))}
+
+
+def _no_answer(error: AnswerStoppedError | LimitReachedError | ModelUnavailableError, now: datetime) -> HTTPException:
+    """With `Retry-After` the same question can be asked again, without it that does not help."""
+    match error:
+        case AnswerStoppedError():
+            return HTTPException(503, str(error), {"Retry-After": str(ASK_RETRY_SECONDS)})
+        case PotEmptyError():
+            return HTTPException(
+                503, "The money for visitors' own questions is used up. No new questions can be answered."
+            )
+        case LimitReachedError():
+            return HTTPException(503, "Search is used up for today. Please come back tomorrow.", _until_tomorrow(now))
+        case ModelUnavailableError():
+            return HTTPException(
+                503,
+                "The AI model is busy or not working. Please ask again.",
+                {"Retry-After": str(ASK_RETRY_SECONDS)},
+            )
 
 
 def _sign_in_unavailable(_: Request, __: SignInUnavailableError) -> JSONResponse:

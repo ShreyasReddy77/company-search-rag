@@ -3,7 +3,7 @@ model writes and what is shown. The prompt-only version goes through the same `w
 
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from html import escape
 from typing import Literal
@@ -48,6 +48,13 @@ which.
 - If the documents do not answer the question, reply with exactly NOT FOUND and nothing else, also when they hold \
 something similar: do not describe the closest match. If they answer a part of the question, give that part and do \
 not write the words NOT FOUND."""
+
+# Stands before a follow-up. The earlier questions and answers follow, then the new question.
+CONVERSATION = """\
+The conversation so far, only to understand what the new question means. State nothing from it that the documents do not \
+say.
+
+"""
 
 NAME = re.compile(r"\bD\d+\b")
 # [D2], and also [D2, D5], or a name without brackets.
@@ -129,6 +136,15 @@ def _allowed_address(found: re.Match[str]) -> str:
     return address if is_whole and (COMPANY_ADDRESS.fullmatch(address) or BARE_ADDRESS.fullmatch(address)) else ""
 
 
+@dataclass(frozen=True)
+class Earlier:
+    """A question asked before in the same conversation."""
+
+    question: str
+    # None when nothing was found, or when the employee may no longer read what the answer used.
+    text: str | None
+
+
 # no_answer: the model's text was missing or cut off, or the model refused.
 Outcome = Literal["answered", "not_found", "no_answer"]
 
@@ -146,15 +162,19 @@ class Answer:
     rupees: float = 0
 
 
-def answer(employee: SignedInEmployee, gateway: Gateway, question: str) -> Answer:
-    return write_answer(gateway, question, search(employee, gateway, question))
+def answer(employee: SignedInEmployee, gateway: Gateway, question: str, earlier: Sequence[Earlier] = ()) -> Answer:
+    # A follow-up such as "Who asked for that?" finds nothing without the question before it.
+    searched = "\n".join([*(one.question for one in earlier[-1:]), question])
+    return write_answer(gateway, question, search(employee, gateway, searched), earlier=earlier)
 
 
-def answer_in_time(employee: SignedInEmployee, gateway: Gateway, question: str) -> Answer:
+def answer_in_time(
+    employee: SignedInEmployee, gateway: Gateway, question: str, earlier: Sequence[Earlier] = ()
+) -> Answer:
     """The same for a visitor who waits: raises `AnswerStoppedError` after `ANSWER_LIMIT_SECONDS`."""
     # Postgres itself counts the seconds of a query, so nothing here ends the wait for a server that no longer answers at all.
     try:
-        return answer(employee, gateway.for_one_answer(ANSWER_LIMIT_SECONDS), question)
+        return answer(employee, gateway.for_one_answer(ANSWER_LIMIT_SECONDS), question, earlier)
     except QueryCanceled:
         raise AnswerStoppedError(ANSWER_LIMIT_SECONDS) from None
 
@@ -165,6 +185,7 @@ def write_answer(
     passages: list[Passage],
     access_rules: str = "",
     readers: dict[str, str] | None = None,
+    earlier: Sequence[Earlier] = (),
 ) -> Answer:
     """`access_rules` and `readers`, one text per document, are only for the prompt-only version."""
     if not passages:
@@ -175,7 +196,7 @@ def write_answer(
     messages = [
         {"role": "system", "content": PROMPT + access_rules},
         {"role": "user", "content": "\n\n".join(documents)},
-        {"role": "user", "content": question + ANSWER_RULES},
+        {"role": "user", "content": _conversation(earlier) + question + ANSWER_RULES},
     ]
     try:
         reply, is_whole = gateway.ask(ANSWERING_MODEL, messages), True
@@ -190,6 +211,19 @@ def write_answer(
     if text.startswith("NOT FOUND") or not cited_document_ids:
         return Answer("not_found", FIXED_REPLY, [], *used)
     return Answer("answered", text, cited_document_ids, *used)
+
+
+def _conversation(earlier: Sequence[Earlier]) -> str:
+    """What stands before the new question. Nothing for the first one."""
+    if not earlier:
+        return ""
+    lines = []
+    for one in earlier:
+        lines.append(f"Earlier question: {one.question}\n")
+        if one.text is not None:
+            # In the new answer D2 is another document, so a number that is copied would be a false citation.
+            lines.append(f"Earlier answer: {escape_tags(CITATION.sub('', one.text))}\n")
+    return f"{CONVERSATION}{''.join(lines)}\nNew question: "
 
 
 def _by_document(passages: list[Passage]) -> dict[str, list[Passage]]:
