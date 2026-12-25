@@ -39,6 +39,9 @@ const WATERLINE = 0.565;
 const DIVE_SCREENS = 1.35;
 const QUESTION_FROM = 0.74;
 const QUESTION_FULL = 0.94;
+// Later on a phone, where the lights pass the text on their way to the clouds.
+const PHONE_QUESTION_FROM = 0.88;
+const PHONE_QUESTION_FULL = 0.99;
 const MOST_PIXELS_PER_PIXEL = 1.5;
 const START_TIME = 7;
 // Long enough that the dive arrives in time on a device that draws only a few pictures a second.
@@ -164,7 +167,9 @@ export function startSea(parts: Parts): Sea | null {
     gathered[0] = closer(gathered[0], 1, seconds * 2);
     gathered[1] = closer(gathered[1], 1, seconds * 2);
     if (!isStill) time += seconds;
-    const visible = Math.min(1, Math.max(0, (depth - QUESTION_FROM) / (QUESTION_FULL - QUESTION_FROM)));
+    const [from, full] =
+      width <= PHONE_WIDTH ? [PHONE_QUESTION_FROM, PHONE_QUESTION_FULL] : [QUESTION_FROM, QUESTION_FULL];
+    const visible = Math.min(1, Math.max(0, (depth - from) / (full - from)));
     deep.style.opacity = String(visible);
     deep.style.pointerEvents = visible > 0 ? "auto" : "none";
     drawPicture();
