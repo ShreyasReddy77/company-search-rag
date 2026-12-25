@@ -73,4 +73,4 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Light** | One document that an employee may read now, on the main screen. The gold one is cited in the answer. | Laura Bennett has 907 lights, one of them gold. |
 | **Dive** | Scrolling from the bright sky to the dark water, where the question is answered. | - |
 | **Waterline** | The name of the site. The repo and the package stay Company Search. | - |
-| **Column** | One employee's side of the page, with its own token. | Laura Bennett on the left, Connor O'Brien on the right. |
+| **Column** | One employee's side of the page, with its own token and its own conversation. | Laura Bennett on the left, Connor O'Brien on the right. |

@@ -264,3 +264,19 @@ A real phone, Safari and Firefox, a screen reader, the live site, Neon's time fo
 - **An opened document** is in a panel already, because the sources under the answer need it. "Ask it live" works too.
 - **`_setup_hash`** became `setup_hash`, and `asking_as` gives each question a new sandbox (C23).
 - **The shorter wording stays.** Its first round read badly, because of a removal that the trial had left in the local database, not because of the wording.
+
+## Step 2, as built (25 Dec)
+
+- **`conversations.ts`** (not in the plan's table) holds who the two employees are and what they were asked. Because it is one place, another choice can't keep an old conversation. **`reply.tsx`** shows
+  one reply in all its states, for the opening question and for own ones.
+- **"Ask again" stands only under the last question.** Asked again after a later one, it would land behind that one in the conversation.
+- **"The question at the top still works."** stands there only while that employee's saved answer is really on the page. It also follows "Please ask in other words.": the API sends that and "the pot is empty"
+  alike, a 503 without `Retry-After`.
+- **"Conversation not found."** has the button "New conversation" in its column.
+- **A call without any reply ends after 40 seconds** as "The site can't be reached."; before, a lost connection could have left "Ask both" off for minutes.
+- **Added on the screen:** "It is asked as Laura Bennett and as Connor O'Brien." above the box, because on a phone the names are out of sight there; "Ask a follow-up" under the last answer, which leads back to the
+  box; "500 characters at most." when the box is full.
+- **The example in the box** is practice question qst_0435: Connor may read its documents and Laura may not, the other way round from the opening question.
+- **Reduced motion:** the picture of the deep water fades out at its lower edge, because the box follows on plain dark water.
+- **Not in a test:** new browsers return a promise from `scrollIntoView`, and an effect that passed it on to React broke the whole page at the second question. Only the browser showed it. #11's browser test
+  should ask two questions in a row.

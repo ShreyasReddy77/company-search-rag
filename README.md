@@ -3,7 +3,7 @@
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and the first screen
-of the page, called Waterline (not live yet). It has no question box yet, so asking works only through the API for now. A pilot of 50 questions ran, and its rule says stop; ten
+of the page, called Waterline, with a box for your own question (not live yet). A pilot of 50 questions ran, and its rule says stop; ten
 attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data
@@ -181,6 +181,8 @@ uv run --env-file .env python -m company_search.starter_answers make
 uv run --env-file .env python -m company_search.starter_answers load
 ```
 
+- **Your own question** goes to both employees, each with their own token and in a conversation of their own ([`conversations.ts`](web/app/conversations.ts)). A
+  follow-up goes on in both. Choosing another employee starts new conversations for both.
 - **A saved answer is shown only while** every document it used is readable for the employee and the one taken away is not. The query checks it, and
   Postgres checks it again.
 - **The water** is drawn with WebGL 2, without a package. With reduced motion there are two still pictures, without WebGL 2 plain colours.
