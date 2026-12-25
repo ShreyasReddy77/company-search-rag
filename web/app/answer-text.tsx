@@ -1,0 +1,72 @@
+import type { ReactNode } from "react";
+import type { Citation, Source } from "./api";
+
+export const SOURCE_NAMES: Record<Source, string> = {
+  confluence: "Confluence",
+  fireflies: "Meeting notes",
+  github: "GitHub",
+  gmail: "Email",
+  google_drive: "Google Drive",
+  hubspot: "HubSpot",
+  jira: "Jira",
+  linear: "Linear",
+  slack: "Chat",
+};
+
+// The word before a citation, one or more like [D2] or [D2, D5], and the punctuation after them.
+const CITED = /(\S{0,30}?)((?: ?\[D\d+(?:[,; ]+D\d+)*\])+)([.,;:!?)]*)/g;
+// The space in "+1 (415)" or "2/23 14:30".
+const SPACE_IN_A_NUMBER = /(?<=[\d)]) (?=[\d(])/g;
+
+const inOnePiece = (text: string) => text.replace(SPACE_IN_A_NUMBER, "\u00a0");
+
+/** The answer as plain text. The name of a cited document becomes a button that opens it; nothing else is ever more than text. */
+export function AnswerText({
+  text,
+  citations,
+  onOpen,
+}: {
+  text: string;
+  citations: Citation[];
+  onOpen: (cited: Citation) => void;
+}) {
+  const byName = new Map(citations.map((cited) => [cited.name, cited]));
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const found of text.matchAll(CITED)) {
+    const [whole, word, names, after] = found as unknown as [string, string, string, string];
+    parts.push(inOnePiece(text.slice(end, found.index)));
+    end = found.index + whole.length;
+    // Together on one line, or a citation could stand alone on the last one.
+    parts.push(
+      <span key={found.index} className="together">
+        {word}
+        {(names.match(/D\d+/g) ?? []).map((name, place) => {
+          const cited = byName.get(name);
+          if (!cited) return ` [${name}]`;
+          return (
+            <button
+              key={place}
+              type="button"
+              className="citation"
+              aria-label={`Source ${name.slice(1)}: ${cited.title}`}
+              onClick={() => onOpen(cited)}
+            >
+              {name.slice(1)}
+            </button>
+          );
+        })}
+        {after}
+      </span>,
+    );
+  }
+  parts.push(inOnePiece(text.slice(end)));
+  if (end === 0) return <p className="answer-text">{parts}</p>;
+  // Up to the first citation: what the gold light says.
+  return (
+    <p className="answer-text">
+      <span className="first-statement">{parts.slice(0, 2)}</span>
+      {parts.slice(2)}
+    </p>
+  );
+}

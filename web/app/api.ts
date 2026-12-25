@@ -1,13 +1,31 @@
-/** Calls our API. Every failure becomes an `ApiError` with a message to show. */
+/** Calls our API. Hides the visitor cookie, the sign-ins and their tokens. Every failure becomes an `ApiError` with a message to show. */
 
-export type CastMember = { role: string; name: string; title: string; sign_in_address: string };
-export type OpenedDocument = { id: string; source: string; title: string; content: string };
+export type MemberRole = "engineer" | "sales" | "people" | "finance" | "contractor";
+export type CastMember = { role: MemberRole; name: string; title: string };
+export type Source =
+  | "confluence"
+  | "fireflies"
+  | "github"
+  | "gmail"
+  | "google_drive"
+  | "hubspot"
+  | "jira"
+  | "linear"
+  | "slack";
+export type Citation = { name: string; document_id: string; title: string; source: Source };
+export type Answer = { question: string; outcome: "answered" | "not_found"; text: string; citations: Citation[] };
+export type OpenedDocument = { id: string; source: Source; title: string; content: string };
+
+// The API gives 10 seconds when a model or the database is busy, and the hours until midnight when a cap is reached.
+const LONGEST_WAIT_SECONDS = 60;
 
 export class ApiError extends Error {
   constructor(
     message: string,
     /** 0 when no reply came. */
     readonly status: number,
+    /** Whether the same call can work in a moment. */
+    readonly canAskAgain: boolean,
   ) {
     super(message);
   }
@@ -18,27 +36,73 @@ async function call<Reply>(path: string, init?: RequestInit): Promise<Reply> {
   try {
     response = await fetch(`/api${path}`, init);
   } catch {
-    throw new ApiError("The site can't be reached. Try again.", 0);
+    throw new ApiError("The site can't be reached. Try again.", 0, true);
   }
   // Not JSON when the server in front of the API replies instead of it.
   const body: unknown = await response.json().catch(() => null);
   if (response.ok && body !== null) return body as Reply;
-  const message = (body as { error?: string } | null)?.error ?? "Something went wrong. Try again.";
-  throw new ApiError(message, response.status);
+  const message = (body as { error?: string } | null)?.error;
+  if (message === undefined) throw new ApiError("Something went wrong. Try again.", response.status, true);
+  const wait = response.headers.get("Retry-After");
+  throw new ApiError(message, response.status, wait !== null && Number(wait) <= LONGEST_WAIT_SECONDS);
 }
 
-export const listCast = () => call<CastMember[]>("/cast");
+/** Keeps the promise until it fails, so that the next one who asks tries again. */
+function keep<Key, Value>(kept: Map<Key, Promise<Value>>, key: Key, start: () => Promise<Value>): Promise<Value> {
+  const before = kept.get(key);
+  if (before) return before;
+  const started = start();
+  kept.set(key, started);
+  started.catch(() => forget(kept, key, started));
+  return started;
+}
 
-export const signInWithOneClick = (role: string) => call<{ token: string }>(`/sign-in/${role}`, { method: "POST" });
+function forget<Key, Value>(kept: Map<Key, Promise<Value>>, key: Key, failed: Promise<Value>) {
+  if (kept.get(key) === failed) kept.delete(key);
+}
 
-export const signInWithPassword = (email: string, password: string) =>
-  call<{ token: string }>("/sign-in", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-  });
+const cast = new Map<"cast", Promise<CastMember[]>>();
+// In memory only, so a reload signs out.
+const tokens = new Map<MemberRole, Promise<string>>();
 
-export const openDocument = (token: string, documentId: string) =>
-  call<OpenedDocument>(`/documents/${encodeURIComponent(documentId)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+/** Always the first request: its reply brings the visitor cookie. Two first requests at once would be two visitors, each with a
+ * sandbox of their own, so every other call waits for this one. */
+export const listCast = () => keep(cast, "cast", () => call<CastMember[]>("/cast"));
+
+/** The calls of one signed-in employee, each with that employee's own token. */
+export function asEmployee(role: MemberRole) {
+  const signIn = () =>
+    keep(tokens, role, async () => (await call<{ token: string }>(`/sign-in/${role}`, { method: "POST" })).token);
+
+  async function signedIn<Reply>(path: string, init?: RequestInit): Promise<Reply> {
+    await listCast();
+    const withToken = async (token: Promise<string>) =>
+      call<Reply>(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${await token}` } });
+    const token = signIn();
+    try {
+      return await withToken(token);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      // It can have had only 5 minutes left.
+      forget(tokens, role, token);
+      return withToken(signIn());
+    }
+  }
+
+  return {
+    countDocuments: async () => (await signedIn<{ count: number }>("/readable-documents")).count,
+    /** Null when no saved answer fits what this employee may read now. */
+    starterAnswer: (questionId: string) =>
+      signedIn<Answer>(`/starter-answers/${questionId}`).catch((error: ApiError) => {
+        if (error.status === 404) return null;
+        throw error;
+      }),
+    ask: (question: string) =>
+      signedIn<Answer>("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      }),
+    openDocument: (documentId: string) => signedIn<OpenedDocument>(`/documents/${encodeURIComponent(documentId)}`),
+  };
+}

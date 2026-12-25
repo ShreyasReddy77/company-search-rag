@@ -9,7 +9,8 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --import ./test/tsx.mjs --test \"test/*.test.tsx\""
   },
   "dependencies": {
     "next": "^16.5.3",
