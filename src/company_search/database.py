@@ -42,6 +42,8 @@ def connect(database_url: str, seconds: float) -> psycopg.Connection:
 
 def limit_queries(connection: psycopg.Connection, seconds: float) -> None:
     """From now until this transaction ends, Postgres stops each query after so many seconds with `QueryCanceled`."""
+    # shortcut: Postgres itself counts them, so a server that no longer answers at all is waited for until the connection
+    # breaks, turn on TCP keepalives if requests on the live site ever hang.
     # Rounded up, because 0 means no limit.
     connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{math.ceil(seconds * 1000)}ms",))
 

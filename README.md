@@ -258,7 +258,8 @@ conversation. With that ID the next question is a follow-up. `GET /api/conversat
   message is that the model is busy, and the question can be asked again; it counts only if it had passed the check before.
 - **20 seconds** for all steps together, the database included, then a message, and the question can be asked again. Finding out who asks comes before, and
   saving a finished answer may take a little longer ([`NOTES.md`](NOTES.md)). No database transaction is open while a model is called.
-- **Every question is in the audit log**, also one that a cap refused, except when it is not a valid one (too long, for example).
+- **Every question is in the audit log**, also one that a cap refused, with four exceptions: it is not a valid one (too long, for example), the
+  database fails before it is known who asks, the connection breaks or the entry can't be written, or the app itself has a mistake (status 500).
 - **Two database users:** the site's can't read the saved replies of the models, and the gateway's can read nothing but its call log.
 - **Signing in warms up the search** for that employee, after the reply: the free database sleeps after 5 idle minutes, and then the first searches are slow.
 

@@ -269,7 +269,8 @@ Nothing costs money every month (C17).
 - Every body is a pydantic model; closed sets are `Literal`s or enums. One error format (B2). Signed-in responses are
   `private, no-store`; any cache key includes the employee and what they may see.
 - **Caps:** 10 answers per visitor and 50 answers in total per day, counted in the database before the model is called.
-  A side-by-side question is two answers. Starter answers don't count.
+  A side-by-side question is two answers. Starter answers don't count. A day starts at 00:00 UTC (05:30 in India). A question has at most
+  500 characters, and one that is refused before its answer starts does not count.
 - **The pot:** visitors' own questions are paid from one pot of Rs 50, filled once and never refilled. The live site has its own
   aicredits key with that budget. When it is empty, typed questions get a clear message and the saved starter answers go on working. At the
   daily cap the pot lasts about 7 days.

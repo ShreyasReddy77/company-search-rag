@@ -978,21 +978,35 @@ questions, the eleventh refused, then an empty pot. All 39 model calls arrived a
   database is a transaction of its own now. That also ended a known limit: slow queries could stretch the 20 seconds to 60.
 - **What the 20 seconds cover:** reading the conversation, the look at the pot, counting, the searches, the models, and saving. If the database hangs in one of them, the visitor
   gets the usual 503. Each query that saves something gets at least 2 seconds, so that a finished answer is not thrown away. **The longest a question can take when one query
-  hangs is about 26 seconds:** 20, then 4 to write down a paid call, then 2 for the audit entry. Finding out who asks comes before that, with 5 seconds to connect and 5 for the query,
-  so 36 in all. Several queries that each take almost their whole time could add up to more. Postgres itself counts the seconds: a server that no longer answers at all is
-  waited for until the connection breaks.
-- **A question without an audit entry:** when the connection to the database is lost in the middle, or when the entry itself can't be written, the visitor gets an error, the question
-  may have been counted, and nothing says so in the audit log. A question that is refused as invalid (400) is not there either.
-- **Many at once** (stand-ins for the models, 25 Dec): of 30 questions at the same moment, 16 got an answer and 14 were stopped after 20 seconds, and those count too. aicredits.in gets one
-  call a second. With the real models it will be fewer.
-- **About two database connections per question:** 59 at most for those 30. So both addresses of the live site must be the pooled ones.
-- **The shared cache of replies can be felt:** exactly the same question took 1.48 s, and 0.23 s for the next visitor who was given the same documents. So its speed tells that
-  somebody has asked it before, but not who, and nothing about documents one may not read.
+  hangs is about 26 seconds:** 20 (`ANSWER_LIMIT_SECONDS`), then 4 to write down a paid call (`SAVING_SECONDS`, 2, to connect and again for the query), then 2 for the audit
+  entry. Finding out who asks comes before that, with 5 seconds to connect and 5 for the query (`LOOK_UP_SECONDS`), so 36 in all. Several queries that each take almost their whole
+  time could add up to more. Postgres itself counts the seconds of a query: a server that no longer answers at all is waited for until the connection breaks.
+- **All addresses of the database's name share the seconds to connect.** psycopg gives them to each address, and a name can have several. With three that hang, opening a document
+  took 15 seconds and a question 60 before it was stopped; now 5 and 20 (`review2-hands-on/b4.py`, same folder, before and after).
+- **A question without an audit entry:** one that is refused as invalid (400); one that comes while the database fails before it is known who asks; one whose connection to the database
+  breaks, or whose entry can't be written; and one that ends in a mistake of our own (500). In the last two cases it may have been counted, and nothing says so in the audit log.
+- **Many at once** (stand-ins for the models, 25 Dec; `review-hands-on/a8_settle.py`, same folder): of 30 questions at the same moment, 16 got an answer and 14 were stopped after 20
+  seconds, in a second run 14 and 16. Those count too. aicredits.in gets one call a second. With the real models it will be fewer.
+- **About two database connections per question:** 59 at most for those 30 (`a8_settle.py` too). So both addresses of the live site must be the pooled ones.
+- **The shared cache of replies can be felt:** exactly the same question took 1.48 s, and 0.23 s for the next visitor who was given the same documents, in a second run 1.56 and 0.34 (`a8_settle.py` too, with a
+  stand-in that takes 1 second to answer). So its speed tells that somebody has asked it before, but not who, and nothing about documents one may not read.
 - **For the page (#10): the text of an answer must never become a link or HTML.** The checks take out web links, images and tags, but `javascript:`, `data:` or `https:evil.example` can stay in
   it, which is harmless only as plain text.
 - **The pot is checked against the most this answer could cost,** with the documents at 1.5 bytes per character. In a sample of 30,000 of the benchmark's documents no passage over 1,000
-  characters needed more than 1.24 (`bytes_per_character.py`, same folder). A first question needs about Rs 1; the tenth question after nine long answers about Rs 2.8, because the whole conversation is
-  sent along.
+  characters needed more than 1.24 (`bytes_per_character.py`, same folder). A first question needs Rs 0.99; the tenth, after nine answers of 16,000 characters, Rs 2.78,
+  because the whole conversation is sent along:
+
+```powershell
+uv run python -c "
+from company_search.answer import ANSWERING_MODEL, MOST_DOCUMENT_BYTES, Earlier, _messages
+from company_search.llm import _chat_call
+for answers in (0, 9):
+    earlier = [Earlier('q' * 500, 'a' * 16_000)] * answers
+    call = _chat_call(ANSWERING_MODEL, _messages('x' * MOST_DOCUMENT_BYTES, 'q' * 500, earlier))
+    print(answers, 'long answers before it: Rs', round(call.highest_cost, 2))
+"
+```
+
 - **Little money left and many at once:** a call in progress is counted at its highest cost, so for a moment the pot looks emptier than it is. When only that is in the way, the
   visitor reads that the model is busy and can ask again. A call that failed but may have been paid for looks the same for 60 seconds; after that it counts as money that is used up.
 - Nothing ran on Vercel or Neon with this code: not the times, not whether the traces arrive from there, not the warm-up after a real pause.

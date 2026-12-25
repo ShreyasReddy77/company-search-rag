@@ -298,6 +298,8 @@ def create_app(
         except psycopg.OperationalError as error:
             refusal = _database_failed(error)
         # After the transaction that was refused, which takes back what it had counted.
+        # shortcut: no entry when this connection is broken or after an error that is not caught above, write it over a
+        # connection of its own if the audit log must have every question.
         with employee.transaction(in_time.seconds_left(SAVING_SECONDS)):
             audit_log.record(employee, request_id, "ask", [], "no_answer")
         raise refusal
