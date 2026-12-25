@@ -18,8 +18,8 @@ people things they may read, and how long an answer takes.
 
 ## Solution
 
-Company Search answers a question using only the documents the person asking may read right now. **Access** follows the
-**source**: an email is readable by the people on it, everything else by the team that owns it. Access is checked twice,
+Company Search (the site is called **Waterline**) answers a question using only the documents the person asking may read
+right now. **Access** follows the **source**: an email is readable by the people on it, everything else by the team that owns it. Access is checked twice,
 in the app's code and again by the database, before anything reaches the model. If the answer is only in documents the
 **employee** may not read, the reply is the same as if the documents did not exist.
 
@@ -246,7 +246,7 @@ Nothing costs money every month (C17).
   goals clash, a correct answer wins over a fast one.
 - **Starter answers** are saved per question, employee and set of readable sources, including the state after the one removal the starter
   suggests, so the first screen and its "take away access" need no model. A saved answer is shown only if every source is still readable;
-  otherwise the question runs live. They come from the same setup as the final run: if the setup changes, they are made again.
+  otherwise the question can be asked live, with one press. Opening the page never calls a model. They come from the same setup as the final run: if the setup changes, they are made again.
 - **"Behind the answer"** shows the search steps and readable documents for any question. Held-back documents appear only
   on starter questions, from data saved in advance, so the live app has no path around the two locks. This is P2's one
   named exception.
@@ -265,7 +265,8 @@ Nothing costs money every month (C17).
 ### API
 
 - Endpoints: list the cast, one-click sign-in, ask, read a conversation, open a document, remove and restore access,
-  delete a document, add a note, add a PDF, list the sandbox's audit log, starter questions, published report.
+  delete a document, add a note, add a PDF, list the sandbox's audit log, starter answers, the number of readable documents,
+  published report.
 - Every body is a pydantic model; closed sets are `Literal`s or enums. One error format (B2). Signed-in responses are
   `private, no-store`; any cache key includes the employee and what they may see.
 - **Caps:** 10 answers per visitor and 50 answers in total per day, counted in the database before the model is called.
@@ -383,16 +384,17 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 
 ### Front end
 
-- Pages: home, document, results and method.
+- Pages: home, results and method. A document opens in a panel on the home page.
 - **Home, from top to bottom:** one question already answered for two employees side by side; one big button, "take away access", which runs
   the same question again; small links to see the source and to other questions; the visitor's own question, with the note and the PDF; then
   the scores. Choosing the two employees, "Behind the answer" and the audit list are there too, but never compete with the button.
 - **Scores:** right, safe and fast, with wrongly blocked answers next to leaks. The section appears once the final run's report exists; no
   placeholder numbers before.
 - **Results page:** the details, how it was measured and where it is weak, and in a smaller section the prompt-only version's true result.
-- Style follows the agreed direction in the design references: calm gradient, text-character art where each employee has a
-  colour and the characters scatter when access is removed. The design ticket starts with a separate design grill; nothing
-  visual is settled before it.
+- Style follows `docs/DESIGN-REFS.md`: the name stands in painted, slowly moving water under a pale off-white sky, and scrolling dives into calm
+  dark water, where the question is answered for the two employees. One light is one document that the employee may read now; the gold one holds
+  the answer. When access is taken away, its light goes out. The look is the same in light and dark mode. "Still the water" stops the movement;
+  with reduced motion there are two still pictures and no dive.
 
 ## Testing Decisions
 

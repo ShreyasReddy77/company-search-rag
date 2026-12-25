@@ -188,7 +188,7 @@ Start from `trial-21/site/app`: it is this screen in rough form, not clean code 
 while every used document is readable). **Light** (one document that an employee may read now, on the main screen; the gold one is cited in the answer). **Dive** (scrolling from the sky to the dark water).
 **Waterline** (the site's name; repo and package stay Company Search). **Column** (one employee's side of the page, with its own token and conversation).
 
-## SPEC.md: proposed lines, not changed yet
+## SPEC.md: changed lines (his yes, 25 Dec)
 
 | Line | Now | Proposed |
 |---|---|---|
@@ -233,7 +233,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT prov
 
 The eval's sum is 127.13 of the code's 130, so it ends at about 128 to 129: **no higher cap for #10**. #11's other starter questions will need one (four more questions are about 24 answers, Rs 3.5).
 
-## Questions for the maintainer
+## Questions for the maintainer (answered 25 Dec: yes to both; first screen shown, no change asked)
 
 1. **The sample showed Marissa and Yuki. Visitors can't sign in as them. May the page open with Laura Bennett (finance chief) and Connor O'Brien (engineer)?** Same question, same email, same answer. Recommended: yes.
 2. **May the lines of SPEC.md above change?** Recommended: yes. The old ones still ask for the character picture he refused.
