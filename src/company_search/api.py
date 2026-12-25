@@ -23,7 +23,7 @@ from company_search.answer import ANSWER_LIMIT_SECONDS, Earlier, answer, require
 from company_search.audit_log import Action, AuditEntry, AuditOutcome
 from company_search.benchmark import Source
 from company_search.caps import CapReachedError, count_answer, seconds_until_tomorrow
-from company_search.conversations import AnsweredQuestion, add_question, read_conversation
+from company_search.conversations import AnsweredQuestion, add_question, read_conversation, read_starter_answer
 from company_search.database import connect, limit_queries
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
 from company_search.llm import (
@@ -72,6 +72,7 @@ LOOK_UP_SECONDS = 5
 DATABASE_GONE = ("08", "57")
 
 DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
+StarterQuestionId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
 # `uuid4().hex`
 CONVERSATION_ID = r"^[0-9a-f]{32}$"
 
@@ -83,6 +84,10 @@ class OpenedDocument(BaseModel):
     source: Source
     title: str
     content: str
+
+
+class ReadableDocuments(BaseModel):
+    count: int
 
 
 class Login(BaseModel):
@@ -313,6 +318,21 @@ def create_app(
         if not questions:
             raise HTTPException(404, CONVERSATION_NOT_FOUND)
         return Conversation(conversation_id=conversation_id, questions=questions)
+
+    @app.get("/starter-answers/{question_id}")
+    def show_starter_answer(question_id: StarterQuestionId, employee: Employee) -> AnsweredQuestion:
+        """No audit entry: nobody asked, and each view of the page would add two."""
+        saved = read_starter_answer(employee, question_id)
+        if saved is None:
+            raise HTTPException(404, "There is no saved answer for this now.")
+        return saved
+
+    @app.get("/readable-documents")
+    def count_readable_documents(employee: Employee) -> ReadableDocuments:
+        [(count,)] = employee.connection.execute(
+            f"SELECT count(*) FROM documents WHERE {access.MAY_READ}", employee.may_read_values
+        ).fetchall()
+        return ReadableDocuments(count=count)
 
     @app.get("/audit-log")
     def list_audit_log(employee: Employee) -> list[AuditEntry]:

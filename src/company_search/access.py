@@ -115,7 +115,7 @@ def require_lock_2(connection: psycopg.Connection) -> None:
         "SELECT row_security_active('documents') AND row_security_active('document_readers')"
         " AND row_security_active('sandbox_changes') AND row_security_active('audit_log')"
         " AND row_security_active('passages') AND row_security_active('conversation_questions')"
-        " AND row_security_active('conversation_answers')"
+        " AND row_security_active('conversation_answers') AND row_security_active('starter_answers')"
     ).fetchone()
     if row != (True,):
         raise RuntimeError("Postgres row level security is off for this database user. Connect as company_search_app.")

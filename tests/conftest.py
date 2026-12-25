@@ -71,6 +71,7 @@ PROTECTED_TABLES = [
     "passages",
     "conversation_questions",
     "conversation_answers",
+    "starter_answers",
 ]
 
 TEST_KEY = Ed25519PrivateKey.generate()

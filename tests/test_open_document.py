@@ -37,12 +37,17 @@ PERMISSIONS = {
     "DELETE /documents/{document_id}/access": READERS,
     "PUT /documents/{document_id}/access": READERS,
     "GET /audit-log": {"no document": EMPLOYEES},
+    "GET /readable-documents": {"no document": EMPLOYEES},
+    # Which document a saved answer used.
+    "GET /starter-answers/{question_id}": READERS,
     # Which documents an answer may come from.
     "POST /ask": READERS,
     "GET /conversations/{conversation_id}": READERS,
 }
 # For visitors who are not signed in yet: tested in test_sign_in.py.
 BEFORE_SIGN_IN = {"GET /cast", "POST /sign-in", "POST /sign-in/{role}"}
+# These two give the title of the document.
+SHOWS_THE_TITLE = ["GET /documents/{document_id}", "GET /starter-answers/{question_id}"]
 ASKING = ["POST /ask", "GET /conversations/{conversation_id}"]
 CASES = [
     (endpoint, employee, document, employee in readers)
@@ -56,6 +61,15 @@ CASES = [
 OTHER_KEY = Ed25519PrivateKey.generate()
 
 
+@pytest.fixture(scope="module", autouse=True)
+def a_starter_answer_from_each_document(owner: psycopg.Connection) -> None:
+    """For every employee, whoever may read it. The question's ID is the document's."""
+    owner.execute(
+        "INSERT INTO starter_answers SELECT documents.id, employees.id, '{}', 'What does it say?', 'Text [D1].',"
+        " ARRAY[documents.id], '{1}' FROM documents, employees"
+    )
+
+
 def test_every_endpoint_is_in_the_permission_table(app: FastAPI) -> None:
     endpoints = {f"{method} {route.path}" for route in app.routes for method in route.methods}  # type: ignore[attr-defined]
     assert endpoints == PERMISSIONS.keys() | BEFORE_SIGN_IN
@@ -67,9 +81,11 @@ def test_every_endpoint_and_employee_gets_what_the_table_says(
     client: TestClient, auth_origin: str, endpoint: str, employee: str, document: str, allowed: bool
 ) -> None:
     method, path = endpoint.split(" ")
-    reply = client.request(method, path.format(document_id=document), headers=signed_in(auth_origin, employee))
+    reply = client.request(
+        method, path.format(document_id=document, question_id=document), headers=signed_in(auth_origin, employee)
+    )
     assert reply.status_code == ((200 if method == "GET" else 204) if allowed else 404)
-    assert ("Title of" in reply.text) == (allowed and endpoint == "GET /documents/{document_id}")
+    assert ("Title of" in reply.text) == (allowed and endpoint in SHOWS_THE_TITLE)
     assert reply.headers["Cache-Control"] == "private, no-store"
 
 

@@ -1,5 +1,5 @@
-"""Saves what an employee asked and was answered, and reads it back. Hides the two tables, and that an old answer is only there
-while the employee may read every document it could come from."""
+"""Saves what an employee asked and was answered, and reads it back, the starter answers too. Hides the three tables, and that an
+old answer is only there while the employee may read every document it could come from."""
 
 from typing import Literal
 
@@ -42,18 +42,7 @@ def read_conversation(
         return cursor.execute(
             f"""
             SELECT
-                question,
-                CASE WHEN question_id IS NULL THEN 'not_found' ELSE 'answered' END AS outcome,
-                coalesce(text, %(fixed_reply)s) AS text,
-                ARRAY(
-                    SELECT json_build_object(
-                        'name', 'D' || number, 'document_id', documents.id, 'title', title, 'source', source
-                    )
-                    FROM unnest(cited_numbers) WITH ORDINALITY AS cited (number, place)
-                    JOIN documents ON documents.id = used_document_ids[number]
-                    WHERE {access.MAY_READ}
-                    ORDER BY place
-                ) AS citations,
+                {_shown_answer()},
                 coalesce(used_document_ids, '{{}}') AS used_document_ids
             FROM conversation_questions
             LEFT JOIN conversation_answers
@@ -71,6 +60,24 @@ def read_conversation(
                 **employee.may_read_values,
             },
         ).fetchall()
+
+
+def read_starter_answer(employee: SignedInEmployee, question_id: str) -> AnsweredQuestion | None:
+    """The answer that was saved in advance for what this employee may read now. None if there is none for that."""
+    # At most one row fits: the document that was taken away is one that the first answer used.
+    with employee.connection.cursor(row_factory=class_row(AnsweredQuestion)) as cursor:
+        return cursor.execute(
+            f"""
+            SELECT {_shown_answer()}
+            FROM starter_answers
+            WHERE question_id = %(question_id)s AND employee_id = %(employee_id)s
+                AND {_all_readable("used_document_ids")}
+                AND NOT EXISTS (
+                    SELECT 1 FROM documents WHERE documents.id = ANY (removed_document_ids) AND {access.MAY_READ}
+                )
+            """,
+            {"question_id": question_id, "fixed_reply": FIXED_REPLY, **employee.may_read_values},
+        ).fetchone()
 
 
 def add_question(
@@ -107,6 +114,22 @@ def add_question(
         )
     [saved] = read_conversation(employee, conversation_id, question_id)
     return saved
+
+
+def _shown_answer() -> str:
+    """The columns of an `AnsweredQuestion`. No text means that nothing was found."""
+    return f"""question,
+        CASE WHEN text IS NULL THEN 'not_found' ELSE 'answered' END AS outcome,
+        coalesce(text, %(fixed_reply)s) AS text,
+        ARRAY(
+            SELECT json_build_object(
+                'name', 'D' || number, 'document_id', documents.id, 'title', title, 'source', source
+            )
+            FROM unnest(cited_numbers) WITH ORDINALITY AS cited (number, place)
+            JOIN documents ON documents.id = used_document_ids[number]
+            WHERE {access.MAY_READ}
+            ORDER BY place
+        ) AS citations"""
 
 
 def _all_readable(document_ids: str) -> str:

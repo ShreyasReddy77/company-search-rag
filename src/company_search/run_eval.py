@@ -142,7 +142,7 @@ def run_eval(
         raise SystemExit("The attacks have no allowed askers. Leave out --asked-as.")
     if fresh and version == "prompt_only":
         raise SystemExit("--fresh is only for our version: a prompt-only answer's time is no fair comparison.")
-    setup = _setup_hash()
+    setup = setup_hash()
     file = RUNS / record_file_name(question_set, version, setup, fresh)
     file.parent.mkdir(exist_ok=True)
     # Two runs would each answer everything and mix their lines. Postgres frees the lock when this connection ends.
@@ -303,7 +303,7 @@ def _saved_answers(file: Path) -> dict[tuple[str, AskedAs], EvalRecord]:
     return {(record.question_id, record.asked_as): record for record in read_records(file)}
 
 
-def _setup_hash() -> str:
+def setup_hash() -> str:
     code = {name: (CODE / name).read_text(encoding="utf-8") for name in SETUP_FILES}
     return hashlib.sha256(json.dumps(code).encode()).hexdigest()[:8]
 
