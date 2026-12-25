@@ -252,8 +252,12 @@ conversation. With that ID the next question is a follow-up. `GET /api/conversat
   better asked without the ID.
 - **Caps:** 10 answers per visitor and 50 for all, per day in UTC, counted in one step before the first model call ([`caps.py`](src/company_search/caps.py)).
   A stopped answer counts too, because it may have been paid for.
-- **The pot:** the live site has its own key with Rs 50, filled once. When it is empty, a question gets a message of its own and nothing is counted.
-- **20 seconds** at most, then a message, and the question can be asked again. No database transaction is open while a model is called.
+- **The pot:** the live site has its own key with Rs 50, filled once. Before anything is counted, a question is checked against the most its answer could cost;
+  when that is no longer there, it gets a message of its own. Only when the money runs out after that check, or when aicredits.in itself says that the key is
+  empty, does the question count although it gets this message.
+- **20 seconds** for all steps together, the database included, then a message, and the question can be asked again. Finding out who asks comes before, and
+  saving a finished answer may take a little longer ([`NOTES.md`](NOTES.md)). No database transaction is open while a model is called.
+- **Every question is in the audit log**, also one that a cap refused, except when it is not a valid one (too long, for example).
 - **Two database users:** the site's can't read the saved replies of the models, and the gateway's can read nothing but its call log.
 - **Signing in warms up the search** for that employee, after the reply: the free database sleeps after 5 idle minutes, and then the first searches are slow.
 

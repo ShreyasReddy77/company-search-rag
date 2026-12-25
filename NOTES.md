@@ -967,7 +967,7 @@ The trial's numbers, with what was run for each, are in `learn/plans/slice-09.md
 
 **No eval answer changed.** The code of search, answers and the gateway changed, so the setup has a new name, but the 100 saved practice answers of setup `75c4341b` come out of
 it as before: for 50 of 50 blocked and 48 of 50 allowed askers the same passages went in and the same text came out. The replies of the other 2 were not in the cache, before the change
-either. Asked from the cache only, so nothing was bought (`same.py`, in the trial's folder outside the repo).
+either. Asked from the cache only, so nothing was bought (`same_offline.py`, in the trial's folder outside the repo).
 
 **A walk over HTTP** (`walk.py`, same folder) with the real server and database and stand-ins for the models: sign in, ask, follow up, take the handbook away (both old answers go), give it back (both return), ten
 questions, the eleventh refused, then an empty pot. All 39 model calls arrived as traces.
@@ -976,5 +976,22 @@ questions, the eleventh refused, then an empty pot. All 39 model calls arrived a
 
 - Until now an answer ran inside one database transaction, as the eval still does. On the site it would stay open for the seconds in which the models work, so every look at the
   database is a transaction of its own now. That also ended a known limit: slow queries could stretch the 20 seconds to 60.
+- **What the 20 seconds cover:** reading the conversation, the look at the pot, counting, the searches, the models, and saving. If the database hangs in one of them, the visitor
+  gets the usual 503. Each query that saves something gets at least 2 seconds, so that a finished answer is not thrown away. **The longest a question can take when one query
+  hangs is about 26 seconds:** 20, then 4 to write down a paid call, then 2 for the audit entry. Finding out who asks comes before that, with 5 seconds to connect and 5 for the query,
+  so 36 in all. Several queries that each take almost their whole time could add up to more. Postgres itself counts the seconds: a server that no longer answers at all is
+  waited for until the connection breaks.
+- **A question without an audit entry:** when the connection to the database is lost in the middle, or when the entry itself can't be written, the visitor gets an error, the question
+  may have been counted, and nothing says so in the audit log. A question that is refused as invalid (400) is not there either.
+- **Many at once** (stand-ins for the models, 25 Dec): of 30 questions at the same moment, 16 got an answer and 14 were stopped after 20 seconds, and those count too. aicredits.in gets one
+  call a second. With the real models it will be fewer.
+- **About two database connections per question:** 59 at most for those 30. So both addresses of the live site must be the pooled ones.
+- **The shared cache of replies can be felt:** exactly the same question took 1.48 s, and 0.23 s for the next visitor who was given the same documents. So its speed tells that
+  somebody has asked it before, but not who, and nothing about documents one may not read.
+- **For the page (#10): the text of an answer must never become a link or HTML.** The checks take out web links, images and tags, but `javascript:`, `data:` or `https:evil.example` can stay in
+  it, which is harmless only as plain text.
+- **The pot is checked against the most this answer could cost,** with the documents at 1.5 bytes per character. In a sample of 30,000 of the benchmark's documents no passage over 1,000
+  characters needed more than 1.24 (`bytes_per_character.py`, same folder). A first question needs about Rs 1; the tenth question after nine long answers about Rs 2.8, because the whole conversation is
+  sent along.
 - Nothing ran on Vercel or Neon with this code: not the times, not whether the traces arrive from there, not the warm-up after a real pause.
 - The reply 402 of an empty key comes from the docs of aicredits.in; no key was spent empty.

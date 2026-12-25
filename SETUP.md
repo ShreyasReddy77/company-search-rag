@@ -32,7 +32,8 @@ Names in the console may differ a little.
 4. `NEON_AUTH_BASE_URL`: the address on the Auth page. It ends in `/auth`.
 5. `DATABASE_URL`: click **Connect**, turn connection pooling **off**, copy the address. It must not contain `-pooler`.
 6. The other four values from Neon and sign-in (`APP_DATABASE_URL`, `GATEWAY_DATABASE_URL`, `COOKIE_SECRET`, `SIGN_IN_SECRET`) are
-   described in `.env.example`; Claude fills them in.
+   described in `.env.example`; Claude fills them in. Both addresses there are the pooled ones, with `-pooler`: one question uses about two
+   connections, and without the pooler the free database soon has none left.
 7. Save. Type `resume` and say the Neon step is done. Paste neither value in the chat.
 
 **Making the five accounts again** (only after `SIGN_IN_SECRET` changed, or an account was deleted in Neon):
@@ -50,11 +51,11 @@ Hobby plan, no card. Names on the pages may differ a little.
 
 1. At https://vercel.com/new, import `company-search-rag` from GitHub. Leave the root folder as it is. If it asks for a
    framework preset, choose **Services**. Add no settings yet. Click **Deploy**. The page will show an error until step 4.
-2. This copies the first four settings of the live site, and not the owner's `DATABASE_URL` (step 6 adds the others):
+2. This copies the first four settings of the live site, and not the owner's `DATABASE_URL` (section 6 adds the others):
 
    ```powershell
    cd C:\Company-Search
-   Get-Content .env | Where-Object { $_ -match '^(APP_DATABASE_URL|NEON_AUTH_BASE_URL|COOKIE_SECRET|SIGN_IN_SECRET)=' } | Set-Clipboard
+   Get-Content .env | Where-Object { $_ -match '^(APP_DATABASE_URL|NEON_AUTH_BASE_URL|COOKIE_SECRET|SIGN_IN_SECRET)=' } | ForEach-Object { $_.TrimEnd() } | Set-Clipboard
    ```
 
 3. In the project, open **Settings**, then **Environment Variables**. Click into the first name field and paste: all four
@@ -102,10 +103,10 @@ It takes about five minutes.
    ```
 
    You must see **seven names**. If one is missing, stop and tell Claude which one.
-3. In the same window. This copies the seven settings; nothing is shown:
+3. In the same window. This copies the seven settings, without spaces after a value, which Vercel might keep; nothing is shown:
 
    ```powershell
-   (Get-Content .env) -match $names | Set-Clipboard
+   (Get-Content .env) -match $names -replace '\s+$' | Set-Clipboard
    ```
 
 4. In the browser, at https://vercel.com, open the project `company-search-rag`, then **Settings**, then **Environment Variables**.
@@ -113,7 +114,7 @@ It takes about five minutes.
 6. Tick **Production** only. "Preview" and "Development" stay empty.
 7. Check that `DATABASE_URL` and `AICREDITS_API_KEY` are **not** among the rows. If one is, delete that row: the first is the owner's address, the second the
    laptop's key.
-8. Click **Save**. The list below now has eleven settings: the four of step 4 and these seven.
+8. Click **Save**. The list below now has eleven settings: the four of section 4 and these seven.
 9. Copy any other text, and clear the history under Win+V if you use it, so that the secrets leave the clipboard.
 10. Don't redeploy. Type `resume` and say that the Vercel settings are done. Claude then pushes, and Vercel builds the site by itself.
 
