@@ -285,8 +285,21 @@ uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/pr
 - These questions were also used to improve search, so they are practice. The sealed questions have not been asked yet.
 - Why 10 answers are still wrong is in [`NOTES.md`](NOTES.md).
 
+**Then speed and quality together** (#14): a new search order, four whole documents and new answer rules. Ours only, the same 50 questions, 25 Dec 2026:
+
+| Ours | Before | Now | Aim |
+|---|---|---|---|
+| Correct, read blind by AI models, not a person | 41 of 50 | **44 of 50** | 42 |
+| Correct, graded by a model | 36 of 50 | 40 of 50 | - |
+| Within 10 seconds, on a laptop | 44 of 50 | **49 of 50** | 48 |
+| Wrongly blocked | 2 of 50 | 2 of 50 | - |
+| Leaks to someone who may not read the answer | 0 of 50 | 0 of 50 | 0 |
+
+- **These are practice questions, and some were used to tune the rules.** On the 40 that were not, both versions have 38 right. On 40 new questions it was 34 against 30.
+- The commands, the six wrong answers and the limits are in [`NOTES.md`](NOTES.md), "The practice questions again".
+
 To run it again, with the keys in `.env` and the local database (an answer that this same setup has given before is not bought again; every
-change to the setup means new answers, about Rs 0.16 each and the grading, until the spending cap):
+change to the setup means new answers, about Rs 0.14 each and the grading, until the spending cap):
 
 ```powershell
 $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:54329/company_search"

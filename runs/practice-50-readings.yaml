@@ -1,0 +1,714 @@
+# The 50 practice questions, allowed askers, read blind on 25 Dec 2026 (ticket 14). Every reading of both answers, in the order they were made.
+# before: the answers in practice-ours-752fc2b5-fresh.jsonl. after: those in practice-ours-75c4341b-fresh.jsonl. The last reading counts.
+# Read by AI models, not people: both answers in random order, without saying which was which and without any grade. Settled before the run: a third
+# reader reads every question where the two answers were judged differently or the new one was borderline. The count and its command: NOTES.md.
+- question_id: qst_0013
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0017
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0022
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0029
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported:
+    - The policy was meant to apply only to interactive sessions
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0037
+  before:
+  - right: false
+    borderline: true
+    missing:
+    - prefetch.window_size increase contributed to the overload (answer says documents do not confirm it)
+    unsupported:
+    - The documents do not give a single confirmed root cause
+  - right: false
+    borderline: true
+    missing:
+    - prefetch.window_size increase contributed (says the documents do not confirm it as the cause)
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0053
+  before:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: true
+    missing:
+    - 'minor: route_id can be dropped entirely in protection mode'
+    unsupported: []
+  after:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: true
+    missing:
+    - 'minor: route_id can be dropped entirely in protection mode'
+    unsupported: []
+- question_id: qst_0058
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0059
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported:
+    - The documents do not record the results of this audit (one suspicious artifact upload attempt was found)
+- question_id: qst_0065
+  before:
+  - right: false
+    borderline: true
+    missing:
+    - says the documents do not record the times Support sent to the customer
+    unsupported:
+    - They say only that Rachel Kim's response "Included timeline"
+  - right: false
+    borderline: true
+    missing:
+    - says the documents do not record the times support sent
+    unsupported: []
+  after:
+  - right: false
+    borderline: true
+    missing:
+    - says the documents do not state the exact times in the email Support sent
+    unsupported: []
+  - right: false
+    borderline: true
+    missing:
+    - says the documents do not state the times support sent
+    unsupported: []
+- question_id: qst_0068
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0072
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0078
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0093
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0097
+  before:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0100
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: true
+    missing:
+    - 'minor: names only the llama-13b-mqa route, not all affected routes'
+    unsupported: []
+- question_id: qst_0109
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0143
+  before:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported:
+    - canary on gpu-node-12 and gpu-node-27
+  - right: true
+    borderline: true
+    missing: []
+    unsupported:
+    - small canary first, on gpu-node-12 and gpu-node-27
+  after:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+- question_id: qst_0148
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0150
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0161
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0165
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0171
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0172
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0185
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported:
+    - approved by Amanda (Amanda only called the vote)
+    - Failover is kept out of the main plan
+- question_id: qst_0187
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0202
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0220
+  before:
+  - right: false
+    borderline: false
+    missing:
+    - backing off lookahead and coalescing
+    - prefetch_window 6 to 2
+    - batch_trigger 8 to 4
+    - OOMs eliminated, p95 about +18 ms
+    unsupported: []
+  after:
+  - right: false
+    borderline: false
+    missing:
+    - backing off lookahead and coalescing
+    - prefetch_window 6 to 2
+    - batch_trigger 8 to 4
+    - OOMs eliminated, p95 about +18 ms
+    unsupported: []
+- question_id: qst_0231
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0239
+  before:
+  - right: false
+    borderline: true
+    missing:
+    - SAML metadata
+    unsupported: []
+  - right: false
+    borderline: true
+    missing:
+    - SAML metadata
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0251
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0256
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0260
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0262
+  before:
+  - right: false
+    borderline: false
+    missing:
+    - user IDs masked with SHA256 + tenant salt
+    - chainproof mapping request_id -> object path + per-batch HMAC
+    - SFTP delivery to the bank's tool
+    - reconcile report telling redaction/dedup from forwarder/delivery causes
+    unsupported: []
+  - right: false
+    borderline: false
+    missing:
+    - does not confirm the bundle can be provided
+    - export window
+    - SFTP/SIEM delivery
+    - per-batch HMACs
+    - request_id preserved
+    - masked user identifiers (SHA256 with tenant salt)
+    - chainproof mapping request_id to object path and HMAC
+    - reconcile report distinguishing redaction from forwarder/delivery
+    unsupported: []
+  after:
+  - right: false
+    borderline: true
+    missing:
+    - per-file HMACs (only per-batch stated)
+    - exact export window 2026-03-01 to 2026-03-03
+    unsupported: []
+  - right: false
+    borderline: true
+    missing:
+    - export window 2026-03-01 to 2026-03-03 not stated
+    - per-file HMACs
+    - delivery to the SIEM/file-drop tool (says compliance mailbox)
+    unsupported: []
+- question_id: qst_0264
+  before:
+  - right: false
+    borderline: false
+    missing:
+    - secure folder URL (blank in the answer)
+    unsupported: []
+  - right: false
+    borderline: false
+    missing:
+    - secure folder link (left blank)
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0267
+  before:
+  - right: false
+    borderline: false
+    missing:
+    - 8MB workspace watermark
+    - prevented kernel fallback
+    - biggest tail latency reduction
+    - p99 about 310 ms
+    unsupported: []
+  after:
+  - right: false
+    borderline: false
+    missing:
+    - 8MB workspace watermark
+    - prevented kernel fallback
+    - biggest tail latency reduction
+    - p99 about 310 ms
+    unsupported: []
+- question_id: qst_0284
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0294
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported:
+    - The baseline and failure files are compared with scripts/quality_check.sh (the document does this only for the fallback run)
+- question_id: qst_0306
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0307
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0308
+  before:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0322
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0327
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0333
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0345
+  before:
+  - right: false
+    borderline: false
+    missing:
+    - data residency / region availability statement
+    - data retention policy statement
+    - redacted audit log sample and field reference
+    - audit log export patterns overview
+    - data flow and network boundary diagrams
+    - evidence request with prospect, recipients, NDA status, artifacts
+    - do not email SOC 2 as attachment
+    - track recipients, dates, NDA in CRM
+    unsupported:
+    - '"Sharing rules" ... are not included in the materials provided'
+  - right: false
+    borderline: false
+    missing:
+    - data residency statement as artifact
+    - retention policy statement as artifact
+    - redacted audit log sample + field reference
+    - export patterns overview
+    - data flow / network boundary artifacts
+    - submit evidence request with prospect, recipients, NDA status, artifacts
+    - do not email SOC 2 as attachment
+    - track recipients, dates, NDA in CRM
+    unsupported:
+    - the documents refer to "Sharing rules" in the evidence pack index, but those rules are not included in the materials provided
+  after:
+  - right: false
+    borderline: true
+    missing:
+    - what the evidence request must include (prospect, recipients, NDA status, artifacts)
+    - SOC 2 Type II not listed as an artifact to share, only its handling rules
+    unsupported:
+    - Do not email these artifacts as attachments (the document says this only of SOC 2)
+  - right: false
+    borderline: false
+    missing:
+    - evidence request must include prospect, recipients, NDA status and specific artifacts
+    - SOC 2 Type II not listed as an artifact to share (only 'do not share unless an NDA is in place')
+    unsupported: []
+- question_id: qst_0388
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0389
+  before:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0423
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0434
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+  - right: true
+    borderline: true
+    missing: []
+    unsupported: []
+- question_id: qst_0435
+  before:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+  after:
+  - right: true
+    borderline: false
+    missing: []
+    unsupported: []
+- question_id: qst_0450
+  before:
+  - right: false
+    borderline: false
+    missing:
+    - 8 transcripts (says one)
+    unsupported: []
+  after:
+  - right: false
+    borderline: false
+    missing:
+    - 8 transcripts (says one)
+    unsupported: []

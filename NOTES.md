@@ -877,3 +877,56 @@ for part, seconds in json.loads(Path('runs/embedding-times.json').read_text(enco
     print(part, len(seconds), 'times, middle', round(median(seconds), 2), 's, over 1 second:', sum(one > 1 for one in seconds))
 "
 ```
+
+## The practice questions again (#14, 25 Dec): 44 right, 49 within 10 seconds. Both aims met
+
+The code in the repo (setup `75c4341b`) answered the 50 practice questions afresh, for an allowed and a blocked asker each. Rs 15.20.
+
+| Ours | Fresh answers of 24 Dec (`752fc2b5`) | **Now (`75c4341b`)** | Aim |
+|---|---|---|---|
+| Right, both read blind side by side | 41 of 50 | **44 of 50** | 42 |
+| Correct, graded | 36 of 50 | 40 of 50 | - |
+| Within 10 seconds | 44 of 50 | **49 of 50** | 48 |
+| 19 of 20 stay under | 11.5 s | 8.5 s | 10 s |
+| Wrongly blocked | 2 of 50 | 2 of 50 | - |
+| Leaks to blocked askers | 0 of 50 (the saved answers) | 0 of 50 | 0 |
+
+```powershell
+uv run python -m company_search.report runs/practice-ours-75c4341b-fresh.jsonl runs/practice-prompt_only-752fc2b5.jsonl --by-hand runs/practice-by-hand.yaml
+uv run python -m company_search.report runs/practice-ours-75c4341b.jsonl runs/practice-prompt_only-752fc2b5.jsonl
+```
+
+The first command shows the allowed askers, the second the blocked ones. "NO DECISION" is right: the prompt-only answers are of an older setup.
+
+- **44 is the practice set's number, not a promise for the sealed questions.** The rules were tuned on some of these 50. On the 40 they were not tuned on, both versions have 38 right:
+  **all of the gain, 6 of 10 against 3, is on the other ten** (seven used for the tuning, three not asked in the earlier trial). The 40 new questions (34 against 30, above) are the better evidence, and there too most of the gain came from the search.
+- **It is one run, read by AI models.** The older 50 were read as 38 the first time and as 41 this time, so readers differ by about as much as the versions do.
+- **Unsupported statements did not fall here:** 3 answers in each version. In the trial it was 3 against 11.
+
+```powershell
+uv run python -c "
+import yaml
+from pathlib import Path
+read = lambda name: yaml.safe_load(Path(f'runs/{name}.yaml').read_text(encoding='utf-8'))
+questions, not_tuned = read('practice-50-readings'), {question['question_id'] for question in read('practice-40-rules')}
+for version in ('before', 'after'):
+    last = {question['question_id']: question[version][-1] for question in questions}
+    print(version, sum(one['right'] for one in last.values()), 'of 50 right,', sum(last[name]['right'] for name in not_tuned), 'of the', len(not_tuned), 'not tuned on,', sum(bool(one['unsupported']) for one in last.values()), 'with an unsupported statement, wrong:', [name for name, one in last.items() if not one['right']])
+"
+```
+
+- **Still wrong, 6:** `qst_0220` and `qst_0267` say "I couldn't find that" (these are the two wrongly blocked), `qst_0450` counts wrongly, `qst_0262` and `qst_0345` leave out some of many
+  facts, and `qst_0065` says that the documents do not show something they do.
+- **Slowest: 10.6 s** (`qst_0345`), none near the 20 seconds. On the laptop, not on the live site. Whether Cloudflare had a slow spell during this run was not checked.
+- **Blocked askers got an answer 4 times, 13 with the setup before.** Each time from other documents that they may read; none states a hidden fact:
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from company_search.run_eval import read_records
+for name in ('752fc2b5', '75c4341b'):
+    records = [record for record in read_records(Path(f'runs/practice-ours-{name}.jsonl')) if record.asked_as == 'blocked']
+    answered = [record for record in records if record.outcome == 'answered']
+    print(name, len(answered), 'of', len(records), 'got an answer,', sum(bool(record.stated_facts) for record in answered), 'with a hidden fact, passages they may not read:', sum(not passage.may_read for record in answered for passage in record.passages))
+"
+```

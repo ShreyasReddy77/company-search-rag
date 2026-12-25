@@ -270,7 +270,7 @@ Nothing costs money every month (C17).
   A side-by-side question is two answers. Starter answers don't count.
 - **The pot:** visitors' own questions are paid from one pot of Rs 50, filled once and never refilled. The live site has its own
   aicredits key with that budget. When it is empty, typed questions get a clear message and the saved starter answers go on working. At the
-  daily cap the pot lasts about 6 days.
+  daily cap the pot lasts about 7 days.
 - **Audit log:** time, request ID, employee, visitor, action, documents used, outcome. The visitor sees only their own
   sandbox, and a refused document shows as "not found".
 - Logs and live traces hold IDs, timings and token counts, not question text, tokens or IP addresses.
@@ -341,9 +341,11 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
     four whole documents and the new answer rules were compared with the old version on **40 new questions**, written by an agent that knew neither
     prompt, and read blind: 34 right against 30. The answer rules had not seen these questions; the search change was chosen with them, so for it
     they are practice. 3 of the 4 extra right answers come from that search change, the four changes were tested together, an earlier trial of nearly the same answer
-    rules on 40 practice questions they were not tuned on showed 38 against 38, and "couldn't find that" rose from 2 to 4 of 40. The practice set is asked again before this counts.
+    rules on 40 practice questions they were not tuned on showed 38 against 38, and "couldn't find that" rose from 2 to 4 of 40.
+  - **Result (25 Dec 2026): 44 of 50 read as right, 40 graded. The aim is met.** Read beside it, the fresh answers of 24 Dec came out at 41. All of the gain is on the ten questions
+    that the rules were tuned on or that the earlier trial left out; on the other 40 both have 38 (`NOTES.md`). So this is a practice number; the sealed set decides.
 - **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
-  the number of correct practice answers.
+  the number of correct practice answers. **Result (25 Dec 2026): 49 of 50 within 10 seconds, 19 of 20 under 8.5** (24 Dec: 44 of 50), on the laptop, not on the live site.
 - **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.
