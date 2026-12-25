@@ -3,7 +3,7 @@
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and a plain page
-to sign in and open one. The page has no question box yet, and asking still needs its settings on the live site (SETUP.md, step 6). A pilot of 50 questions ran, and its rule says stop; ten
+to sign in and open one. The page has no question box yet, so asking works only through the API for now. A pilot of 50 questions ran, and its rule says stop; ten
 attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data
@@ -263,8 +263,9 @@ conversation. With that ID the next question is a follow-up. `GET /api/conversat
 - **Two database users:** the site's can't read the saved replies of the models, and the gateway's can read nothing but its call log.
 - **Signing in warms up the search** for that employee, after the reply: the free database sleeps after 5 idle minutes, and then the first searches are slow.
 
-An error reply with `Retry-After` can be asked again, one without it can't. The times on the live site are not measured yet; this does it, for real money from the
-pot (about Rs 0.14 each, and they count towards the day's 50):
+An error reply with `Retry-After` can be asked again, one without it can't. On the live site, 20 practice questions one after the other took 4.8 seconds in
+the middle and 7.5 at most (25 Dec 2026, a small sample on one day). This measures it again, for real money from the pot (about Rs 0.14 each, and they
+count towards the day's 50):
 
 ```powershell
 uv run --env-file .env python -m company_search.check_live_site https://company-search-rag.vercel.app --ask 20

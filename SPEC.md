@@ -350,6 +350,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
     this is a practice number; the sealed set decides.
 - **Speed (after quality).** The time of each answer is in its record. The aim is the one under "Answers". A change for speed may not lower
   the number of correct practice answers. **Result (25 Dec 2026): 49 of 50 within 10 seconds, 19 of 20 under 8.5** (24 Dec: 44 of 50), on the laptop, not on the live site.
+  **On the live site, the same day: 20 of 20 within 10 seconds, the slowest 7.5** (one after the other, `NOTES.md`).
   The gain is all in the question's embedding, and Cloudflare may simply have been faster that day: with the embedding times of 24 Dec it would be 42 of 50 (`NOTES.md`).
 - **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold

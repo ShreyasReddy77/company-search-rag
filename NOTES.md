@@ -1010,5 +1010,16 @@ for answers in (0, 9):
 
 - **Little money left and many at once:** a call in progress is counted at its highest cost, so for a moment the pot looks emptier than it is. When only that is in the way, the
   visitor reads that the model is busy and can ask again. A call that failed but may have been paid for looks the same for 60 seconds; after that it counts as money that is used up.
-- Nothing ran on Vercel or Neon with this code: not the times, not whether the traces arrive from there, not the warm-up after a real pause.
+- **On the live site (25 Dec, after the merge):** 20 practice questions, one after the other: 19 answered, 1 "couldn't find that". Middle 4.8 s, 19 of 20 under 7.0, slowest 7.5,
+  network included. This says how fast they are, not how many are right: nobody graded them. A small sample on one day, and never two at once.
+
+```powershell
+uv run --env-file .env python -m company_search.check_live_site https://company-search-rag.vercel.app --ask 20
+```
+
+- **What they cost:** Rs 2.62 of the pot, and 143.6 neurons (`live_steps.py`, folder `trial-20` outside the repo; it reads `model_calls` on the live database). Not to be run within 10 minutes
+  of `check_live_site` without `--ask`, which uses up the sign-ins.
+- **After more than 10 idle minutes, once** (`idle.py`, same folder): sign-in 2.4 s, the first question, asked 5 s later, 8.0 s, a follow-up 5.5 s. Another visitor and another employee both got
+  "Conversation not found." These two answers cost Rs 0.36.
+- **The traces arrive from Vercel:** 60 model calls of the 20 questions, 60 traces in Langfuse (`traces.py`, same folder). Three more in that time belong to another project that shares the account.
 - The reply 402 of an empty key comes from the docs of aicredits.in; no key was spent empty.
