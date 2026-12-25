@@ -28,6 +28,7 @@ from conftest import (
     new_visitor,
     send_and_note_the_reply,
     signed_in,
+    site_settings,
 )
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -200,8 +201,8 @@ def test_a_hidden_answer_and_a_missing_one_give_the_same_reply(
         body = {**reply.json(), "conversation_id": ""}
         assert body == {"conversation_id": "", "question": question, **FIXED}
         headers = {name: value for name, value in reply.headers.items() if name != "content-length"}
-        # The three copies of the embedding come in at the same time.
-        asked = [(name, json.dumps(request)) for name, request in models.asked]
+        # Sorted, because one of the three copies of the embedding may come in late.
+        asked = sorted((name, json.dumps(request)) for name, request in models.asked)
         seen.append((reply.status_code, body, headers, asked, visitor.newest_audit_entry()))
     assert seen[0] == seen[1]
     assert len(seen[0][3]) == 5
@@ -503,17 +504,8 @@ def test_the_live_gateway_stops_at_its_own_cap(
     owner: psycopg.Connection,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name, value in {
-        "APP_DATABASE_URL": app_database_url,
-        "GATEWAY_DATABASE_URL": gateway_database_url,
-        "NEON_AUTH_BASE_URL": f"{auth_origin}/neondb/auth",
-        "COOKIE_SECRET": COOKIE_SECRET,
-        "SIGN_IN_SECRET": SIGN_IN_SECRET,
-        "CLOUDFLARE_ACCOUNT_ID": "test-account",
-        "CLOUDFLARE_API_TOKEN": "cloudflare key",
-        "AICREDITS_LIVE_API_KEY": "live key",
-        "AICREDITS_API_KEY": "laptop key",
-    }.items():
+    settings = site_settings(app_database_url, gateway_database_url, f"{auth_origin}/neondb/auth")
+    for name, value in {**settings, "AICREDITS_API_KEY": "laptop key"}.items():
         monkeypatch.setenv(name, value)
     live = Browser(
         TestClient(runpy.run_module("company_search.main")["app"], base_url="https://testserver/api"), auth_origin
@@ -667,7 +659,7 @@ def test_the_gateways_role_can_only_use_the_call_log(owner: psycopg.Connection, 
 def test_no_transaction_is_open_while_a_model_is_called(
     visitor: Browser, models: FakeModels, owner: psycopg.Connection
 ) -> None:
-    were_closed: Counter[tuple[str, bool]] = Counter()
+    were_closed: list[tuple[str, bool]] = []
     looking = threading.Lock()
 
     def none_is_open() -> bool:
@@ -679,13 +671,15 @@ def test_no_transaction_is_open_while_a_model_is_called(
 
     # The keyword search runs beside the embedding, so that one waits until it is over: only a transaction that waits for the
     # model itself never ends.
-    models.before_reply = lambda model: were_closed.update([(model, eventually(none_is_open))])
+    models.before_reply = lambda model: were_closed.append((model, eventually(none_is_open)))
     conversation_id = visitor.ask().json()["conversation_id"]
     visitor.ask("And why?", conversation_id)
-    del were_closed["langfuse", True]
-    assert were_closed == {
-        (llm.EMBEDDING_MODEL, True): 6, (llm.RERANK_MODEL, True): 2, (ANSWERING_MODEL, True): 2,
+    expected = {
+        (llm.EMBEDDING_MODEL, True): 6, (llm.RERANK_MODEL, True): 2, (ANSWERING_MODEL, True): 2, ("langfuse", True): 6,
     }  # fmt: skip
+    # A copy of the embedding that nobody waited for may still be looking.
+    assert eventually(lambda: len(were_closed) == 16)
+    assert Counter(were_closed) == expected
 
 
 def test_the_site_refuses_to_start_when_the_gateway_could_read_documents(

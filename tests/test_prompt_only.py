@@ -8,7 +8,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from conftest import READERS, FakeModels, asking, blocks_sent
+from conftest import READERS, FakeModels, asking, blocks_sent, site_settings
 
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer
 from company_search.llm import Gateway, ModelUnavailableError
@@ -126,13 +126,10 @@ def test_the_employee_who_reads_everything_is_gone_afterwards(
     assert rows() == before
 
 
-def test_the_site_never_loads_the_prompt_only_version(app_database_url: str, auth_origin: str) -> None:
-    settings = {
-        "APP_DATABASE_URL": app_database_url,
-        "NEON_AUTH_BASE_URL": f"{auth_origin}/neondb/auth",
-        "COOKIE_SECRET": "a secret used only by the tests, 32+ bytes",
-        "SIGN_IN_SECRET": "another secret used only by the tests, 32+ bytes",
-    }
+def test_the_site_never_loads_the_prompt_only_version(
+    app_database_url: str, gateway_database_url: str, auth_origin: str
+) -> None:
+    settings = site_settings(app_database_url, gateway_database_url, f"{auth_origin}/neondb/auth")
     code = "import sys, company_search.main; print(*sorted(m for m in sys.modules if m.startswith('company_search.')))"
     run = subprocess.run(
         [sys.executable, "-c", code], env={**os.environ, **settings}, capture_output=True, text=True, check=True

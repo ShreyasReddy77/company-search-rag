@@ -1,14 +1,19 @@
 """Checks the live site from outside, as every cast member. Uses up this network's sign-ins for 10 minutes; changes no data.
 
 Run: uv run --env-file .env python -m company_search.check_live_site https://company-search-rag.vercel.app
+
+With `--ask 20` it asks 20 practice questions instead and says how long the answers took. That is paid from the visitors' pot,
+about Rs 0.14 each, and counts towards the 50 answers of the day. Run it before the other check, or 10 minutes after it.
 """
 
+import argparse
 import json
 import logging
+import math
 import re
 import statistics
-import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -23,7 +28,19 @@ log = logging.getLogger(__name__)
 SAMPLE = 5
 # More than the 30 sign-ins allowed per IP address in 10 minutes.
 FORGED_SIGN_INS = 35
-SECRETS = ("DATABASE_URL", "APP_DATABASE_URL", "NEON_AUTH_BASE_URL", "COOKIE_SECRET", "SIGN_IN_SECRET")
+SECRETS = (
+    "DATABASE_URL",
+    "APP_DATABASE_URL",
+    "GATEWAY_DATABASE_URL",
+    "NEON_AUTH_BASE_URL",
+    "COOKIE_SECRET",
+    "SIGN_IN_SECRET",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_API_TOKEN",
+    "AICREDITS_LIVE_API_KEY",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+)
 
 
 def ask(url: str, *, body: dict[str, str] | None = None, headers: dict[str, str] | None = None) -> tuple[int, str]:
@@ -110,8 +127,63 @@ def check(site: str) -> list[str]:
     return problems
 
 
-if __name__ == "__main__":
+def time_answers(site: str, count: int) -> list[str]:
+    """Practice questions, each asked by a cast member who may read all its gold documents, one after the other. What is wrong,
+    one line each."""
+    with psycopg.connect(owner_database_url()) as owner:
+        questions = owner.execute(
+            """
+            SELECT min(cast_role), question FROM questions JOIN employees ON cast_role IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM question_gold_documents AS gold WHERE question_id = questions.id AND NOT EXISTS (
+                    SELECT 1 FROM document_readers WHERE document_id = gold.document_id AND employee_id = employees.id
+                )
+            )
+            WHERE question_set = 'practice' GROUP BY questions.id ORDER BY md5(questions.id) LIMIT %s
+            """,
+            (count,),
+        ).fetchall()
+    tokens = {}
+    for role in {role for role, _ in questions}:
+        status, reply = ask(f"{site}/api/sign-in/{role}", body={})
+        if status != 200:
+            return [f"sign-in as {role}: {status} {reply}"]
+        tokens[role] = json.loads(reply)["token"]
+    problems = []
+    seconds = []
+    outcomes: Counter[str] = Counter()
+    for role, question in questions:
+        start = time.perf_counter()
+        # Without a cookie, so each comes from a new visitor and only the cap for everybody counts.
+        status, reply = ask(
+            f"{site}/api/ask", body={"question": question}, headers={"Authorization": f"Bearer {tokens[role]}"}
+        )
+        seconds.append(time.perf_counter() - start)
+        outcomes[json.loads(reply)["outcome"] if status == 200 else str(status)] += 1
+        if status != 200:
+            problems.append(f"{role}'s question: {status} {reply}")
+    if seconds:
+        in_order = sorted(seconds)
+        log.info(
+            "%d questions, network included: %s. Middle %.1f s, 19 of 20 under %.1f s, slowest %.1f s",
+            *(len(seconds), dict(outcomes), statistics.median(seconds)),
+            *(in_order[math.ceil(0.95 * len(in_order)) - 1], in_order[-1]),
+        )
+    return problems
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("site")
+    parser.add_argument(
+        "--ask", type=int, metavar="COUNT", help="only ask this many practice questions, for real money"
+    )
+    asked = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if problems := check(sys.argv[1].rstrip("/")):
+    site = asked.site.rstrip("/")
+    if problems := time_answers(site, asked.ask) if asked.ask else check(site):
         raise SystemExit("WRONG: " + "; ".join(problems))
     log.info("All right.")
+
+
+if __name__ == "__main__":
+    main()

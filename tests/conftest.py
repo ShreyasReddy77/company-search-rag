@@ -77,6 +77,23 @@ COOKIE_SECRET = "a secret used only by the tests, 32+ bytes"
 SIGN_IN_SECRET = "another secret used only by the tests, 32+ bytes"
 
 
+def site_settings(app_database_url: str, gateway_database_url: str, auth_base_url: str) -> dict[str, str]:
+    """Everything the live site reads from its environment."""
+    return {
+        "APP_DATABASE_URL": app_database_url,
+        "GATEWAY_DATABASE_URL": gateway_database_url,
+        "NEON_AUTH_BASE_URL": auth_base_url,
+        "COOKIE_SECRET": COOKIE_SECRET,
+        "SIGN_IN_SECRET": SIGN_IN_SECRET,
+        "CLOUDFLARE_ACCOUNT_ID": "test-account",
+        "CLOUDFLARE_API_TOKEN": "cloudflare key",
+        "AICREDITS_LIVE_API_KEY": "live key",
+        "LANGFUSE_PUBLIC_KEY": "public",
+        "LANGFUSE_SECRET_KEY": "secret",
+        "LANGFUSE_BASE_URL": "http://127.0.0.1:1",
+    }
+
+
 @pytest.fixture(scope="module", autouse=True)
 def own_log_lines() -> Iterator[None]:
     """The app puts a request ID on every log line of the process; without this, also in the test files after it."""
