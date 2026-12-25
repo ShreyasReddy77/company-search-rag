@@ -20,6 +20,7 @@ from conftest import (
     SIGN_IN_SECRET,
     FakeModels,
     FakeTime,
+    add_past_call,
     asking,
     blocks_sent,
     broken_documents,
@@ -150,13 +151,6 @@ def counted(owner: psycopg.Connection) -> list[int]:
     """What the caps have counted, everybody's number last."""
     rows = owner.execute("SELECT answers FROM answer_counts ORDER BY visitor_id = '', answers").fetchall()
     return [answers for (answers,) in rows]
-
-
-def add_past_call(owner: psycopg.Connection, provider: str, cost: float, at: datetime) -> None:
-    owner.execute(
-        "INSERT INTO model_calls (request_hash, provider, model, started_at, cost) VALUES ('past', %s, 'm', %s, %s)",
-        (provider, at - timedelta(minutes=1), cost),
-    )
 
 
 def test_asking_returns_the_answer_with_its_cited_documents(visitor: Browser, models: FakeModels) -> None:

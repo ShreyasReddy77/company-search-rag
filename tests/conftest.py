@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
-from typing import Any
+from typing import Any, LiteralString
 from uuid import uuid4
 
 import jwt
@@ -207,6 +207,29 @@ def broken_documents(owner: psycopg.Connection) -> Iterator[None]:
         yield
     finally:
         owner.execute("GRANT SELECT ON documents TO company_search_app")
+
+
+@contextmanager
+def held(database_url: str, lock: LiteralString) -> Iterator[Callable[[], None]]:
+    """Gives what takes the lock. Whoever waits for it hangs, but not for ever: a test without its limit fails, and at the end
+    the lock must still be there, or nothing was stopped."""
+    with psycopg.connect(database_url) as holder:
+        # Ends this connection, and the lock with it.
+        holder.execute("SET idle_in_transaction_session_timeout = '10s'")
+        holder.commit()
+
+        def take_lock() -> None:
+            holder.execute(lock)
+
+        yield take_lock
+        holder.execute("SELECT 1")
+
+
+def add_past_call(owner: psycopg.Connection, provider: str, cost: float, at: datetime) -> None:
+    owner.execute(
+        "INSERT INTO model_calls (request_hash, provider, model, started_at, cost) VALUES ('past', %s, '', %s, %s)",
+        (provider, at, cost),
+    )
 
 
 @contextmanager

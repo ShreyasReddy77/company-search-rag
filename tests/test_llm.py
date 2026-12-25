@@ -5,9 +5,8 @@ import logging
 import socket
 import threading
 import traceback
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from contextvars import copy_context
 from datetime import datetime, timedelta
 from email.message import Message
@@ -19,7 +18,16 @@ from urllib.request import Request
 
 import psycopg
 import pytest
-from conftest import FakeModels, FakeTime, chat_reply, eventually, for_the_first, message_reply
+from conftest import (
+    FakeModels,
+    FakeTime,
+    add_past_call,
+    chat_reply,
+    eventually,
+    for_the_first,
+    held,
+    message_reply,
+)
 
 from company_search import llm, tracing
 from company_search.llm import (
@@ -37,15 +45,6 @@ from company_search.request_log import RequestLogRecord, start_request
 HAIKU: ChatModel = "anthropic/claude-haiku-5.5"
 GEMINI: ChatModel = "google/gemini-3.5-flash-lite"
 MESSAGES = [{"role": "user", "content": "A secret question?"}]
-
-
-def add_past_call(
-    owner: psycopg.Connection, provider: str, cost: float, fake_time: FakeTime, days_ago: int = 0
-) -> None:
-    owner.execute(
-        "INSERT INTO model_calls (request_hash, provider, model, started_at, cost) VALUES ('past', %s, '', %s, %s)",
-        (provider, fake_time.now - timedelta(days=days_ago), cost),
-    )
 
 
 def costs(owner: psycopg.Connection) -> list[float]:
@@ -115,8 +114,8 @@ def test_calls_stop_at_75_percent_of_the_daily_limit(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     gateway.embed_question("Asked before?")
-    add_past_call(owner, "cloudflare", 9000, fake_time, days_ago=1)
-    add_past_call(owner, "cloudflare", 7499, fake_time)
+    add_past_call(owner, "cloudflare", 9000, fake_time.now - timedelta(days=1))
+    add_past_call(owner, "cloudflare", 7499, fake_time.now)
     # 10,000 tokens: 1.54 neurons for a passage. A third of it is as much for a question, which is sent three times.
     long_passage, long_question = ("", "x" * 30_000), "x" * 10_000
     for ask in (lambda: gateway.embed_passages([long_passage]), lambda: gateway.embed_question(long_question)):
@@ -140,10 +139,10 @@ def test_the_day_starts_at_midnight_utc_wherever_the_database_is(
 ) -> None:
     in_india = f"{database_url}?options=-ctimezone%3DAsia/Kolkata"
     gateway = Gateway(in_india, "test-account", "", "", fake_time.clock, fake_time.sleep)
-    add_past_call(owner, "cloudflare", 7499.99, fake_time)
+    add_past_call(owner, "cloudflare", 7499.99, fake_time.now)
     # 01:30 on the next day in India. A call was just made, so the next start time comes from the database.
     fake_time.now = fake_time.now.replace(hour=20)
-    add_past_call(owner, "cloudflare", 0, fake_time)
+    add_past_call(owner, "cloudflare", 0, fake_time.now)
     with pytest.raises(LimitReachedError):
         gateway.embed_question("x" * 30_000)
 
@@ -152,7 +151,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     # The longest answer from Haiku is 4,000 tokens: Rs 0.24 at our cautious rate.
-    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.27, fake_time, days_ago=300)
+    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.27, fake_time.now - timedelta(days=300))
     for role in ("system", "user"):
         with pytest.raises(LimitReachedError):
             gateway.ask(HAIKU, [*MESSAGES, {"role": role, "content": "x" * 10_000}])
@@ -166,7 +165,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
 def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.49, fake_time)
+    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.49, fake_time.now)
     models.next = [(504, {})] * 40
 
     def ask(number: int) -> None:
@@ -330,7 +329,7 @@ def test_the_real_neurons_of_a_rerank_are_counted(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     # The model reads up to 512 tokens a text, and bills every text as long as the longest: 7.24 neurons for 50.
-    add_past_call(owner, "cloudflare", 7493, fake_time)
+    add_past_call(owner, "cloudflare", 7493, fake_time.now)
     texts = ["short"] * 50
     with pytest.raises(LimitReachedError):
         gateway.rerank("Why?", texts, 10)
@@ -600,7 +599,7 @@ def test_no_other_try_starts_that_could_not_finish_in_time(
 def test_a_call_whose_turn_comes_too_late_takes_no_turn(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    add_past_call(owner, "aicredits", 0, fake_time, days_ago=-1)
+    add_past_call(owner, "aicredits", 0, fake_time.now + timedelta(days=1))
     with pytest.raises(AnswerStoppedError):
         gateway.for_one_answer(limit_seconds=20).ask(HAIKU, MESSAGES)
     # No row, so it neither costs anything nor holds up the calls of other answers.
@@ -641,22 +640,6 @@ def test_a_call_that_hangs_is_stopped_too(gateway: Gateway, models: FakeModels, 
     # It may be charged, so it stays counted at the most it can cost, also after its reply came.
     rows = owner.execute("SELECT cost > 0.1, reply IS NULL FROM model_calls ORDER BY id").fetchall()
     assert rows == [(True, True), (False, False)]
-
-
-@contextmanager
-def held(database_url: str, lock: LiteralString) -> Iterator[Callable[[], None]]:
-    """Gives what takes the lock. Whoever waits for it hangs, but not for ever: a test without its limit fails, and at the end
-    the lock must still be there, or nothing was stopped."""
-    with psycopg.connect(database_url) as holder:
-        # Ends this connection, and the lock with it.
-        holder.execute("SET idle_in_transaction_session_timeout = '10s'")
-        holder.commit()
-
-        def take_lock() -> None:
-            holder.execute(lock)
-
-        yield take_lock
-        holder.execute("SELECT 1")
 
 
 LOCKED_TABLE = "LOCK TABLE model_calls"
