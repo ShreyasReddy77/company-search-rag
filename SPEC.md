@@ -210,6 +210,8 @@ Nothing costs money every month (C17).
 - Neon Auth refuses more than a few sign-ins per 10 seconds, and all of ours come from our server. So the server checks the
   password itself, keeps each cast member's current 15-minute token in the database, and hands it out until about 5
   minutes are left. Only then does it sign in to Neon Auth again.
+- The free database sleeps after 5 idle minutes, and the first searches after that take many seconds. So signing in runs both searches once for
+  that employee, after the reply. This **warm-up** calls no model, costs nothing and counts towards no cap.
 - **For the company's documents a sandbox can only take away.** It holds removals and deletions on top of the base access; restoring
   undoes the visitor's own removal. No request can grant access to a company document that the base rules don't give.
 - **The one thing a sandbox can add is the visitor's own note or PDF**, with the readers the visitor chose. It exists only in that sandbox,

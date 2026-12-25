@@ -177,7 +177,7 @@ Migration and roles; short transactions, then `same.py`; gateway; conversations 
 
 1. **May the live check use about Rs 3.5 of the pot?** It is filled once, and only the live key works there. Recommended: yes. Otherwise the site's speed stays unknown.
 2. **Has the key `company-search-live` a budget without a period?** In the dashboard it must not say daily or monthly, or it fills up again. Their API does not show it. Our own cap of Rs 50 holds either way.
-3. **Warm-up after signing in:** not in SPEC.md. Recommended: yes, and one sentence there. Without it the first visitor after a pause waits about 15 s or is stopped.
+3. **Answered on 25 Dec: yes, build it.** Warm-up after signing in: not in SPEC.md. Recommended: yes, and one sentence there. Without it the first visitor after a pause waits about 15 s or is stopped.
 4. **A hidden old answer reads "I couldn't find that in what you can read."** SPEC.md says "hidden", not how. Recommended: this, because it is the same as a missing one. The answer also goes when a document is taken
    away that it was given but did not cite: SPEC.md says "sources" and leaves open which.
 5. **At most 500 characters per question, and the day ends at 00:00 UTC (05:30 in India),** as Cloudflare's does. SPEC.md names neither. Recommended: both.
