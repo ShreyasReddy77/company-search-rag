@@ -151,13 +151,8 @@ def answer(employee: SignedInEmployee, gateway: Gateway, question: str) -> Answe
 
 
 def answer_in_time(employee: SignedInEmployee, gateway: Gateway, question: str) -> Answer:
-    """The same for a visitor who waits: raises `AnswerStoppedError` after `ANSWER_LIMIT_SECONDS`. The request has to end then,
-    because its transaction may be broken."""
-    # shortcut: on this connection each query may take the whole time again, and the three of the search run without a look at
-    # the clock between them, so slow queries can stretch 20 seconds to 60, set the seconds that are left before each one if
-    # that happens on the live site.
-    # Postgres itself counts them, so nothing here ends the wait for a server that no longer answers at all.
-    employee.connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{ANSWER_LIMIT_SECONDS}s",))
+    """The same for a visitor who waits: raises `AnswerStoppedError` after `ANSWER_LIMIT_SECONDS`."""
+    # Postgres itself counts the seconds of a query, so nothing here ends the wait for a server that no longer answers at all.
     try:
         return answer(employee, gateway.for_one_answer(ANSWER_LIMIT_SECONDS), question)
     except QueryCanceled:

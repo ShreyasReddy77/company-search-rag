@@ -552,6 +552,29 @@ def test_a_database_that_hangs_stops_the_answer_too(
     assert models.asked_of(RERANK_MODEL) == models.asked_of(ANSWERING_MODEL) == []
 
 
+def test_a_query_gets_only_the_seconds_that_are_left(
+    app_database_url: str, gateway: Gateway, models: FakeModels, fake_time: FakeTime, database_url: str
+) -> None:
+    with psycopg.connect(database_url) as locked:
+        # A test without the limit must fail, not hang.
+        locked.execute("SET idle_in_transaction_session_timeout = '10s'")
+        locked.commit()
+
+        def late_and_locked(model: str) -> None:
+            if model == RERANK_MODEL:
+                fake_time.now += timedelta(seconds=19.8)
+                locked.execute("LOCK TABLE passages")
+
+        models.before_reply = late_and_locked
+        started = time.monotonic()
+        with pytest.raises(AnswerStoppedError), asking(app_database_url, "engineer") as asker:
+            # As the site does. An open transaction would keep the table from being locked.
+            asker.connection.commit()
+            answer_in_time(asker, gateway, "What is left?")
+        assert time.monotonic() - started < 5
+    assert models.asked_of(ANSWERING_MODEL) == []
+
+
 def test_a_citation_inside_a_link_that_is_cut_does_not_count(
     app_database_url: str, gateway: Gateway, models: FakeModels
 ) -> None:

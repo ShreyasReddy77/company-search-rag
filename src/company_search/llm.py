@@ -349,6 +349,10 @@ class Gateway:
         gateway._one_answer = _OneAnswer(self._clock(), limit_seconds, fresh)
         return gateway
 
+    def seconds_left(self) -> float | None:
+        """For what the answer does between two calls. None without a limit. Raises `AnswerStoppedError` when none are left."""
+        return self._one_answer.seconds_left(self._clock()) if self._one_answer else None
+
     def time(self) -> AnswerTime:
         """How long the answer has taken until now."""
         one_answer = self._one_answer

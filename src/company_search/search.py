@@ -35,16 +35,20 @@ class Passage:
 
 def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -> list[Passage]:
     """The best documents whole, then the other ones of the `RETURNED` best passages, best first. Fewer, or none, when the
-    employee can read too little."""
+    employee can read too little. Each query is a transaction of its own and gets only the seconds that the answer has left."""
     # Beside the keyword search, because neither needs the other. The connection stays with this thread. In a copy of the
     # request's context, which holds the request ID for the log.
     beside = ThreadPoolExecutor(1, thread_name_prefix="embedding")
     embedding = beside.submit(copy_context().run, gateway.embed_question, question)
     # Not a `with`, which would hold back an error of the keyword search until the embedding is there.
     beside.shutdown(wait=False)
-    by_words = keyword_search(employee, question)
-    by_meaning = vector_search(employee, embedding.result())
-    passages = _read(employee, _merge_by_rank(by_words, by_meaning)[:RERANKED])
+    with employee.transaction(gateway.seconds_left()):
+        by_words = keyword_search(employee, question)
+    question_vector = embedding.result()
+    with employee.transaction(gateway.seconds_left()):
+        by_meaning = vector_search(employee, question_vector)
+    with employee.transaction(gateway.seconds_left()):
+        passages = _read(employee, _merge_by_rank(by_words, by_meaning)[:RERANKED])
     if not passages:
         return []
     texts = [f"{passage.title}\n\n{passage.content}" for passage in passages]
@@ -53,7 +57,8 @@ def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -
     scores = {place: 1 / rank + 1 / (place + 1) for rank, place in enumerate(reranked, start=1)}
     # Of equal scores, the reranker's better one stays first.
     best = sorted(scores, key=lambda place: -scores[place])[:RETURNED]
-    return _with_whole_documents(employee, [passages[place] for place in best])
+    with employee.transaction(gateway.seconds_left()):
+        return _with_whole_documents(employee, [passages[place] for place in best])
 
 
 def keyword_search(employee: access.SignedInEmployee, question: str) -> list[PassageKey]:

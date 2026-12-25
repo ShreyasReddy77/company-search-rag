@@ -1,6 +1,9 @@
 """Decides who may read what, and lets a visitor take that away in their own sandbox. Lock 1 is `MAY_READ`; lock 2 is
-Postgres, which needs `identify` in each transaction."""
+Postgres, which needs `identify` or `SignedInEmployee.transaction` in each transaction."""
 
+import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -25,7 +28,7 @@ CLEAN_UP_DELAY = timedelta(minutes=5)
 
 @dataclass(frozen=True)
 class SignedInEmployee:
-    """Who is asking, in whose sandbox, and a transaction in which lock 2 knows both."""
+    """Who is asking, in whose sandbox, and a connection. Lock 2 knows both until the transaction that is open now ends."""
 
     employee_id: str
     visitor: Visitor
@@ -34,6 +37,23 @@ class SignedInEmployee:
     @property
     def may_read_values(self) -> dict[str, str]:
         return {"employee_id": self.employee_id, "visitor_id": self.visitor.id}
+
+    @contextmanager
+    def transaction(self, seconds: float | None = None) -> Iterator[None]:
+        """A short transaction in which lock 2 knows who is asking, so that none stays open while a model is called. Each query
+        in it is stopped after `seconds`. Inside an open transaction, as in the eval, it is only a part of that one."""
+        with self.connection.transaction():
+            self.connection.execute(
+                "SELECT set_config('app.employee_id', %(employee_id)s, true),"
+                " set_config('app.visitor_id', %(visitor_id)s, true)",
+                self.may_read_values,
+            )
+            if seconds is not None:
+                # Rounded up, because 0 means no limit.
+                self.connection.execute(
+                    "SELECT set_config('statement_timeout', %s, true)", (f"{math.ceil(seconds * 1000)}ms",)
+                )
+            yield
 
 
 def identify(connection: psycopg.Connection, user_id: str, visitor_id: str) -> str | None:
