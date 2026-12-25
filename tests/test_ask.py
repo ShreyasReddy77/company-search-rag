@@ -4,6 +4,7 @@ import json
 import re
 import runpy
 import threading
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -93,6 +94,8 @@ def site(
     embed_passages(owner, gateway)
     owner.execute("TRUNCATE model_calls, answer_counts")
     models.asked.clear()
+    gateway.finish_traces()
+    models.traces.clear()
     models.chat = citing("handbook")
     login = ("test-account", "cloudflare key", "live key")
     own = Gateway(gateway_database_url, *login, fake_time.clock, fake_time.sleep, POT_RUPEES)
@@ -349,10 +352,15 @@ def test_lock_2_alone_keeps_a_conversation_to_its_employee_and_visitor(app_datab
         for employee, visitor_id in (("sales", "lock 2"), ("engineer", "other")):
             with pytest.raises(psycopg.errors.InsufficientPrivilege), asker.connection.transaction():
                 asker.connection.execute(add_question, (employee, visitor_id))
-        for refused in ("conversation_questions", "conversation_answers"):
-            for statement in (f"DELETE FROM {refused}", f"UPDATE {refused} SET question = 'x'"):
-                with pytest.raises(psycopg.Error), asker.connection.transaction():
-                    asker.connection.execute(statement)
+        refused: list[LiteralString] = [
+            "DELETE FROM conversation_questions",
+            "DELETE FROM conversation_answers",
+            "UPDATE conversation_questions SET question = 'x'",
+            "UPDATE conversation_answers SET text = 'x'",
+        ]
+        for statement in refused:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege), asker.connection.transaction():
+                asker.connection.execute(statement)
     for employee, visitor_id, expected in (
         ("engineer", "lock 2", (1, 1)),
         ("sales", "lock 2", (0, 0)),
@@ -901,6 +909,8 @@ def test_the_reply_does_not_wait_for_the_traces_but_the_request_does(
     def hold_the_trace(name: str) -> None:
         if name == "langfuse":
             reply_was_first.append(replied.wait(timeout=2))
+            # Or the traces would be there in time without anybody waiting for them.
+            time.sleep(0.5)
 
     models.before_reply = hold_the_trace
     status = send_and_note_the_reply(site, "/ask", {"question": QUESTION}, signed_in(auth_origin, "engineer"), replied)
