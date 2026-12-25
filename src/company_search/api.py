@@ -11,7 +11,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Requ
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from psycopg.errors import ConnectionTimeout, QueryCanceled
+from psycopg.errors import QueryCanceled
 from psycopg.rows import class_row
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
@@ -24,7 +24,7 @@ from company_search.audit_log import Action, AuditEntry, AuditOutcome
 from company_search.benchmark import Source
 from company_search.caps import CapReachedError, count_answer, seconds_until_tomorrow
 from company_search.conversations import AnsweredQuestion, add_question, read_conversation
-from company_search.database import limit_queries
+from company_search.database import connect, limit_queries
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
 from company_search.llm import (
     SAVING_SECONDS,
@@ -65,6 +65,10 @@ MAX_QUESTION_LENGTH = 500
 RETRY_SECONDS = 10
 # For connecting, and for each query of the transaction that finds out who asks. The free database wakes up in about 2 seconds.
 LOOK_UP_SECONDS = 5
+
+# How Postgres starts the code of an error when the connection breaks, and when it stops a query or itself. Without any code
+# there is no connection at all.
+DATABASE_GONE = ("08", "57")
 
 DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
 # `uuid4().hex`
@@ -141,7 +145,7 @@ def create_app(
             user_id = tokens.user_id(credentials.credentials)
         except TokenRefusedError as error:
             raise refused from error
-        with psycopg.connect(database_url, connect_timeout=LOOK_UP_SECONDS) as connection:
+        with connect(database_url, LOOK_UP_SECONDS) as connection:
             limit_queries(connection, LOOK_UP_SECONDS)
             employee_id = identify(connection, user_id, request.state.visitor.id)
             if employee_id is None:
@@ -161,8 +165,9 @@ def create_app(
     app.exception_handler(StarletteHTTPException)(_http_error)
     app.exception_handler(RequestValidationError)(_invalid_request)
     app.exception_handler(SignInUnavailableError)(_sign_in_unavailable)
-    app.exception_handler(ConnectionTimeout)(_database_too_slow)
-    app.exception_handler(QueryCanceled)(_database_too_slow)
+    app.exception_handler(psycopg.OperationalError)(
+        lambda request, error: _http_error(request, _database_failed(error))
+    )
 
     @app.middleware("http")
     async def with_request_id_and_visitor(
@@ -197,7 +202,7 @@ def create_app(
     def warm_up_search(token: str, visitor: Visitor) -> None:
         """Runs after the sign-in's reply is sent."""
         try:
-            with psycopg.connect(database_url, connect_timeout=WARM_UP_SECONDS) as connection:
+            with connect(database_url, WARM_UP_SECONDS) as connection:
                 if employee_id := identify(connection, tokens.user_id(token), visitor.id):
                     warm_up(SignedInEmployee(employee_id, visitor, connection))
         except Exception:
@@ -289,6 +294,8 @@ def create_app(
             # Its message never holds a question or a reply.
             log.warning("No answer: %s", error)
             refusal = _no_answer(error, clock())
+        except psycopg.OperationalError as error:
+            refusal = _database_failed(error)
         # After the transaction that was refused, which takes back what it had counted.
         with employee.transaction(in_time.seconds_left(SAVING_SECONDS)):
             audit_log.record(employee, request_id, "ask", [], "no_answer")
@@ -353,9 +360,15 @@ def _sign_in_unavailable(_: Request, __: SignInUnavailableError) -> JSONResponse
     return _error(503, "Sign-in is unavailable. Try again.", {"Retry-After": str(SIGN_IN_RETRY_SECONDS)})
 
 
-def _database_too_slow(_: Request, error: ConnectionTimeout | QueryCanceled) -> JSONResponse:
-    log.warning("The database took too long: %s", error)
-    return _error(503, "The database is busy or not working. Please try again.", {"Retry-After": str(RETRY_SECONDS)})
+def _database_failed(error: psycopg.OperationalError) -> HTTPException:
+    """For a database that can't be reached, breaks off or is too slow. Raises any other error again: psycopg gives this type to
+    a deadlock too, which would be our own mistake."""
+    if error.sqlstate and error.sqlstate[:2] not in DATABASE_GONE:
+        raise error
+    log.warning("The database failed.", exc_info=error)
+    return HTTPException(
+        503, "The database is busy or not working. Please try again.", {"Retry-After": str(RETRY_SECONDS)}
+    )
 
 
 def _invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:

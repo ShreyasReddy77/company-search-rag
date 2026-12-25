@@ -9,7 +9,6 @@ The cache is keyed by the whole request, passages included: a reply is reused on
 import copy
 import hashlib
 import json
-import math
 import time
 from collections.abc import Callable, Iterator
 from concurrent import futures
@@ -28,7 +27,7 @@ from psycopg.rows import TupleRow
 from psycopg.types.json import Json
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from company_search.database import limit_queries
+from company_search.database import connect, limit_queries
 from company_search.settings import setting
 from company_search.tracing import Tracer
 
@@ -529,9 +528,9 @@ class Gateway:
 
         left = one_answer.seconds_left(self._clock(), at_least)
         try:
-            # Rounded up, because 0 means no limit.
-            connect_timeout = None if left is None else math.ceil(left)
-            with psycopg.connect(self._database_url, connect_timeout=connect_timeout) as connection:
+            with (
+                psycopg.connect(self._database_url) if left is None else connect(self._database_url, left) as connection
+            ):
                 yield execute
         except (ConnectionTimeout, QueryCanceled):
             if one_answer.limit_seconds is None:

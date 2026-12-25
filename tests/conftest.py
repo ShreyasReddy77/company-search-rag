@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -223,6 +224,19 @@ def held(database_url: str, lock: LiteralString) -> Iterator[Callable[[], None]]
 
         yield take_lock
         holder.execute("SELECT 1")
+
+
+@contextmanager
+def silent_database(addresses: int) -> Iterator[str]:
+    """Where to find one whose name has so many addresses. Each takes a connection and then says nothing."""
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        yield f"host={','.join(['127.0.0.1'] * addresses)} port={silent.getsockname()[1]} user=x dbname=x"
+
+
+def move_database(monkeypatch: pytest.MonkeyPatch, address: str) -> None:
+    """Every new connection goes there from now on. Those that are open stay."""
+    connect = psycopg.connect
+    monkeypatch.setattr(psycopg, "connect", lambda _, **more: connect(address, **more))
 
 
 def add_past_call(owner: psycopg.Connection, provider: str, cost: float, at: datetime) -> None:

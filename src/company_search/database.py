@@ -4,15 +4,40 @@ Run: uv run python -m company_search.database
 """
 
 import math
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
+from psycopg.errors import ConnectionTimeout
 
 from company_search.settings import setting
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def connect(database_url: str, seconds: float) -> psycopg.Connection:
+    """`psycopg.connect`, but looking up the name and trying all of its addresses gets so many seconds together. psycopg gives
+    them to each address, and never fewer than 2. Raises `ConnectionTimeout`."""
+
+    def try_addresses() -> psycopg.Connection:
+        # Half for one address, so that the next one has a chance when the first hangs.
+        return psycopg.connect(database_url, connect_timeout=math.ceil(seconds / 2))
+
+    def close(late: Future[psycopg.Connection]) -> None:
+        if not late.exception():
+            late.result().close()
+
+    own_thread = ThreadPoolExecutor(1, thread_name_prefix="connecting")
+    connecting = own_thread.submit(try_addresses)
+    own_thread.shutdown(wait=False)
+    try:
+        return connecting.result(seconds)
+    except TimeoutError:
+        # The thread goes on until psycopg gives up.
+        connecting.add_done_callback(close)
+        raise ConnectionTimeout(f"No connection within {seconds:g} seconds.") from None
 
 
 def limit_queries(connection: psycopg.Connection, seconds: float) -> None:

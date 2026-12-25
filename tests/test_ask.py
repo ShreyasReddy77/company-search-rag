@@ -30,9 +30,11 @@ from conftest import (
     for_the_first,
     held,
     message_reply,
+    move_database,
     new_visitor,
     send_and_note_the_reply,
     signed_in,
+    silent_database,
     site_settings,
 )
 from fastapi import FastAPI
@@ -746,6 +748,81 @@ def test_a_database_that_hangs_where_nothing_can_be_written_down_gives_503(
         reply = visitor.ask()
     assert (reply.status_code, reply.headers["Retry-After"]) == (503, "10")
     assert reply.json() == {"error": "The database is busy or not working. Please try again."}
+
+
+DATABASE_FAILED = {"error": "The database is busy or not working. Please try again."}
+
+
+@pytest.mark.parametrize("hangs", ["at once", "while a model works"])
+def test_all_addresses_of_a_database_that_hangs_share_the_time(
+    visitor: Browser, models: FakeModels, monkeypatch: pytest.MonkeyPatch, hangs: str
+) -> None:
+    """psycopg gives each address the whole time, and never less than 2 seconds. A name on Neon has several."""
+    monkeypatch.setattr(api, "LOOK_UP_SECONDS", 1)
+    monkeypatch.setattr(api, "ANSWER_LIMIT_SECONDS", 2)
+    error = DATABASE_FAILED
+    with silent_database(addresses=5) as address, monkeypatch.context() as patch:
+        if hangs == "at once":
+            move_database(patch, address)
+        else:
+            models.before_reply = for_the_first(llm.EMBEDDING_MODEL, lambda: move_database(patch, address))
+            error = {"error": "This could not be answered within 2 seconds. Please ask again."}
+        started = time.monotonic()
+        reply = visitor.ask()
+        took = time.monotonic() - started
+    assert (reply.status_code, reply.json(), reply.headers["Retry-After"]) == (503, error, "10")
+    assert took < 5
+    assert len(visitor.request("GET", "/audit-log").json()) == (0 if hangs == "at once" else 1)
+
+
+@pytest.mark.parametrize("fails", ["at once", "while a model works"])
+def test_a_database_that_takes_no_connection_gives_503(
+    visitor: Browser, models: FakeModels, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, fails: str
+) -> None:
+    nobody_listens = "host=127.0.0.1 port=1"
+    with monkeypatch.context() as patch:
+        if fails == "at once":
+            move_database(patch, nobody_listens)
+        else:
+            models.before_reply = for_the_first(llm.EMBEDDING_MODEL, lambda: move_database(patch, nobody_listens))
+        reply = visitor.ask()
+    assert (reply.status_code, reply.json(), reply.headers["Retry-After"]) == (503, DATABASE_FAILED, "10")
+    assert "port 1 failed" in caplog.text
+    entries = visitor.request("GET", "/audit-log").json()
+    assert [entry["outcome"] for entry in entries] == ([] if fails == "at once" else ["no_answer"])
+
+
+def test_a_connection_that_breaks_while_the_model_writes_gives_503(
+    visitor: Browser, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    def break_and_answer(_: dict[str, Any]) -> str:
+        owner.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND usename = 'company_search_app'"
+        )
+        return "25 days [D1]."
+
+    models.chat = break_and_answer
+    reply = visitor.ask()
+    assert (reply.status_code, reply.json(), reply.headers["Retry-After"]) == (503, DATABASE_FAILED, "10")
+
+
+def test_another_error_of_the_database_is_not_called_busy(
+    visitor: Browser, owner: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    """psycopg calls a deadlock an `OperationalError` too, like a lost connection. That one is our own mistake."""
+    owner.execute(
+        "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS"
+        " $$ BEGIN RAISE EXCEPTION 'our mistake' USING ERRCODE = 'deadlock_detected'; END $$"
+    )
+    try:
+        for table in ("answer_counts", "audit_log"):
+            owner.execute(f"CREATE TRIGGER fail BEFORE INSERT ON {table} EXECUTE FUNCTION fail()")
+        replies = [visitor.ask(), visitor.request("GET", "/documents/handbook")]
+    finally:
+        owner.execute("DROP FUNCTION fail CASCADE")
+    assert [(reply.status_code, reply.json()) for reply in replies] == [(500, {"error": "Something went wrong."})] * 2
+    assert caplog.text.count("DeadlockDetected: our mistake") >= 2
 
 
 def test_an_answer_that_is_just_in_time_is_still_saved(
