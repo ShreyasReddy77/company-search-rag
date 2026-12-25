@@ -607,8 +607,11 @@ BUSY = {"error": "The AI model is busy or not working. Please ask again."}
         ((500, {}), BUSY),
         ((400, {}), BUSY),
         ((200, {"content": "in another form"}), BUSY),
-        # Asked again after 2 and 8 seconds; the next try would come too late.
-        ((529, {}), STOPPED),
+        # Too deep for Python to read.
+        ((200, b"[" * 100_000), BUSY),
+        # Asked again after 2 and 8 seconds. The next try would come too late, but the 20 seconds are not over.
+        ((429, {}), BUSY),
+        ((529, {}), BUSY),
     ],
 )
 def test_a_busy_or_failing_model_gives_503_with_retry_after(
@@ -698,12 +701,13 @@ def test_the_site_refuses_to_start_when_the_gateway_could_read_documents(
 
     with pytest.raises(RuntimeError, match="can read .*Connect as company_search_gateway"):
         start(app_database_url)
-    owner.execute("GRANT SELECT ON passages TO company_search_gateway")
-    try:
-        with pytest.raises(RuntimeError, match="can read passages"):
-            start(gateway_database_url)
-    finally:
-        owner.execute("REVOKE SELECT ON passages FROM company_search_gateway")
+    for right in ("SELECT", "SELECT (content)"):
+        owner.execute(f"GRANT {right} ON passages TO company_search_gateway")
+        try:
+            with pytest.raises(RuntimeError, match="can read passages"):
+                start(gateway_database_url)
+        finally:
+            owner.execute(f"REVOKE {right} ON passages FROM company_search_gateway")
     start(gateway_database_url)
 
 

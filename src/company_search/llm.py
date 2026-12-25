@@ -370,7 +370,7 @@ class Gateway:
         with psycopg.connect(self._database_url) as connection:
             readable = connection.execute(
                 "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
-                " AND relname <> 'model_calls' AND has_table_privilege(oid, 'SELECT') ORDER BY relname"
+                " AND relname <> 'model_calls' AND has_any_column_privilege(oid, 'SELECT') ORDER BY relname"
             ).fetchall()
         if readable:
             raise RuntimeError(
@@ -477,8 +477,8 @@ class Gateway:
             started = time.perf_counter()
             try:
                 raw_reply, reply = self._first_good_reply(one_answer, call, shape)
-            except ValidationError as error:
-                # Not asked again: it answered, so a paid model would charge again.
+            except (ValidationError, RecursionError) as error:
+                # Not asked again: it answered, so a paid model would charge again. RecursionError: too many brackets in brackets.
                 raise ModelUnavailableError(f"{call.model} replied in an unknown form.") from error
             except LimitReachedError:
                 self._not_charged(call_id, one_answer)
@@ -502,7 +502,9 @@ class Gateway:
                 # Saved first: it is paid, and whoever asks again gets it at once.
                 one_answer.stop_if_late(self._clock())
                 return reply
-            one_answer.stop_if_late(self._clock() + timedelta(seconds=wait))
+            left = one_answer.seconds_left(self._clock())
+            if left is not None and left <= wait:
+                raise ModelUnavailableError(f"{call.model} failed again, and no time is left for another try.")
             self._sleep(wait)
             one_answer.steps[call.step] += wait
         raise AssertionError("The last try either returns or raises.")
