@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import psycopg
 
@@ -26,8 +27,9 @@ TIMED_QUESTIONS = 10
 
 @contextmanager
 def asking_as(connection: psycopg.Connection, employee_id: str) -> Iterator[SignedInEmployee]:
-    """Set by hand what a sign-in would set, because most employees in the directory have none."""
-    visitor = Visitor(id="measure_search", expires_at=datetime.now(UTC) + timedelta(hours=1))
+    """Set by hand what a sign-in would set, because most employees in the directory have none. In a new sandbox each time, where
+    nothing was taken away yet."""
+    visitor = Visitor(id=uuid4().hex, expires_at=datetime.now(UTC) + timedelta(hours=1))
     connection.execute("SET LOCAL ROLE company_search_app")
     connection.execute(
         "SELECT set_config('app.employee_id', %s, true), set_config('app.visitor_id', %s, true)",

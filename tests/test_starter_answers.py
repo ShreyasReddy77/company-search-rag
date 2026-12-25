@@ -253,6 +253,14 @@ def test_making_starter_answers_asks_once_per_employee_and_state(
     assert len(models.asked) == asked
 
 
+def test_making_starter_answers_ignores_what_was_taken_away_in_this_database_before(
+    make: Callable[[], Path], owner: psycopg.Connection
+) -> None:
+    """Such a line was once left by a script, and Laura Bennett's answer became "I couldn't find that"."""
+    owner.execute("INSERT INTO sandbox_changes VALUES ('measure_search', 'handbook', NULL, now() + interval '1 hour')")
+    assert any(answer.text for answer in read_file(make()))
+
+
 def test_an_answer_that_was_cut_off_is_not_saved_as_a_starter_answer(
     make: Callable[[], Path], models: FakeModels, tmp_path: Path
 ) -> None:

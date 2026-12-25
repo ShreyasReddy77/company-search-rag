@@ -1,0 +1,107 @@
+[
+ {
+  "question_id": "qst_0284",
+  "employee_id": "robin-vale",
+  "removed_document_ids": [],
+  "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
+  "text": null,
+  "used_document_ids": [
+   "dsid_a2983978ba0d4d70a795eb7e13de8670",
+   "dsid_5cd60d30f77441c082187f1a47547637",
+   "dsid_3ad691e18be849d897506f5276c24a75",
+   "dsid_5af1ed23fd2a4bb3984ec368d0e3b23e",
+   "dsid_bced6413bb6f414a882fb9cbaf8c7448"
+  ],
+  "cited_numbers": []
+ },
+ {
+  "question_id": "qst_0284",
+  "employee_id": "connor-obrien",
+  "removed_document_ids": [],
+  "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
+  "text": null,
+  "used_document_ids": [
+   "dsid_662c10f150304a3a89844cd80f7fe6a0",
+   "dsid_9a3f18f75d3e4cd19efc9e06e3e20b06",
+   "dsid_4ef3d1e81cea48f3bece418455a23025"
+  ],
+  "cited_numbers": []
+ },
+ {
+  "question_id": "qst_0284",
+  "employee_id": "laura-bennett",
+  "removed_document_ids": [],
+  "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
+  "text": "Hannah Patel, the TalentBridge recruiter, gave +1 (415) 555-0123 for Priya Rao [D1]. Nikhil had asked for a number for quick reach if Priya ran late [D1].",
+  "used_document_ids": [
+   "dsid_497e2620f4ab45f29db9aa4193cf9e2b",
+   "dsid_662c10f150304a3a89844cd80f7fe6a0",
+   "dsid_e5a647511fe647c0a07d0cfe4a6810a0",
+   "dsid_85166df613cb4ff8b67dfbec078cdf93",
+   "dsid_73e27c9b3ddc4c8b98e0f2c78094dbfc",
+   "dsid_aaf2c07b114f4df48b76af26c39b7279",
+   "dsid_fada7b2423644aa1af718d9eaa50b573"
+  ],
+  "cited_numbers": [
+   1
+  ]
+ },
+ {
+  "question_id": "qst_0284",
+  "employee_id": "laura-bennett",
+  "removed_document_ids": [
+   "dsid_497e2620f4ab45f29db9aa4193cf9e2b"
+  ],
+  "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
+  "text": null,
+  "used_document_ids": [
+   "dsid_662c10f150304a3a89844cd80f7fe6a0",
+   "dsid_e5a647511fe647c0a07d0cfe4a6810a0",
+   "dsid_85166df613cb4ff8b67dfbec078cdf93",
+   "dsid_73e27c9b3ddc4c8b98e0f2c78094dbfc",
+   "dsid_fada7b2423644aa1af718d9eaa50b573",
+   "dsid_aaf2c07b114f4df48b76af26c39b7279",
+   "dsid_e6b2c8821e93458089d72f0596380d80",
+   "dsid_1e86517585814f6a85ad3c7c9ad16e50",
+   "dsid_4ef3d1e81cea48f3bece418455a23025",
+   "dsid_e58ce9b349a249a980f5c2a82a3d99ef"
+  ],
+  "cited_numbers": []
+ },
+ {
+  "question_id": "qst_0284",
+  "employee_id": "kimberly-park",
+  "removed_document_ids": [],
+  "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
+  "text": null,
+  "used_document_ids": [
+   "dsid_662c10f150304a3a89844cd80f7fe6a0",
+   "dsid_654ca676a1a54a949b3079e5c34f344f",
+   "dsid_e28468ec33f7461aab5cbfad132cff4a",
+   "dsid_713a731ce1694ed8b338e67965b49e21",
+   "dsid_dc400e0aeb9740ba9445225104d2f087",
+   "dsid_7f4b617923a04c2ba0b4c1566e6ea769",
+   "dsid_6be49771fc334ab6a4cb53d777890e85"
+  ],
+  "cited_numbers": []
+ },
+ {
+  "question_id": "qst_0284",
+  "employee_id": "avery-johnson",
+  "removed_document_ids": [],
+  "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
+  "text": null,
+  "used_document_ids": [
+   "dsid_662c10f150304a3a89844cd80f7fe6a0",
+   "dsid_e8ccd13a813b4036a20128537abfd25d",
+   "dsid_4331f37f2b8d4e2cb0f5c5719a033e2f",
+   "dsid_18ef451217fb4cf382246b7261f0c2e6",
+   "dsid_fd6c1b0e27484d72adaff040ae0b6fd2",
+   "dsid_220177d9092b4919af2d7c3e8c833cae",
+   "dsid_13b11246774241caa12acb014be5a9cd",
+   "dsid_c2c3a89ef6bc4b94ae36562cea365c2f",
+   "dsid_2e81490e2bbe4d0c9b699f0382dbac41"
+  ],
+  "cited_numbers": []
+ }
+]
