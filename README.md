@@ -2,8 +2,8 @@
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
-question sets, an API to open a document and to remove, restore or delete it in a private sandbox, and a plain page to sign in
-and open one. Search and answers are built, but not on the site yet. A pilot of 50 questions ran, and its rule says stop; ten
+question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and a plain page
+to sign in and open one. The page has no question box yet, and asking still needs its settings on the live site (SETUP.md, step 6). A pilot of 50 questions ran, and its rule says stop; ten
 attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data
@@ -184,7 +184,7 @@ npm ci
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. It uses the same database and the same pot as the live site.
 
 ## The sandbox
 
@@ -202,7 +202,7 @@ Both locks apply it on the next request, only for that visitor.
 ## Search
 
 A question and an employee go in, the best documents and passages that employee may read come out ([`search.py`](src/company_search/search.py)).
-No page or API uses it yet. The pilot below ran it with the real models.
+The API below and the eval both use it. The pilot below ran it with the real models.
 
 1. **Two searches.** By the question's words, where a rare word counts more, and by closeness in meaning. Both locks sit inside
    both queries.
@@ -214,8 +214,8 @@ A passage the employee may not read never reaches a model. It also can't change 
 only in passages they may read.
 
 **One way to a model:** [`llm.py`](src/company_search/llm.py). It refuses a model that is not on its list ([`MODELS.md`](MODELS.md)),
-answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or the spending cap of
-Rs 130. Its log and traces hold no question or document text.
+answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or a spending cap: Rs 130 for the
+eval on the laptop, Rs 50 for the live site. Its log and traces hold no question or document text.
 
 Measured with the 50 practice questions, without a model, on a laptop with the full dataset (22 Dec 2026):
 
@@ -238,6 +238,31 @@ uv run python -m company_search.measure_search
 | Contractor | 5 | 3 ms | 3 ms |
 
 The vectors here are random numbers, thrown away afterwards. They show the time, not how good vector search is.
+
+## Asking through the API
+
+`POST /api/ask` with `{"question": "...", "conversation_id": null}` and a sign-in token gives the checked answer, its documents and the ID of the
+conversation. With that ID the next question is a follow-up. `GET /api/conversations/{id}` gives the conversation back.
+
+- **An old answer goes with its documents.** Each answer remembers every document it could come from: those the model was given, cited or not, and those of the
+  earlier answers it was shown ([`conversations.py`](src/company_search/conversations.py)). On every read and every follow-up both locks check them all. If
+  one is no longer readable, the answer reads "I couldn't find that in what you can read." and the model does not see it.
+- **Once more before showing:** access that is removed while the model writes counts too.
+- **A follow-up** is searched together with the question before it. The price: after a change of subject the old question can get in the way, so a new subject is
+  better asked without the ID.
+- **Caps:** 10 answers per visitor and 50 for all, per day in UTC, counted in one step before the first model call ([`caps.py`](src/company_search/caps.py)).
+  A stopped answer counts too, because it may have been paid for.
+- **The pot:** the live site has its own key with Rs 50, filled once. When it is empty, a question gets a message of its own and nothing is counted.
+- **20 seconds** at most, then a message, and the question can be asked again. No database transaction is open while a model is called.
+- **Two database users:** the site's can't read the saved replies of the models, and the gateway's can read nothing but its call log.
+- **Signing in warms up the search** for that employee, after the reply: the free database sleeps after 5 idle minutes, and then the first searches are slow.
+
+An error reply with `Retry-After` can be asked again, one without it can't. The times on the live site are not measured yet; this does it, for real money from the
+pot (about Rs 0.14 each, and they count towards the day's 50):
+
+```powershell
+uv run --env-file .env python -m company_search.check_live_site https://company-search-rag.vercel.app --ask 20
+```
 
 ## Answers, and the pilot
 
@@ -313,7 +338,7 @@ uv run --env-file .env python -m company_search.run_eval practice --version prom
 ## Tests
 
 They use the Postgres above, in a new database that is dropped afterwards. They also set the password of that server's
-`company_search_app` role to `postgres`, so never point them at a server that matters.
+`company_search_app` and `company_search_gateway` roles to `postgres`, so never point them at a server that matters.
 
 ```powershell
 uv run pytest -q

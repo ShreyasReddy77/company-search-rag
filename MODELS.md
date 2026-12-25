@@ -36,7 +36,8 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
   `anthropic-version: 2023-06-01`, because only there `"output_config": {"effort": "low"}` changes anything: the first one accepts it and ignores it
   (`learn/plans/slice-08.md`). Its `input_tokens` leave out what a cache wrote or read, so we add those; hidden thinking is inside `output_tokens`.
   Any `stop_reason` other than `end_turn`, such as `refusal` or `max_tokens`, is no answer.
-- **Spending cap Rs 130**, counted over all calls in one database: the dataset's, also when the attacks run on their copy.
+- **Spending cap Rs 130** for the eval and **Rs 50**, the pot, for the live site, which has a key of its own. Each is counted over all calls in one database: for the
+  eval the dataset's, also when the attacks run on their copy.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
   That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
@@ -60,6 +61,7 @@ print(len(rates), 'calls, Rs', round(min(rates), 2), 'to', round(max(rates), 2),
 
 - Busy (429, 502, 503, 504, and 529, Anthropic's "overloaded") or no reply: asked again after 2, 8 and 20 seconds, always the same model. When all three copies of a
   question's embedding fail, one busy copy is enough to ask again.
+- HTTP 402 from aicredits.in means that the key's budget is used up (its docs; never tried): the pot is empty, and nothing is asked again.
 - A refused call (4xx, 503 or 529), or one that never got through, counts as free. After any other error, a time-out (408 too) or no
   reply, the full estimate stays counted, because the provider may have charged. Errors that are not on the busy list, such as 408 and 500, are not asked again.
 - A reply that is not what we asked for (a missing or double text, a vector of the wrong size, a negative cost, NaN) is an error. It

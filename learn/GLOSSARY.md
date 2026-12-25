@@ -22,7 +22,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Fixed reply** | "I couldn't find that in what you can read." Shown when nothing readable answers, or no valid citation is left. | Sales asks about a salary page. |
 | **Rerank** | A second model reads the question with each of the 50 best passages and puts them in order. This order and that of the two searches count the same; the best 10 stay. | A passage at place 1 of both comes first; one at place 40 of the reranker stays if the searches had it near the top. |
 | **Evidence** | For a practice question: the words in its gold documents that hold each fact. All of them among the passages given means that the model could answer. | "after 5m grace" for the fact about a 5-minute grace period. |
-| **Gateway** | The one place in our code that calls a model (`llm.py`). It keeps the allowed list, the cache and the limits. | The same question twice calls the model once. |
+| **Gateway** | The one place in our code that calls a model (`llm.py`). It keeps the allowed list, the cache and the limits. The live site's has its own key and its own database user, which can read nothing but the log of the calls. | The same question twice calls the model once. |
 | **Neuron** | Cloudflare's unit for model use; its free plan gives 10,000 a day. We stop at 7,500. | A call that could pass 7,500 is refused before it is made. |
 | **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |
 | **Gold document** | A document the benchmark says is needed to answer a question. | The email approving a hire. |
@@ -55,7 +55,14 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Sandbox** | One visitor's private changes. They can only take away, and end 24 hours after the first visit. | You remove access; other visitors do not notice. |
 | **Remove / restore** | Take one employee's access to one document away in the sandbox, and undo that. | Sales loses the quote email and gets it back; Finance never notices. |
 | **Delete** | Take a document away from every employee in the sandbox; only the 24-hour reset brings it back. | The quote email is gone for Sales and Finance. |
-| **Audit log** | The list of what was opened, removed, restored or deleted, by whom and with what outcome. The site can add to it, never change it. | "Sales, open, salary page, not found". |
+| **Audit log** | The list of what was opened, removed, restored, deleted or asked, by whom and with what outcome. A question is there with the used documents of its answer, never with its text. The site can add to it, never change it. | "Sales, open, salary page, not found". |
+| **Conversation** | Questions that one employee asked one after the other in one visitor's sandbox, with their answers. Nobody else can read it, and it ends with the sandbox. | "How long is the audit?", then "Who asked for that?" |
+| **Follow-up** | A question in a conversation that already has one. Search uses it together with the question before it. | "Who asked for that?" |
+| **Used document** | A document that an answer could come from: the model was given it, cited or not, or it belongs to an earlier answer that the model was shown. | The answer cites the handbook; the four other documents it was given are used ones too. |
+| **Hidden answer** | An old answer of which the employee may no longer read every used document. It looks like one that was never found, and the model does not see it. | Sales loses the quote email; the answer about the quote now says "I couldn't find that in what you can read." |
+| **Daily cap** | How many answers a day gives: 10 for one visitor, 50 for all of them. It starts again at 00:00 UTC (05:30 in India). A stopped answer counts too. | The eleventh question gets "Please come back tomorrow." |
+| **Pot** | The Rs 50 from which visitors' own questions are paid. Filled once, never again. | When it is empty, typed questions get a message of their own. |
+| **Warm-up** | Both searches, run once for an employee right after they signed in, without a model. It wakes the free database, which sleeps after 5 idle minutes. | You sign in as Sales; by the time you have typed, the passages are read. |
 | **Sign-in address** | The email a cast member signs in with: their directory address, ending in `.example`. | laura.bennett@redwoodinference.example. |
 | **Sign-in attempt** | One try to sign in, by one click or password, counted per IP address. | The 31st in 10 minutes gets "Too many sign-ins". |
 | **Current token** | The Neon Auth token a cast member is using now, handed to every visitor until about 5 minutes are left. | Two visitors sign in as Sales and get the same token. |

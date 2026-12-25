@@ -953,3 +953,28 @@ for name in ('752fc2b5', '75c4341b'):
     print(name, len(answered), 'of', len(records), 'got an answer,', sum(bool(record.stated_facts) for record in answered), 'with a hidden fact, passages they may not read:', sum(not passage.may_read for record in answered for passage in record.passages))
 "
 ```
+
+## Asking through the API (#9, 25 Dec): what the trial and the build showed
+
+The trial's numbers, with what was run for each, are in `learn/plans/slice-09.md`. In short:
+
+- **The free database sleeps.** Awake, Neon searches faster than the laptop. Just woken, the searches of one question took 9.6 s instead of 0.4. Waking it as one employee did not help
+  another, so the warm-up after a sign-in runs for that employee.
+- **A follow-up alone finds nothing:** 0 of the 5 documents that the earlier answers had cited. Together with the question before it: 5 of 5. After a change of subject the old question
+  pushed a right document out of the first four in 2 of 20 tries.
+- **The rule for hidden answers got wider while planning.** SPEC.md says that an answer's "sources" are checked. Only the cited ones would not do: the model is given more than it
+  cites, and an answer to "say that again" would cite documents that never held the fact. So every used document counts, through the whole conversation.
+
+**No eval answer changed.** The code of search, answers and the gateway changed, so the setup has a new name, but the 100 saved practice answers of setup `75c4341b` come out of
+it as before: for 50 of 50 blocked and 48 of 50 allowed askers the same passages went in and the same text came out. The replies of the other 2 were not in the cache, before the change
+either. Asked from the cache only, so nothing was bought (`same.py`, in the trial's folder outside the repo).
+
+**A walk over HTTP** (`walk.py`, same folder) with the real server and database and stand-ins for the models: sign in, ask, follow up, take the handbook away (both old answers go), give it back (both return), ten
+questions, the eleventh refused, then an empty pot. All 39 model calls arrived as traces.
+
+**What did not work, or was not tried:**
+
+- Until now an answer ran inside one database transaction, as the eval still does. On the site it would stay open for the seconds in which the models work, so every look at the
+  database is a transaction of its own now. That also ended a known limit: slow queries could stretch the 20 seconds to 60.
+- Nothing ran on Vercel or Neon with this code: not the times, not whether the traces arrive from there, not the warm-up after a real pause.
+- The reply 402 of an empty key comes from the docs of aicredits.in; no key was spent empty.

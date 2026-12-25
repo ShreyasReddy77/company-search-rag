@@ -31,8 +31,8 @@ Names in the console may differ a little.
 
 4. `NEON_AUTH_BASE_URL`: the address on the Auth page. It ends in `/auth`.
 5. `DATABASE_URL`: click **Connect**, turn connection pooling **off**, copy the address. It must not contain `-pooler`.
-6. The other three values from Neon and sign-in (`APP_DATABASE_URL`, `COOKIE_SECRET`, `SIGN_IN_SECRET`) are described in
-   `.env.example`; Claude filled them in.
+6. The other four values from Neon and sign-in (`APP_DATABASE_URL`, `GATEWAY_DATABASE_URL`, `COOKIE_SECRET`, `SIGN_IN_SECRET`) are
+   described in `.env.example`; Claude fills them in.
 7. Save. Type `resume` and say the Neon step is done. Paste neither value in the chat.
 
 **Making the five accounts again** (only after `SIGN_IN_SECRET` changed, or an account was deleted in Neon):
@@ -50,7 +50,7 @@ Hobby plan, no card. Names on the pages may differ a little.
 
 1. At https://vercel.com/new, import `company-search-rag` from GitHub. Leave the root folder as it is. If it asks for a
    framework preset, choose **Services**. Add no settings yet. Click **Deploy**. The page will show an error until step 4.
-2. This copies the four settings of the live site, and not the owner's `DATABASE_URL`:
+2. This copies the first four settings of the live site, and not the owner's `DATABASE_URL` (step 6 adds the others):
 
    ```powershell
    cd C:\Company-Search
@@ -82,4 +82,40 @@ gh secret set CLOUDFLARE_API_TOKEN
 gh secret set AICREDITS_API_KEY
 ```
 
-Langfuse is set up when it is needed.
+**Langfuse** (traces of the model calls, without any text): free account at https://cloud.langfuse.com, no card. Create a project, then in its settings
+an API key, and paste its three values after the `LANGFUSE_` names in `.env`.
+
+## 6. Vercel: the settings for asking questions (for #9)
+
+Do this when Claude says that `.env` and the database are ready, and **before** Claude pushes. The site does not start if one of these settings is missing.
+It takes about five minutes.
+
+1. **Look at the live key first.** At https://aicredits.in, open the list of API keys and find `company-search-live`. Its budget must be **Rs 50**, and it must
+   **not** say daily or monthly: with a period it would fill up again. If the key does not exist, create it like this and paste it after
+   `AICREDITS_LIVE_API_KEY=` in `.env`. It is a different key from `company-search`, which is only for the laptop.
+2. In PowerShell. This shows the names of the settings that are ready, never their values:
+
+   ```powershell
+   cd C:\Company-Search
+   $names = '^(GATEWAY_DATABASE_URL|CLOUDFLARE_ACCOUNT_ID|CLOUDFLARE_API_TOKEN|AICREDITS_LIVE_API_KEY|LANGFUSE_PUBLIC_KEY|LANGFUSE_SECRET_KEY|LANGFUSE_BASE_URL)=.'
+   (Get-Content .env) -match $names -replace '=.*'
+   ```
+
+   You must see **seven names**. If one is missing, stop and tell Claude which one.
+3. In the same window. This copies the seven settings; nothing is shown:
+
+   ```powershell
+   (Get-Content .env) -match $names | Set-Clipboard
+   ```
+
+4. In the browser, at https://vercel.com, open the project `company-search-rag`, then **Settings**, then **Environment Variables**.
+5. Click into the first name field and paste (Ctrl+V). Seven rows appear, each with its name and its value. Leave the type on **Secret**.
+6. Tick **Production** only. "Preview" and "Development" stay empty.
+7. Check that `DATABASE_URL` and `AICREDITS_API_KEY` are **not** among the rows. If one is, delete that row: the first is the owner's address, the second the
+   laptop's key.
+8. Click **Save**. The list below now has eleven settings: the four of step 4 and these seven.
+9. Copy any other text, and clear the history under Win+V if you use it, so that the secrets leave the clipboard.
+10. Don't redeploy. Type `resume` and say that the Vercel settings are done. Claude then pushes, and Vercel builds the site by itself.
+
+If the site shows an error after the push: in Vercel, open **Deployments**, find the last one that worked, open its menu (three dots) and choose **Instant Rollback**.
+Then tell Claude.

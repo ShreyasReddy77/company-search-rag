@@ -1,9 +1,9 @@
 # Architecture
 
-Updated every slice. Built so far (24 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
+Updated every slice. Built so far (25 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and a plain page for two
-employees, live on Vercel and Neon. Also built and run with the real models in the pilot, but not on the site yet: search, reranking, the model
-gateway, answers, and the eval with its prompt-only version. The rest is planned.
+employees, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
+version. Asking through the API, with conversations, the caps and the pot, is built and tested with fake models, and not on the site yet. The rest is planned.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,12 @@ flowchart LR
     V -->|"signed cookie"| API
     API --> ACC["Access check and sandbox<br/>lock 1: app code"]
     ACC --> S["Hybrid search<br/>filters inside the query"]
+    API -->|"a question"| CAPS["Pot and daily caps<br/>looked at and counted<br/>before the first model call"]
+    CAPS --> S
+    API -.->|"after a sign-in: warm-up,<br/>both searches, no model"| S
+    CONV["Conversation<br/>every used document checked again,<br/>on saving and on each read"] <--> DB
+    CONV -->|"earlier questions, and answers<br/>that are still readable"| ANS
+    ANS --> CONV
     S -.->|"question as a vector,<br/>beside the keyword search"| LLM
     S <--> DB[("Neon Postgres<br/>lock 2: row level security")]
     BENCH["Benchmark files<br/>+ access_rules.yaml"] -->|"load_dataset, once"| DB
@@ -33,6 +39,6 @@ flowchart LR
     API -.-> LOG["Audit log"]
     RR -.-> LLM["llm.py, the gateway<br/>cache, pacing, both limits,<br/>one clock per answer: stops it at 20 s on the site"]
     ANS -.-> LLM
-    LLM <-->|"log, cache, what was used"| DB
-    LLM -.->|"beside the answer, nobody waits"| TRACE["Langfuse<br/>a trace per model call, no text"]
+    LLM <-->|"log, cache, what was used;<br/>on the site with a database user of its own"| DB
+    LLM -.->|"beside the answer; the request<br/>ends when they are sent"| TRACE["Langfuse<br/>a trace per model call, no text"]
 ```

@@ -206,3 +206,17 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** the remedy for the embedding was not
   tested in a spell as slow as the one that made the speed run miss.
 - **Interview:** "The reranker was throwing away what the search had already found. I found it by checking the model's input, before paying for one answer."
+
+## C22 - An answer remembers every document it could come from, and is counted before it is asked (#9, 25 Dec)
+- **Chosen:** a saved answer keeps all used documents: those the model was given, cited or not, and those of the earlier answers it was shown. If one of them is no
+  longer readable, the answer is hidden. With the cited ones alone, "say that again" would carry a fact into an answer that no longer knows where it is from.
+- **Chosen:** a hidden answer reads exactly like one that was never found. "Not found" has no row in the table, and a hidden answer is a row that the query does not
+  return, so the two can't drift apart.
+- **Chosen:** the caps (10 per visitor, 50 for all) go up in one statement before the first model call, and the pot is looked at before that. A stopped answer counts.
+- **Chosen:** the gateway has a database user of its own, which can only use the call log. The site's user still can't read the saved replies.
+- **Chosen:** no transaction is open while a model is called, so an answer looks at the database in several short ones, and checks every used document again in the last.
+- **Chosen (25 Dec, his yes):** signing in runs both searches once, after the reply. On Neon, just woken, they took 9.6 s instead of 0.4 (`learn/plans/slice-09.md`).
+- **Given up:** an answer disappears although the document that was taken away had nothing to do with it. Also a model that rewrites a follow-up: one more call.
+- **Limit:** a follow-up that changes the subject is searched together with the old question: that pushed a right document out of the first four in 2 of 20 tries.
+- **Limit:** only three follow-ups were tried with the real model, none with more than one earlier answer.
+- **Interview:** "Taking away access has to reach the answers you already got. So every answer knows all the documents it could have come from, not only those it cites."
