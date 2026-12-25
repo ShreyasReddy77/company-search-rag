@@ -1,12 +1,12 @@
 """Sends each model call to Langfuse as one trace: tokens, cost and time, never any text. Hides the threads that send it, so
-that no answer waits for it. Does nothing without its keys."""
+that no answer waits for it; the live site ends a request with `finish`. Does nothing without its keys."""
 
 import base64
 import json
 import logging
 import os
 import secrets
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from datetime import datetime, timedelta
 from urllib.request import Request, urlopen
@@ -22,13 +22,12 @@ TRACES_AT_ONCE = 8
 class Tracer:
     def __init__(self) -> None:
         self._on = bool(os.environ.get("LANGFUSE_PUBLIC_KEY"))
+        self._under_way: set[Future[None]] = set()
         if self._on:
             # Read once, so that half-set keys stop the start and not a paid call.
             self._url = f"{setting('LANGFUSE_BASE_URL').rstrip('/')}/api/public/otel/v1/traces"
             keys = f"{setting('LANGFUSE_PUBLIC_KEY')}:{setting('LANGFUSE_SECRET_KEY')}"
             self._login = f"Basic {base64.b64encode(keys.encode()).decode()}"
-            # shortcut: Python sends what is left before it ends, but Vercel may stop a trace once the answer is sent, look
-            # for missing traces when answers go live (#9).
             self._sending = ThreadPoolExecutor(TRACES_AT_ONCE, thread_name_prefix="trace")
 
     def trace(
@@ -70,7 +69,13 @@ class Tracer:
             "x-langfuse-ingestion-version": "4",
         }
         # In a copy of the request's context, which holds the request ID for the log.
-        self._sending.submit(copy_context().run, self._send, body, headers, f"{model} {request_hash}")
+        sending = self._sending.submit(copy_context().run, self._send, body, headers, f"{model} {request_hash}")
+        self._under_way.add(sending)
+        sending.add_done_callback(self._under_way.discard)
+
+    def finish(self) -> None:
+        """Waits for the traces under way, but no longer than one may take. Vercel may stop everything once a request is over."""
+        wait(self._under_way.copy(), TRACE_TIMEOUT_SECONDS)
 
     def _send(self, body: bytes, headers: dict[str, str], name: str) -> None:
         try:

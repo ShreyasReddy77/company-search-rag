@@ -30,6 +30,7 @@ from company_search.llm import (
     LimitReachedError,
     ModelUnavailableError,
     NoAnswerError,
+    PotEmptyError,
 )
 from company_search.request_log import RequestLogRecord, start_request
 
@@ -217,11 +218,20 @@ def test_a_used_up_daily_limit_is_not_retried(gateway: Gateway, models: FakeMode
     assert len(models.asked) == 6
 
 
+def test_a_key_whose_money_is_used_up_is_no_failing_model(
+    gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    models.next = [(402, {"error": "secret"})]
+    with pytest.raises(PotEmptyError) as raised:
+        gateway.ask(HAIKU, MESSAGES)
+    assert "secret" not in "".join(traceback.format_exception(raised.value))
+    assert (len(models.asked), costs(owner)) == (1, [0])
+
+
 @pytest.mark.parametrize(
     ("failure", "may_be_charged"),
     [
         ((400, {"error": "secret"}), False),
-        ((402, {}), False),
         ((500, {}), True),
         ((200, {"error": "secret"}), True),
         # A time-out, and Cloudflare's own errors in front of a provider: the model may have done the work.

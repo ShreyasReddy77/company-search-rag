@@ -63,7 +63,11 @@ MAX_ANSWER_TOKENS = 4000
 # The reranker reads no more of the question and one text together, and bills every text as if it were as long as the longest.
 RERANK_TOKENS_PER_TEXT = 512
 
+# The eval's. The live site has its own key and its own cap: the pot for visitors' questions.
 SPENDING_CAP_RUPEES = 130.0
+POT_RUPEES = 50.0
+# More than an answer usually costs at most, so that hardly any is refused after its search.
+LEAST_FOR_AN_ANSWER_RUPEES = 1.0
 # aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
 RUPEES_PER_DOLLAR = 120
 MAX_NEURONS_A_DAY = 0.75 * 10_000
@@ -82,6 +86,8 @@ SAVING_SECONDS = 2
 # 529 is Anthropic's "overloaded".
 BUSY_STATUSES = {429, 502, 503, 504, 529}
 CLOUDFLARE_DAY_USED_UP = 3036
+# aicredits.in, when the key's budget is used up: before a model runs, so not charged.
+PAYMENT_REQUIRED = 402
 
 # Any fixed number: whoever holds this lock may count the limits and add a call.
 MODEL_CALLS_LOCK = 6
@@ -89,6 +95,10 @@ MODEL_CALLS_LOCK = 6
 
 class LimitReachedError(Exception):
     """The spending cap or the free daily limit is used up. Asking again soon does not help."""
+
+
+class PotEmptyError(LimitReachedError):
+    """The money is used up, by our own count or by that of aicredits.in. It never comes back by itself."""
 
 
 class AnswerStoppedError(Exception):
@@ -321,6 +331,9 @@ class _Call:
         return hashlib.sha256(json.dumps([self.model, self.body], sort_keys=True).encode()).hexdigest()
 
 
+_Execute = Callable[[LiteralString, Params], psycopg.Cursor[TupleRow]]
+
+
 class Gateway:
     def __init__(
         self,
@@ -330,13 +343,16 @@ class Gateway:
         aicredits_api_key: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
+        spending_cap: float | None = None,
     ) -> None:
-        """The database user must be able to change `model_calls`; the site's limited role is not."""
+        """The database user must be able to change `model_calls`; the site's limited role is not. Without a `spending_cap` it is
+        the eval's."""
         self._database_url = database_url
         self._cloudflare_account_id = cloudflare_account_id
         self._keys: dict[Provider, str] = {"cloudflare": cloudflare_api_token, "aicredits": aicredits_api_key}
         self._clock = clock
         self._sleep = sleep
+        self._spending_cap = spending_cap
         self._tracer = Tracer()
         # Only in a copy from `for_one_answer`.
         self._one_answer: _OneAnswer | None = None
@@ -348,6 +364,33 @@ class Gateway:
         gateway = copy.copy(self)
         gateway._one_answer = _OneAnswer(self._clock(), limit_seconds, fresh)
         return gateway
+
+    def require_limited_role(self) -> None:
+        """Refuse a database user that can read anything but the call log: this connection has no lock 2."""
+        with psycopg.connect(self._database_url) as connection:
+            readable = connection.execute(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+                " AND relname <> 'model_calls' AND has_table_privilege(oid, 'SELECT') ORDER BY relname"
+            ).fetchall()
+        if readable:
+            raise RuntimeError(
+                f"The gateway's database user can read {readable[0][0]}. Connect as company_search_gateway."
+            )
+
+    def finish_traces(self) -> None:
+        """Waits a few seconds at most. Call it once the reply is sent."""
+        self._tracer.finish()
+
+    def require_money(self) -> None:
+        """Raises `PotEmptyError` when too little is left for an answer, so that a question is turned away before it is counted
+        or paid."""
+        with self._database(_OneAnswer(self._clock())) as execute:
+            if _counted(execute, "aicredits") + LEAST_FOR_AN_ANSWER_RUPEES > self._most_rupees:
+                raise PotEmptyError(f"Less than Rs {LEAST_FOR_AN_ANSWER_RUPEES:g} is left.")
+
+    @property
+    def _most_rupees(self) -> float:
+        return SPENDING_CAP_RUPEES if self._spending_cap is None else self._spending_cap
 
     def seconds_left(self) -> float | None:
         """For what the answer does between two calls. None without a limit. Raises `AnswerStoppedError` when none are left."""
@@ -465,9 +508,7 @@ class Gateway:
         raise AssertionError("The last try either returns or raises.")
 
     @contextmanager
-    def _database(
-        self, one_answer: _OneAnswer, at_least: float = 0
-    ) -> Iterator[Callable[[LiteralString, Params], psycopg.Cursor[TupleRow]]]:
+    def _database(self, one_answer: _OneAnswer, at_least: float = 0) -> Iterator[_Execute]:
         """A connection of its own, and the function that runs its queries. With a limit, connecting and each query get only the
         seconds that are left, or `at_least` this many."""
 
@@ -502,17 +543,11 @@ class Gateway:
             one_answer.stop_if_late(starts_at)
 
             if call.provider == "cloudflare":
-                counted_from = starts_at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-                limit, name = MAX_NEURONS_A_DAY, "75% of today's free Cloudflare limit"
-            else:
-                counted_from = datetime.min.replace(tzinfo=UTC)
-                limit, name = SPENDING_CAP_RUPEES, f"the spending cap of Rs {SPENDING_CAP_RUPEES:.0f}"
-            used = execute(
-                "SELECT coalesce(sum(cost), 0) FROM model_calls WHERE provider = %s AND started_at >= %s",
-                (call.provider, counted_from),
-            ).fetchall()[0][0]
-            if used + call.highest_cost > limit:
-                raise LimitReachedError(f"This call could pass {name}.")
+                midnight = starts_at.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+                if _counted(execute, call.provider, midnight) + call.highest_cost > MAX_NEURONS_A_DAY:
+                    raise LimitReachedError("This call could pass 75% of today's free Cloudflare limit.")
+            elif _counted(execute, call.provider) + call.highest_cost > self._most_rupees:
+                raise PotEmptyError(f"This call could pass the spending cap of Rs {self._most_rupees:.0f}.")
 
             call_id = execute(
                 "INSERT INTO model_calls (request_hash, provider, model, started_at, cost)"
@@ -573,6 +608,8 @@ class Gateway:
             # Here and not where the other errors are handled, because reading the error page can hang too.
             if call.provider == "cloudflare" and _is_day_used_up(error):
                 raise LimitReachedError("Cloudflare says today's free limit is used up.") from None
+            if call.provider == "aicredits" and error.code == PAYMENT_REQUIRED:
+                raise PotEmptyError(f"{call.model} answered HTTP {error.code}: this key's money is used up.") from None
             raise
         # A reply that is no object goes on as it is: the check of its form refuses it.
         raw_reply = reply.get("result") if call.provider == "cloudflare" and isinstance(reply, dict) else reply
@@ -623,7 +660,30 @@ class Gateway:
         )
 
 
+def _counted(execute: _Execute, provider: Provider, since: datetime | None = None) -> float:
+    """The cost of the calls made `since` then, or of all."""
+    [(cost,)] = execute(
+        "SELECT coalesce(sum(cost), 0) FROM model_calls WHERE provider = %s AND started_at >= %s",
+        (provider, since or datetime.min.replace(tzinfo=UTC)),
+    ).fetchall()
+    return float(cost)
+
+
+def live_gateway() -> Gateway:
+    """The live site's: its own database user, its own key, and the pot as its cap."""
+    # Without it, tracing would be off and nobody would notice.
+    setting("LANGFUSE_PUBLIC_KEY")
+    return Gateway(
+        setting("GATEWAY_DATABASE_URL"),
+        setting("CLOUDFLARE_ACCOUNT_ID"),
+        setting("CLOUDFLARE_API_TOKEN"),
+        setting("AICREDITS_LIVE_API_KEY"),
+        spending_cap=POT_RUPEES,
+    )
+
+
 def gateway_from_settings(database_url: str) -> Gateway:
+    """The eval's."""
     return Gateway(
         database_url, setting("CLOUDFLARE_ACCOUNT_ID"), setting("CLOUDFLARE_API_TOKEN"), setting("AICREDITS_API_KEY")
     )
