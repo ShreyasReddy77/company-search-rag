@@ -94,13 +94,15 @@ beforeEach(() => {
   });
 });
 
-function start({ noMotion = false } = {}) {
-  const longer = () => (said.at(-1) !== "ready" ? 0 : noMotion ? LIGHTS_LONGER : DIVE_LONGER);
+function start({ noMotion = false, hasLongAnswers = false } = {}) {
+  const withWater = (more: number) => (said.at(-1) === "ready" ? more : 0);
+  const lights = () => withWater(noMotion || hasLongAnswers ? LIGHTS_LONGER : 0);
+  const dive = () => withWater(noMotion ? 0 : DIVE_LONGER);
   // The question stays at the top of the screen for as long as there is a dive under it. Still pictures have none.
-  const top = () => Math.max(noMotion ? -Infinity : Math.min(0, HEIGHT - scrollY + longer()), HEIGHT - scrollY);
-  const bottom = () => HEIGHT - scrollY + HEIGHT + longer();
+  const top = () => Math.max(noMotion ? -Infinity : Math.min(0, HEIGHT - scrollY + dive()), HEIGHT - scrollY);
+  const bottom = () => HEIGHT - scrollY + HEIGHT + lights() + dive();
   deep = element({
-    getBoundingClientRect: () => ({ left: 0, top: top(), width: 100, height: HEIGHT }),
+    getBoundingClientRect: () => ({ left: 0, top: top(), width: 100, height: HEIGHT, bottom: top() + HEIGHT + lights() }),
     parentElement: { getBoundingClientRect: () => ({ bottom: bottom() }) },
   });
   const parts = { canvas: canvas(), picture: element(), word: element(), deep, question: element(), link: element(), lamps: [element(), element()] };
@@ -290,6 +292,14 @@ for (const [when, scrolled] of Object.entries({ "before the browser moves": 0, "
     assert.equal(scrollY, 1440);
   });
 }
+
+test("who goes to a question with long answers while the water comes sees all of the question", async () => {
+  start({ hasLongAnswers: true });
+  listeners.click!();
+  fontIsThere();
+  await settled();
+  assert.deepEqual([scrollY, deep.getBoundingClientRect().top], [1440, 0]);
+});
 
 for (const [type, after] of [["navigate", 1440], ["reload", 0]] as const) {
   test(`a page at the address of the question that has not been scrolled when the water comes, ${type}, ends at ${after}`, async () => {

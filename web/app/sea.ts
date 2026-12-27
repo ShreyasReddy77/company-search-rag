@@ -239,14 +239,14 @@ export function startSea(parts: Parts): Sea | null {
     const top = topOfQuestion();
     // A page that opens at #question stands there exactly.
     const isWhereItOpened = scrollY === openedAt && Math.abs(top) >= 1;
-    if (noMotion) return isWhereItOpened ? onReady() : keepPlace(onReady);
-    const endedAt = endOfDive();
+    if (noMotion || top <= -1) return isWhereItOpened ? onReady() : keepPlace(onReady);
     onReady();
-    // The question can only be seen at the end of the dive. The browser on its way there would stop where the question was, so we end
-    // that scroll and go there at once: later a turn of the wheel or a key could come between.
+    // The browser on its way to the question would stop where that was, so we end its scroll and go there at once: later a turn of
+    // the wheel or a key could come between. The question can only be seen at the end of the dive.
     const isOnTheWay = performance.now() - setOutAt < LONGEST_WAY_MS;
     if (isOnTheWay || (!isWhereItOpened && top < height / 2)) {
-      scrollBy({ top: Math.max(0, top) + endOfDive() - endedAt, behavior: "instant" });
+      const dive = endOfDive() - deep.getBoundingClientRect().bottom;
+      scrollBy({ top: topOfQuestion() + dive, behavior: "instant" });
     }
   };
   // Without its own font the word is drawn in the next best one.
