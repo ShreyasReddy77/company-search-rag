@@ -3,7 +3,7 @@
 
 import { LIGHT_FRAGMENT, LIGHT_VERTEX, SEA_FRAGMENT, SEA_VERTEX } from "./shaders";
 
-/** What one employee may read. A light that holds the answer is gold. */
+/** The lights of one employee: one for each document that they may read, and a gold one when their answer cites one. */
 export type Cloud = { documents: number; holdsAnswer: boolean };
 export type Clouds = [Cloud, Cloud];
 export type Sea = {
@@ -42,6 +42,13 @@ const QUESTION_FULL = 0.94;
 // Later on a phone, where the lights pass the text on their way to the clouds.
 const PHONE_QUESTION_FROM = 0.88;
 const PHONE_QUESTION_FULL = 0.99;
+// How much of what is left the dive and the lights catch up in a second: 1 - e^-5 and 1 - e^-2.
+const DIVE_SPEED = 5;
+const GATHER_SPEED = 2;
+// Less than anyone can see. The picture can rest then.
+const CLOSE_ENOUGH = 0.0004;
+// How many times as wide as high.
+const WIDEST_CLOUD = 1.3;
 const MOST_PIXELS_PER_PIXEL = 1.5;
 const START_TIME = 7;
 // Long enough that the dive arrives in time on a device that draws only a few pictures a second.
@@ -131,7 +138,7 @@ export function startSea(parts: Parts): Sea | null {
   function drawPicture() {
     const [first, second] = lamps.map((lamp) => {
       const place = placeOf(lamp);
-      return [place.x, place.y, Math.min(place.width, place.height * 1.3), place.height];
+      return [place.x, place.y, Math.min(place.width, place.height * WIDEST_CLOUD), place.height];
     }) as [number[], number[]];
     const asked = placeOf(question);
     const prepare = ({ made, at }: Program, { array }: Shape) => {
@@ -182,9 +189,9 @@ export function startSea(parts: Parts): Sea | null {
     const seconds = Math.min(LONGEST_STEP_SECONDS, milliseconds / 1000);
     lastPicture = now;
     const target = Math.min(1, scrollY / (height * DIVE_SCREENS));
-    depth = isFirst ? target : closer(depth, target, seconds * 5);
-    gathered[0] = closer(gathered[0], 1, seconds * 2);
-    gathered[1] = closer(gathered[1], 1, seconds * 2);
+    depth = isFirst ? target : closer(depth, target, seconds * DIVE_SPEED);
+    gathered[0] = closer(gathered[0], 1, seconds * GATHER_SPEED);
+    gathered[1] = closer(gathered[1], 1, seconds * GATHER_SPEED);
     if (!isStill) time += seconds;
     const [from, full] =
       width <= PHONE_WIDTH ? [PHONE_QUESTION_FROM, PHONE_QUESTION_FULL] : [QUESTION_FROM, QUESTION_FULL];
@@ -268,7 +275,7 @@ export function startSea(parts: Parts): Sea | null {
 /** One step from `now` towards `target`, a larger one the more is left. */
 function closer(now: number, target: number, step: number): number {
   const next = now + (target - now) * (1 - Math.exp(-step));
-  return Math.abs(target - next) < 0.0004 ? target : next;
+  return Math.abs(target - next) < CLOSE_ENOUGH ? target : next;
 }
 
 /** For each light: three random numbers for its place, its cloud, and whether it is gold. The same ones each time. */

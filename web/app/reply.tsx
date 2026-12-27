@@ -15,7 +15,7 @@ export function ReplyShown({
   onAskAgain: (() => void) | null;
   /** Helps when the conversation is gone, a day after the first visit. */
   onStartAnew?: () => void;
-  /** Whether this employee's saved answer to the opening question is on the page. */
+  /** Whether this employee's answer to the opening question is on the page. */
   isAnsweredAbove?: boolean;
   onOpen: (cited: Citation) => void;
 }) {

@@ -10,7 +10,7 @@ const LONGEST_QUESTION = 500;
 const EXAMPLE = "For example: How many weekly status updates marked Project Orion as “At Risk”?";
 
 type Actions = {
-  /** For each of the two, whether the saved answer to the opening question is on the page. */
+  /** For each of the two, whether the answer to the opening question is on the page. */
   isAnsweredAbove: [boolean, boolean];
   onAskAgain: (index: ColumnIndex) => void;
   onStartAnew: () => void;

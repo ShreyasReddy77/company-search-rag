@@ -2,6 +2,7 @@
  * what came after it. */
 
 import { type Answer, type ApiError, asEmployee, type MemberRole } from "./api";
+import type { Pair } from "./conversations";
 
 /** What the page knows about one employee. */
 export type Column =
@@ -38,7 +39,7 @@ export function startColumns(starter: { id: string; question: string }, onChange
   return {
     load,
     /** Loads those of the two who were not chosen before. */
-    show: (pair: MemberRole[]) => pair.filter((role) => !now[role]).forEach(load),
+    show: (pair: Pair) => pair.filter((role) => !now[role]).forEach(load),
     async askLive(role: MemberRole) {
       const column = now[role];
       if (column?.state !== "ready") return;
