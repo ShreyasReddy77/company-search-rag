@@ -46,6 +46,8 @@ let next: ((now: number) => void) | null;
 let now = 0;
 let fontIsThere = () => {};
 let listeners: Record<string, () => void> = {};
+/** How the browser came to this page. */
+let opened: "navigate" | "reload";
 
 const element = (more: object = {}) => ({
   clientWidth: 1440,
@@ -66,12 +68,16 @@ beforeEach(() => {
   now = 0;
   scrolls = 0;
   listeners = {};
+  opened = "navigate";
+  Object.assign(performance, { getEntriesByType: () => [{ type: opened }] });
   Object.assign(globalThis, {
     devicePixelRatio: 1,
     scrollY: 0,
     scrollBy: ({ top }: { top: number }) => ((globalThis.scrollY += top), (scrolls += 1)),
     location: { hash: "" },
-    addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
+    // As the DOM specification has `once`.
+    addEventListener: (name: string, listener: () => void, { once = false } = {}) =>
+      (listeners[name] = once ? () => (delete listeners[name], listener()) : listener),
     getComputedStyle: () => ({ fontFamily: "serif", fontSize: "200px" }),
     requestAnimationFrame: (draw: (now: number) => void) => ((next = draw), 1),
     cancelAnimationFrame: () => (next = null),
@@ -89,15 +95,15 @@ beforeEach(() => {
 });
 
 function start({ noMotion = false } = {}) {
-  // The question stays at the top of the screen for as long as there is a dive under it.
   const longer = () => (said.at(-1) !== "ready" ? 0 : noMotion ? LIGHTS_LONGER : DIVE_LONGER);
-  const top = () => Math.max(Math.min(0, HEIGHT - scrollY + longer()), HEIGHT - scrollY);
+  // The question stays at the top of the screen for as long as there is a dive under it. Still pictures have none.
+  const top = () => Math.max(noMotion ? -Infinity : Math.min(0, HEIGHT - scrollY + longer()), HEIGHT - scrollY);
   const bottom = () => HEIGHT - scrollY + HEIGHT + longer();
   deep = element({
     getBoundingClientRect: () => ({ left: 0, top: top(), width: 100, height: HEIGHT }),
     parentElement: { getBoundingClientRect: () => ({ bottom: bottom() }) },
   });
-  const parts = { canvas: canvas(), picture: element(), word: element(), deep, question: element(), lamps: [element(), element()] };
+  const parts = { canvas: canvas(), picture: element(), word: element(), deep, question: element(), link: element(), lamps: [element(), element()] };
   sea = startSea({
     ...(parts as unknown as Parameters<typeof startSea>[0]),
     noMotion,
@@ -181,13 +187,17 @@ for (const [where, [read, after]] of Object.entries(LOSING)) {
   });
 }
 
-test("who is in the own conversation when the still pictures come keeps the text in its place", async () => {
-  start({ noMotion: true });
-  scrollTo(1500);
-  fontIsThere();
-  await settled();
-  assert.deepEqual([said, scrollY], [["ready"], 1590]);
-});
+// While an answer can be seen, the browser itself keeps it in its place, and any scrolling of ours would come on top.
+const PICTURES = { "at the answers": [1000, 1000, 0], "at the box": [1250, 1340, 1], "in the own conversation": [1500, 1590, 1] };
+for (const [where, [read, after, ours]] of Object.entries(PICTURES)) {
+  test(`who is ${where} when the still pictures come keeps the text in its place`, async () => {
+    start({ noMotion: true });
+    scrollTo(read!);
+    fontIsThere();
+    await settled();
+    assert.deepEqual([said, scrollY, scrolls], [["ready"], after, ours]);
+  });
+}
 
 test("still pictures are not drawn again when the visitor scrolls", async () => {
   start({ noMotion: true });
@@ -222,8 +232,21 @@ test("the plain page stays when the browser can't make the water", async () => {
   assert.deepEqual(said, []);
 });
 
+test("a page that is left before the water is there gets none", async () => {
+  start();
+  sea!.stop();
+  fontIsThere();
+  await settled();
+  assert.deepEqual(said, []);
+});
+
 // Where the visitor is, and where that is once the page is longer. The question has its place on the screen when it stands at the top.
-const READING = { "at the question": [900, 1440], "just above the question": [600, 1440], "in the own conversation": [1500, 2040] };
+const READING = {
+  "in the sky": [300, 300],
+  "at the question": [900, 1440],
+  "just above the question": [600, 1440],
+  "in the own conversation": [1500, 2040],
+};
 for (const [where, [read, after]] of Object.entries(READING)) {
   test(`who is already reading ${where} when the water comes keeps the text in its place`, async () => {
     programs = "in the making";
@@ -236,7 +259,7 @@ for (const [where, [read, after]] of Object.entries(READING)) {
     await settled();
     assert.equal(scrollY, after);
     next!(32);
-    assert.equal(deep.style.opacity, "1");
+    assert.equal(deep.style.opacity, where === "in the sky" ? "0" : "1");
   });
 }
 
@@ -250,35 +273,64 @@ test("a page that opens at the question shows it, also when the water is there a
   assert.equal(deep.style.opacity, "1");
 });
 
-// "See it happen" was pressed, or the page opened at #question. The browser scrolls to where the question was when it set out.
+// "See it happen" was pressed on the plain page, so the browser scrolls to where the question is there. Neither a key nor a turn of
+// the wheel may leave the visitor in the water without the question.
 for (const [when, scrolled] of Object.entries({ "before the browser moves": 0, "on the way": 100 })) {
-  test(`who goes to the question while the water comes, ${when}, gets there`, async () => {
+  test(`who goes to the question while the water comes, ${when}, gets there, also with a turn of the wheel`, async () => {
     start();
     location.hash = "#question";
+    listeners.click?.();
     if (scrolled) scrollTo(scrolled);
     fontIsThere();
     await settled();
-    // Any scrolling of ours, also by 0, would end the browser's own.
-    assert.equal(scrolls, 0);
-    scrollTo(900);
-    listeners.scrollend!();
+    // The wheel has its own `scrollend`. The browser's own scroll goes on after it, unless ours has ended it.
+    listeners.scrollend?.();
+    if (scrolls === 0) scrollTo(900);
+    listeners.scrollend?.();
     assert.equal(scrollY, 1440);
   });
 }
 
-test("who scrolls to the middle of the dive when the water is there stays there", async () => {
+for (const [type, after] of [["navigate", 1440], ["reload", 0]] as const) {
+  test(`a page at the address of the question that has not been scrolled when the water comes, ${type}, ends at ${after}`, async () => {
+    opened = type;
+    location.hash = "#question";
+    start();
+    fontIsThere();
+    await settled();
+    // The browser sets out only now. After a reload it stays where the visitor was, here in the sky.
+    if (type === "navigate" && scrolls === 0) scrollTo(900);
+    assert.equal(scrollY, after);
+  });
+}
+
+test("who went to the question and came back is not taken there again when the water comes", async (t) => {
+  start();
+  location.hash = "#question";
+  listeners.click?.();
+  t.mock.method(performance, "now", () => Infinity);
+  fontIsThere();
+  await settled();
+  assert.equal(scrollY, 0);
+});
+
+test("who scrolls to the middle of the dive when the water is there stays there, also at the address of the question", async () => {
+  opened = "reload";
+  location.hash = "#question";
   start();
   fontIsThere();
   await settled();
   scrollTo(900);
-  listeners.scrollend!();
+  listeners.scrollend?.();
   assert.equal(scrollY, 900);
 });
 
-test("a page that opens further down, as after a reload, is not scrolled", async () => {
-  scrollTo(1.6 * HEIGHT);
-  start();
-  fontIsThere();
-  await settled();
-  assert.deepEqual([said, scrollY], [["ready"], 1.6 * HEIGHT]);
-});
+for (const noMotion of [false, true]) {
+  test(`a page that opens further down, as after a reload, is not scrolled${noMotion ? ", also with still pictures" : ""}`, async () => {
+    scrollTo(1.6 * HEIGHT);
+    start({ noMotion });
+    fontIsThere();
+    await settled();
+    assert.deepEqual([said, scrollY], [["ready"], 1.6 * HEIGHT]);
+  });
+}

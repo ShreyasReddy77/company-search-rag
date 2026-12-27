@@ -20,6 +20,8 @@ type Parts = {
   word: HTMLElement;
   deep: HTMLElement;
   question: HTMLElement;
+  /** Leads to the question. */
+  link: HTMLElement;
   lamps: [HTMLElement, HTMLElement];
   /** Two still pictures instead of a dive. */
   noMotion: boolean;
@@ -60,11 +62,13 @@ const SLOW_PICTURES = 30;
 const FEWER_PIXELS = 0.75;
 const LOWEST_QUALITY = 0.4;
 const RESIZE_WAIT_MS = 120;
+// Longer than a browser takes to scroll to the question.
+const LONGEST_WAY_MS = 1000;
 
 /** Null without WebGL 2, or when only a slow stand-in for a graphics chip could draw it. When the browser can't make the programs,
  * `onReady` is never called. */
 export function startSea(parts: Parts): Sea | null {
-  const { canvas, picture, word, deep, question, lamps, noMotion, onReady, onLost } = parts;
+  const { canvas, picture, word, deep, question, link, lamps, noMotion, onReady, onLost } = parts;
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, failIfMajorPerformanceCaveat: true });
   if (!gl) return null;
 
@@ -133,9 +137,8 @@ export function startSea(parts: Parts): Sea | null {
     const edge = isPast ? endOfDive : topOfQuestion;
     const before = edge();
     change();
-    const by = edge() - before;
-    // Scrolling by 0 keeps the browser from holding on to another text, but it would also end a scroll towards the question.
-    if (isPast || by !== 0) scrollBy({ top: by, behavior: "instant" });
+    // Also by 0, which keeps the browser from holding on to another text.
+    scrollBy({ top: edge() - before, behavior: "instant" });
   }
 
   function drawPicture() {
@@ -218,6 +221,11 @@ export function startSea(parts: Parts): Sea | null {
   // Still pictures leave with the page.
   if (!noMotion) addEventListener("scroll", draw, until);
   document.addEventListener("visibilitychange", draw, until);
+  // When the browser set out for the question: on opening the page at #question, or on a press. After a reload it goes to where the
+  // visitor was instead.
+  const [opened] = performance.getEntriesByType("navigation") as [PerformanceNavigationTiming];
+  let setOutAt = location.hash === "#question" && opened.type === "navigate" ? performance.now() : -Infinity;
+  link.addEventListener("click", () => (setOutAt = performance.now()), until);
   canvas.addEventListener("webglcontextlost", () => keepPlace(onLost), until);
   let waiting = 0;
   const sizes = new ResizeObserver(() => {
@@ -229,21 +237,17 @@ export function startSea(parts: Parts): Sea | null {
     resize();
     sizes.observe(canvas);
     const top = topOfQuestion();
-    const questionWasAt = scrollY + top;
-    const endedAt = scrollY + endOfDive();
     // A page that opens at #question stands there exactly.
     const isWhereItOpened = scrollY === openedAt && Math.abs(top) >= 1;
-    if (isWhereItOpened) onReady();
-    else keepPlace(onReady);
-    if (noMotion) return;
-    const longer = scrollY + endOfDive() - endedAt;
-    // The question can only be seen at the end of the dive.
-    if (!isWhereItOpened && top >= 0 && top < height / 2) scrollBy({ top: top + longer, behavior: "instant" });
-    // The browser may be on its way to #question, also without having moved yet, and will stop where that was.
-    const goOn = () => {
-      if (location.hash === "#question" && Math.abs(scrollY - questionWasAt) < 1) scrollBy({ top: longer });
-    };
-    addEventListener("scrollend", goOn, { ...until, once: true });
+    if (noMotion) return isWhereItOpened ? onReady() : keepPlace(onReady);
+    const endedAt = endOfDive();
+    onReady();
+    // The question can only be seen at the end of the dive. The browser on its way there would stop where the question was, so we end
+    // that scroll and go there at once: later a turn of the wheel or a key could come between.
+    const isOnTheWay = performance.now() - setOutAt < LONGEST_WAY_MS;
+    if (isOnTheWay || (!isWhereItOpened && top < height / 2)) {
+      scrollBy({ top: Math.max(0, top) + endOfDive() - endedAt, behavior: "instant" });
+    }
   };
   // Without its own font the word is drawn in the next best one.
   const font = document.fonts.load(`100px ${getComputedStyle(word).fontFamily}`).catch(() => {});

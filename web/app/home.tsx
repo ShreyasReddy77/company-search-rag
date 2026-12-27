@@ -52,6 +52,7 @@ export function Home() {
   const picture = useRef<HTMLCanvasElement>(null);
   const word = useRef<HTMLHeadingElement>(null);
   const deep = useRef<HTMLElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
   const start = useRef<HTMLSpanElement>(null);
   const question = useRef<HTMLHeadingElement>(null);
   const firstLamp = useRef<HTMLDivElement>(null);
@@ -69,6 +70,7 @@ export function Home() {
       word: word.current!,
       deep: deep.current!,
       question: question.current!,
+      link: link.current!,
       lamps: [firstLamp.current!, secondLamp.current!],
       noMotion,
       onReady: () => flushSync(() => setWater(noMotion ? "pictures" : "moving")),
@@ -94,7 +96,7 @@ export function Home() {
           to read.
         </p>
         <nav>
-          <a className="link" href="#question">
+          <a ref={link} className="link" href="#question">
             See it happen
           </a>
           {water === "moving" && (
