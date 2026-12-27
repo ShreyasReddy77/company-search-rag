@@ -23,7 +23,7 @@ type Parts = {
   lamps: [HTMLElement, HTMLElement];
   /** Two still pictures instead of a dive. */
   noMotion: boolean;
-  /** The first picture is there, with the word in its own font. */
+  /** The first picture is there, with the word in its own font. Has to change the page at once. */
   onReady: () => void;
   /** The browser took the graphics away. */
   onLost: () => void;
@@ -53,21 +53,19 @@ const SLOW_PICTURES = 30;
 const LOWEST_QUALITY = 0.4;
 const RESIZE_WAIT_MS = 120;
 
-/** Null without WebGL 2, or when only a slow stand-in for a graphics chip could draw it. */
+/** Null without WebGL 2, or when only a slow stand-in for a graphics chip could draw it. When the browser can't make the programs,
+ * `onReady` is never called. */
 export function startSea(parts: Parts): Sea | null {
   const { canvas, picture, word, deep, question, lamps, noMotion, onReady, onLost } = parts;
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, failIfMajorPerformanceCaveat: true });
   if (!gl) return null;
 
-  const water = compile(gl, SEA_VERTEX, SEA_FRAGMENT);
-  const light = compile(gl, LIGHT_VERTEX, LIGHT_FRAGMENT);
-  const screen = shape(gl, water.made, [["q", 2]]);
+  const water = compile(gl, SEA_VERTEX, SEA_FRAGMENT, ["q"]);
+  const light = compile(gl, LIGHT_VERTEX, LIGHT_FRAGMENT, ["a", "b"]);
+  const screen = shape(gl, [2]);
   // One triangle that is larger than the screen.
   screen.fill(new Float32Array([-1, -1, 3, -1, -1, 3]));
-  const lights = shape(gl, light.made, [
-    ["a", 4],
-    ["b", 1],
-  ]);
+  const lights = shape(gl, [4, 1]);
   const letters = gl.createTexture();
 
   let waterline = WATERLINE;
@@ -87,6 +85,8 @@ export function startSea(parts: Parts): Sea | null {
   ];
   const gathered: [number, number] = [1, 1];
   const end = new AbortController();
+  // After a reload the browser has scrolled to where the visitor was, and that place counts the dive already.
+  const openedAt = scrollY;
 
   function resize() {
     width = canvas.clientWidth;
@@ -162,11 +162,12 @@ export function startSea(parts: Parts): Sea | null {
 
   function move(now: number) {
     nextPicture = 0;
+    const isFirst = lastPicture === 0;
     const milliseconds = now - lastPicture;
     const seconds = Math.min(LONGEST_STEP_SECONDS, milliseconds / 1000);
     lastPicture = now;
     const target = Math.min(1, scrollY / (height * DIVE_SCREENS));
-    depth = closer(depth, target, seconds * 5);
+    depth = isFirst ? target : closer(depth, target, seconds * 5);
     gathered[0] = closer(gathered[0], 1, seconds * 2);
     gathered[1] = closer(gathered[1], 1, seconds * 2);
     if (!isStill) time += seconds;
@@ -196,14 +197,21 @@ export function startSea(parts: Parts): Sea | null {
     clearTimeout(waiting);
     waiting = window.setTimeout(resize, RESIZE_WAIT_MS);
   });
-  const begin = () => {
-    if (end.signal.aborted) return;
+  const begin = (canDraw: boolean) => {
+    if (!canDraw || end.signal.aborted) return;
     resize();
     sizes.observe(canvas);
+    const top = deep.getBoundingClientRect().top;
+    const isReading = !noMotion && scrollY !== openedAt && top < height / 2;
+    const bottom = () => deep.parentElement!.getBoundingClientRect().bottom;
+    const before = bottom();
     onReady();
+    // The dive makes the page longer, and would push away what the visitor reads by now.
+    if (isReading) scrollBy({ top: Math.max(0, top) + bottom() - before, behavior: "instant" });
   };
   // Without its own font the word is drawn in the next best one.
-  document.fonts.load(`100px ${getComputedStyle(word).fontFamily}`).then(begin, begin);
+  const font = document.fonts.load(`100px ${getComputedStyle(word).fontFamily}`).catch(() => {});
+  void Promise.all([areMade(gl, [water, light]), font]).then(([canDraw]) => begin(canDraw));
 
   return {
     show(clouds) {
@@ -251,7 +259,8 @@ function lightsOf(clouds: Clouds): Float32Array {
   return new Float32Array(numbers);
 }
 
-function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string): Program {
+/** Only starts the work, see `areMade`. `inputs`: their names, in the order in which their numbers lie in a `Shape`. */
+function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string, inputs: string[]): Program {
   const made = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -262,25 +271,35 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string): 
     gl.compileShader(shader);
     gl.attachShader(made, shader);
   }
+  // Asking for the places would wait for the program.
+  inputs.forEach((name, place) => gl.bindAttribLocation(made, place, name));
   gl.linkProgram(made);
   return { made, at: (name) => gl.getUniformLocation(made, name) };
 }
 
-/** `numbers`: the name and size of each input of the program, in the order in which they lie in the list. */
-function shape(gl: WebGL2RenderingContext, program: WebGLProgram, numbers: [string, number][]): Shape {
+/** Waits until the browser has made the programs, and tells whether it could. The first time that takes Windows about 15 seconds,
+ * and any other question about a program would hold the page for as long. */
+async function areMade(gl: WebGL2RenderingContext, programs: Program[]): Promise<boolean> {
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const isDone = ({ made }: Program) => !parallel || gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR);
+  while (!programs.every(isDone)) await new Promise(requestAnimationFrame);
+  return programs.every(({ made }) => gl.getProgramParameter(made, gl.LINK_STATUS));
+}
+
+/** `sizes`: how many numbers each input of the program takes. */
+function shape(gl: WebGL2RenderingContext, sizes: number[]): Shape {
   const array = gl.createVertexArray();
   const buffer = gl.createBuffer();
   const bytes = Float32Array.BYTES_PER_ELEMENT;
-  const each = numbers.reduce((sum, [, size]) => sum + size, 0);
+  const each = sizes.reduce((sum, size) => sum + size, 0);
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   let before = 0;
-  for (const [name, size] of numbers) {
-    const place = gl.getAttribLocation(program, name);
+  sizes.forEach((size, place) => {
     gl.enableVertexAttribArray(place);
     gl.vertexAttribPointer(place, size, gl.FLOAT, false, each * bytes, before * bytes);
     before += size;
-  }
+  });
   return {
     array,
     fill(list) {

@@ -5,8 +5,31 @@ import { type Sea, startSea } from "../app/sea";
 /** Does nothing: any property is a function that gives another one of these. */
 const nothing: object = new Proxy(() => {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => 0 : nothing), apply: () => nothing });
 
+// As the WebGL specification and that of KHR_parallel_shader_compile have it. Any question about a program that is still being made,
+// other than whether it is done, holds the page until it is.
+let programs: "in the making" | "made" | "refused";
+let holds: Set<string>;
+const graphics = new Proxy(
+  {
+    LINK_STATUS: "LINK_STATUS",
+    getExtension: (name: string) => (name === "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR: "done" } : null),
+    getProgramParameter(_: object, asked: string) {
+      if (asked === "done") return programs !== "in the making";
+      ask("getProgramParameter");
+      return programs === "made";
+    },
+    getAttribLocation: () => (ask("getAttribLocation"), 0),
+    getUniformLocation: () => (ask("getUniformLocation"), nothing),
+    drawArrays: () => ask("drawArrays"),
+  } as Record<string, unknown>,
+  { get: (known, name) => known[String(name)] ?? nothing },
+);
+const ask = (question: string) => programs === "in the making" && holds.add(question);
+
 const HEIGHT = 900;
-let deep: { style: { opacity: string; pointerEvents: string } };
+// As in globals.css: with the water there is more to scroll after the question.
+const DIVE_LONGER = 540;
+let deep: ReturnType<typeof element>;
 let said: string[] = [];
 let sea: Sea | null;
 /** What the page asked to be called for its next picture. */
@@ -22,11 +45,13 @@ const element = (more: object = {}) => ({
   style: { opacity: "", pointerEvents: "" },
   addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
-  getContext: () => nothing,
+  getContext: (kind: string) => (kind === "webgl2" ? graphics : nothing),
   ...more,
 });
 
 beforeEach(() => {
+  programs = "made";
+  holds = new Set();
   said = [];
   next = null;
   now = 0;
@@ -34,6 +59,7 @@ beforeEach(() => {
   Object.assign(globalThis, {
     devicePixelRatio: 1,
     scrollY: 0,
+    scrollBy: ({ top }: { top: number }) => (globalThis.scrollY += top),
     addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
     getComputedStyle: () => ({ fontFamily: "serif", fontSize: "200px" }),
     requestAnimationFrame: (draw: (now: number) => void) => ((next = draw), 1),
@@ -52,7 +78,12 @@ beforeEach(() => {
 });
 
 function start() {
-  deep = element();
+  const top = () => HEIGHT - scrollY;
+  const bottom = () => top() + HEIGHT + (said.includes("ready") ? DIVE_LONGER : 0);
+  deep = element({
+    getBoundingClientRect: () => ({ left: 0, top: top(), width: 100, height: HEIGHT }),
+    parentElement: { getBoundingClientRect: () => ({ bottom: bottom() }) },
+  });
   const parts = { canvas: element(), picture: element(), word: element(), deep, question: element(), lamps: [element(), element()] };
   sea = startSea({
     ...(parts as unknown as Parameters<typeof startSea>[0]),
@@ -75,8 +106,8 @@ async function watch() {
   await settled();
 }
 
-function scrollToTheQuestion() {
-  Object.assign(globalThis, { scrollY: 2 * HEIGHT });
+function scrollTo(top: number) {
+  Object.assign(globalThis, { scrollY: top });
   listeners.scroll?.();
 }
 
@@ -92,7 +123,7 @@ test("the question can be read after the dive, also when the font comes later th
   fontIsThere();
   await settled();
   assert.deepEqual(said, ["ready"]);
-  scrollToTheQuestion();
+  scrollTo(2 * HEIGHT);
   await watch();
   assert.equal(deep.style.opacity, "1");
 });
@@ -107,4 +138,52 @@ test("when the graphics are taken away, the question stays on the plain page", a
   sea!.show(CLOUDS);
   await watch();
   assert.equal(deep.style.opacity, "");
+});
+
+test("the page is never held while the water is still being made", async () => {
+  programs = "in the making";
+  start();
+  sea!.show(CLOUDS);
+  fontIsThere();
+  await settled();
+  await watch();
+  assert.deepEqual([[...holds], said], [[], []]);
+  programs = "made";
+  await watch();
+  assert.deepEqual([[...holds], said], [[], ["ready"]]);
+});
+
+test("the plain page stays when the browser can't make the water", async () => {
+  programs = "refused";
+  start();
+  fontIsThere();
+  await settled();
+  await watch();
+  assert.deepEqual(said, []);
+});
+
+// Where the visitor is, and where that is once the page is longer. The question has its place on the screen when it stands at the top.
+const READING = { "at the question": [900, 1440], "just above the question": [600, 1440], "in the own conversation": [1500, 2040] };
+for (const [where, [read, after]] of Object.entries(READING)) {
+  test(`who is already reading ${where} when the water comes keeps the text in its place`, async () => {
+    programs = "in the making";
+    start();
+    fontIsThere();
+    await settled();
+    scrollTo(read!);
+    programs = "made";
+    next!(16);
+    await settled();
+    assert.equal(scrollY, after);
+    next!(32);
+    assert.equal(deep.style.opacity, "1");
+  });
+}
+
+test("a page that opens further down, as after a reload, is not scrolled", async () => {
+  scrollTo(1.6 * HEIGHT);
+  start();
+  fontIsThere();
+  await settled();
+  assert.deepEqual([said, scrollY], [["ready"], 1.6 * HEIGHT]);
 });

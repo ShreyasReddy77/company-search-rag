@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type ApiError, asEmployee, type CastMember, type Citation, listCast, type MemberRole } from "./api";
 import { type Conversations, type Pair, startConversations } from "./conversations";
 import { OpenedDocument } from "./opened-document";
@@ -91,7 +92,7 @@ export function Home() {
       question: question.current!,
       lamps: [firstLamp.current!, secondLamp.current!],
       noMotion,
-      onReady: () => setWater(noMotion ? "pictures" : "moving"),
+      onReady: () => flushSync(() => setWater(noMotion ? "pictures" : "moving")),
       onLost: () => {
         sea.current?.stop();
         setWater("plain");
