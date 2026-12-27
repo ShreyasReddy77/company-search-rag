@@ -27,7 +27,7 @@ export function Opening({
   questionRef?: Ref<HTMLHeadingElement>;
   lampRefs?: [Ref<HTMLDivElement>, Ref<HTMLDivElement>];
   onChoose: (pair: Pair) => void;
-  onRetry: (role: MemberRole) => void;
+  onRetry: () => void;
   onAsk: (role: MemberRole) => void;
   onOpen: (role: MemberRole, cited: Citation) => void;
 }) {
@@ -67,14 +67,14 @@ export function Opening({
                 </>
               )}
             </div>
-            <div className="answer" tabIndex={-1}>
+            <div className="answer">
               {/* On a phone the answers do not stand under their employee. */}
               <p className="whose" aria-hidden="true">
                 {member?.name}
               </p>
               <ColumnAnswer
                 column={column}
-                onRetry={() => onRetry(role)}
+                onRetry={onRetry}
                 onAsk={() => onAsk(role)}
                 onOpen={(cited) => onOpen(role, cited)}
               />

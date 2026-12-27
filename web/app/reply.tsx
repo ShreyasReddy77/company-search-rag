@@ -76,15 +76,19 @@ export function Problem({
   );
 }
 
-/** A button that goes away when it is pressed. What is around it (`tabIndex={-1}`) gets the focus, so that the keyboard goes on
- * from there and not from the top of the page. */
+/** A button that goes away when it is pressed. What is around it gets the focus, so that the keyboard goes on from there and not from
+ * the top of the page. */
 export function Action({ words, onAction }: { words: string; onAction?: () => void }) {
   return (
     <button
       type="button"
       className="action"
       onClick={(event) => {
-        event.currentTarget.parentElement!.focus({ preventScroll: true });
+        const around = event.currentTarget.parentElement!;
+        // Only until the focus goes on: otherwise a click on the text would put it there, too.
+        around.tabIndex = -1;
+        around.addEventListener("blur", () => around.removeAttribute("tabindex"), { once: true });
+        around.focus({ preventScroll: true });
         onAction?.();
       }}
     >

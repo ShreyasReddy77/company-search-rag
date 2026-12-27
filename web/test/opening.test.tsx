@@ -29,7 +29,7 @@ function show(column: Column | undefined, cast = CAST, asked: string[] = []): Re
       pair={["finance", "engineer"]}
       columns={{ finance: column }}
       onChoose={nothing}
-      onRetry={(role) => asked.push(`load ${role}`)}
+      onRetry={() => asked.push("load")}
       onAsk={(role) => asked.push(`ask ${role}`)}
       onOpen={nothing}
     />
@@ -40,7 +40,7 @@ function show(column: Column | undefined, cast = CAST, asked: string[] = []): Re
 const read = (column: Column | undefined) =>
   renderToStaticMarkup(show(column))
     .split("</article>")[0]!
-    .split('class="answer" tabindex="-1"')[1]!
+    .split('class="answer"')[1]!
     .replace(/<p class="whose".*?<\/p>/, "")
     .replace(/<\/(p|button|li)>/g, " | ")
     .replace(/^>|<[^>]*>/g, "")
@@ -65,16 +65,16 @@ test("without a saved answer the question can be asked live", () => {
   assert.ok(press(show(ready, CAST, asked), "Ask it live"));
   assert.ok(press(show({ ...ready, asking: new ApiError("Busy.", 503, true) }, CAST, asked), "Ask again"));
   assert.ok(press(show({ state: "failed", message: "No." }, CAST, asked), "Try again"));
-  assert.deepEqual(asked, ["ask finance", "ask finance", "load finance"]);
+  assert.deepEqual(asked, ["ask finance", "ask finance", "load"]);
 });
 
-test("a button that goes away when it is pressed leaves the focus in its column", () => {
+test("a button that goes away when it is pressed leaves the focus in its column, where a click on the text puts none", () => {
   const pressed: string[] = [];
   const failed: Column = { state: "failed", message: "No." };
   const stopped: Column = { ...ready, asking: new ApiError("Busy.", 503, true) };
   for (const [column, words] of [[ready, "Ask it live"], [stopped, "Ask again"], [failed, "Try again"]] as const) {
     press(show(column), words, () => pressed.push(words));
-    assert.match(renderToStaticMarkup(show(column)), /<div class="answer" tabindex="-1">/);
+    assert.doesNotMatch(renderToStaticMarkup(show(column)), /tabindex/);
   }
   assert.deepEqual(pressed, ["Ask it live", "Ask again", "Try again"]);
 });

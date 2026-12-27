@@ -30,7 +30,7 @@ export function OpenedDocument({ role, cited, onClose }: { role: MemberRole; cit
       onClose={onClose}
       onClick={(event) => event.target === dialog.current && dialog.current.close()}
     >
-      <div className="document" tabIndex={-1}>
+      <div className="document">
         <header>
           <div>
             <p className="tool">{SOURCE_NAMES[cited.source]}</p>

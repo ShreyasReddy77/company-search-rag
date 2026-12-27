@@ -44,11 +44,6 @@ body {
   outline-offset: 4px;
 }
 
-/* Only holds the focus after a button in it has gone. */
-[tabindex="-1"]:focus {
-  outline: 0;
-}
-
 button,
 select,
 textarea {
@@ -554,6 +549,11 @@ dialog::backdrop {
 
 .document {
   padding: 0 clamp(18px, 4vw, 36px) clamp(18px, 4vw, 36px);
+}
+
+/* Inside, because the dialog cuts off what is around it. */
+.document:focus-visible {
+  outline-offset: -4px;
 }
 
 .document header {
