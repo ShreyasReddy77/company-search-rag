@@ -17,6 +17,11 @@ test("there is no place for scores without a report", () => {
   assert.doesNotMatch(words, /\d|score/i);
 });
 
+test("the opening question says that the company and its people are made up", () => {
+  const opening = html.slice(html.indexOf('id="opening-question"'), html.indexOf('id="own-question"'));
+  assert.match(opening, />Redwood Inference and its people are made up\.</);
+});
+
 test("the usage notice stands under the question box", () => {
   assert.ok(html.indexOf("</form>") > 0 && html.indexOf("</form>") < html.indexOf(NOTICE));
   assert.match(NOTICE, /written by AI/);

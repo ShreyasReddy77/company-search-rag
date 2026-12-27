@@ -295,6 +295,14 @@ option {
   display: none;
 }
 
+.made-up {
+  color: var(--foam-soft);
+  font-size: 0.95rem;
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  text-align: center;
+}
+
 .answer-text {
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -621,6 +629,12 @@ dialog::backdrop {
     line-height: 1.42;
     margin-top: 10px;
     order: 2;
+  }
+
+  .made-up {
+    font-size: 0.85rem;
+    margin-top: 8px;
+    order: 3;
   }
 
   .whose {

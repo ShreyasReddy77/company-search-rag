@@ -82,6 +82,7 @@ export function Opening({
           </article>
         );
       })}
+      <p className="made-up">Redwood Inference and its people are made up.</p>
     </>
   );
 }

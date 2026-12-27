@@ -302,3 +302,12 @@ A real phone, Safari and Firefox, a screen reader, the live site, Neon's time fo
 - **"The next question was asked without this one."** stands there only when the API itself refused the question and the next one has an answer. After a lost reply nobody knows.
 - **"Too many requests from your network. Try again in 10 minutes."** instead of "Too many sign-ins": the page signs in by itself.
 - **After "Try again", "Ask again" and "Ask it live"** the focus stays in the column. "Try again" loads both columns when both failed.
+
+## Review round 3, as fixed (27 Dec)
+
+- **"See it happen", pressed while the water comes:** a turn of the wheel at that moment left the visitor in water without the question. Now the page goes to the question at once when the water comes within a
+  second of the press, and never moves on its own after that.
+- **The focus goes to what is around a button only when that button is pressed.** So an opened document starts at "Close" again, and a click on an answer does not scroll the page. With the keyboard one
+  sees where the focus is.
+- **"The database is busy or not working."** without "Please try again.", because the button under it says so.
+- **"Redwood Inference and its people are made up."** stands under the two answers (his yes, 27 Dec).

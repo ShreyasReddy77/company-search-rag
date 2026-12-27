@@ -388,6 +388,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 - **Home, from top to bottom:** one question already answered for two employees side by side; one big button, "take away access", which runs
   the same question again; small links to see the source and to other questions; the visitor's own question, with the note and the PDF; then
   the scores. Choosing the two employees, "Behind the answer" and the audit list are there too, but never compete with the button.
+  One small line under the two answers says that Redwood Inference and its people are made up.
 - **Scores:** right, safe and fast, with wrongly blocked answers next to leaks. The section appears once the final run's report exists; no
   placeholder numbers before.
 - **Results page:** the details, how it was measured and where it is weak, and in a smaller section the prompt-only version's true result.
