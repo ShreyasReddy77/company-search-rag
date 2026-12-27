@@ -47,7 +47,7 @@ const read = (node: ReactNode) =>
   );
 
 test("every state has its own words, and only its own column shows it", () => {
-  const waiting = "Searching and reading. Usually under 10 seconds, never more than 20. |";
+  const waiting = "Searching and reading. Usually under 10 seconds, stopped after 20. |";
   assert.deepEqual(read(show(["waiting", NOT_FOUND])), [waiting, "I couldn't find that. |"]);
   assert.deepEqual(read(show([STOPPED, "waiting"])), [`${STOPPED.message} | Ask again |`, waiting]);
   const [cap, pot] = read(show([CAP, POT]));
@@ -63,8 +63,10 @@ test("the page never says that the opening question works when its answer is not
   assert.deepEqual(read(show([CAP, POT], { isAnsweredAbove: false })), [`${CAP.message} |`, `${POT.message} |`]);
 });
 
-test("only the last question can be asked again", () => {
-  assert.deepEqual(read(show([STOPPED, FOUND], { isLast: false }))[0], `${STOPPED.message} |`);
+test("only the last question can be asked again, and an earlier one without an answer says that the next one does not know it", () => {
+  const [stopped, answered] = read(show([STOPPED, NOT_FOUND], { isLast: false }));
+  assert.equal(stopped, `${STOPPED.message} | The next question was asked without this one. |`);
+  assert.equal(answered, "I couldn't find that. |");
 });
 
 test("a button of a column acts for that column's employee", () => {

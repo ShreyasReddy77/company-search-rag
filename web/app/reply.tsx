@@ -20,7 +20,7 @@ export function ReplyShown({
   onOpen: (cited: Citation) => void;
 }) {
   if (reply === "waiting") {
-    return <p role="status">Searching and reading. Usually under 10 seconds, never more than 20.</p>;
+    return <p role="status">Searching and reading. Usually under 10 seconds, stopped after 20.</p>;
   }
   if (!(reply instanceof ApiError)) {
     return (
@@ -40,16 +40,19 @@ export function ReplyShown({
       </>
     );
   }
-  if (reply.canAskAgain) {
-    return <Problem message={reply.message} action={onAskAgain && "Ask again"} onAction={onAskAgain ?? undefined} />;
-  }
   if (reply.status === 404 && onStartAnew) {
     return <Problem message={reply.message} action="New conversation" onAction={onStartAnew} />;
   }
   return (
     <>
-      <Problem message={reply.message} action={null} />
-      {isAnsweredAbove && <p>The question at the top still works.</p>}
+      <Problem
+        message={reply.message}
+        action={reply.canAskAgain && onAskAgain ? "Ask again" : null}
+        onAction={onAskAgain ?? undefined}
+      />
+      {!reply.canAskAgain && isAnsweredAbove && <p>The question at the top still works.</p>}
+      {/* A question without an answer is not in the conversation, and when it was the first, the next one began it. */}
+      {!onAskAgain && <p>The next question was asked without this one.</p>}
     </>
   );
 }

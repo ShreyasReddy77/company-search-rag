@@ -97,6 +97,17 @@ test("ask again asks only the employee who got no answer", async () => {
   assert.deepEqual(replies(), [["Nothing for finance.", "Nothing for engineer."]]);
 });
 
+test("a question without an answer does not end the conversation", async () => {
+  const own = start();
+  await own.ask("Who?");
+  reply = (request) => (request.employee === "engineer" ? stopped() : answer(request));
+  await own.ask("And why?");
+  reply = answer;
+  conversationsAsked();
+  await own.ask("And when?");
+  assert.deepEqual(conversationsAsked(), ["engineer: engineer 1", "finance: finance 1"]);
+});
+
 test("while one column waits, no other question is asked", async () => {
   const own = start();
   let send = () => {};

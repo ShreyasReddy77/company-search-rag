@@ -52,7 +52,7 @@ test("every state has its own words", () => {
   assert.equal(read(ready), "There is no saved answer for this now. | Ask it live |");
   assert.equal(
     read({ ...ready, asking: "waiting" }),
-    "Searching and reading. Usually under 10 seconds, never more than 20. |",
+    "Searching and reading. Usually under 10 seconds, stopped after 20. |",
   );
   assert.equal(read({ ...ready, asking: new ApiError("Busy.", 503, true) }), "Busy. | Ask again |");
   assert.equal(read({ ...ready, asking: new ApiError("Come back tomorrow.", 429, false) }), "Come back tomorrow. |");
