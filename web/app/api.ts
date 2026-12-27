@@ -16,8 +16,9 @@ export type Citation = { name: string; document_id: string; title: string; sourc
 export type Answer = { question: string; outcome: "answered" | "not_found"; text: string; citations: Citation[] };
 export type OpenedDocument = { id: string; source: Source; title: string; content: string };
 
-// The API gives 10 seconds when a model or the database is busy, and the hours until midnight when a cap is reached.
-const LONGEST_WAIT_SECONDS = 60;
+// The API gives 10 seconds when a model or the database is busy, up to 10 minutes after too many sign-ins, and the hours until
+// midnight when a cap is reached.
+const LONGEST_WAIT_SECONDS = 600;
 // The API ends an answer after 20 seconds. Without a limit of our own a lost connection could leave a column waiting for minutes.
 const LONGEST_REPLY_MS = 40_000;
 
@@ -26,7 +27,7 @@ export class ApiError extends Error {
     message: string,
     /** 0 when no reply came. */
     readonly status: number,
-    /** Whether the same call can work in a moment. */
+    /** Whether the same call can work in a few minutes. */
     readonly canAskAgain: boolean,
   ) {
     super(message);
@@ -46,7 +47,9 @@ async function call<Reply>(path: string, init?: RequestInit): Promise<Reply> {
   const message = (body as { error?: string } | null)?.error;
   if (message === undefined) throw new ApiError("Something went wrong. Try again.", response.status, true);
   const wait = response.headers.get("Retry-After");
-  throw new ApiError(message, response.status, wait !== null && Number(wait) <= LONGEST_WAIT_SECONDS);
+  // An error of the API's own (500) says nothing about waiting.
+  const canAskAgain = response.status === 500 || (wait !== null && Number(wait) <= LONGEST_WAIT_SECONDS);
+  throw new ApiError(message, response.status, canAskAgain);
 }
 
 /** Keeps the promise until it fails, so that the next one who asks tries again. */

@@ -124,4 +124,8 @@ test("ask again is offered only when it can help", async () => {
   assert.equal(await canAskAgain(refused()), false);
   assert.equal(await canAskAgain(() => Promise.reject(new TypeError("no network"))), true);
   assert.equal(await canAskAgain(() => new Response("<html>Bad gateway</html>", { status: 502 })), true);
+  // The API's reply to an error of its own.
+  assert.equal(await canAskAgain(() => json({ error: "Something went wrong." }, 500)), true);
+  // Too many sign-ins: at most 10 minutes.
+  assert.equal(await canAskAgain(() => json({ error: "Too many sign-ins. Try again later." }, 429, { "Retry-After": "600" })), true);
 });
