@@ -72,7 +72,8 @@ LOOK_UP_SECONDS = 5
 DATABASE_GONE = ("08", "57")
 
 DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
-StarterQuestionId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LENGTH)]
+# The benchmark writes both in the same way.
+StarterQuestionId = DocumentId
 # `uuid4().hex`
 CONVERSATION_ID = r"^[0-9a-f]{32}$"
 

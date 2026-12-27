@@ -71,8 +71,8 @@ def make_starter_answers(database_url: str, gateway: Gateway, file: Path) -> Pat
                 cited = first.used_document_ids[first.cited_numbers[0] - 1]
                 answers.append(_ask(database_url, gateway, question, employee_id, removed_document_ids=[cited]))
     file.parent.mkdir(exist_ok=True)
-    with file.open("xb") as lines:
-        lines.write(FILE_OF_ANSWERS.dump_json(answers, indent=1))
+    with file.open("xb") as output:
+        output.write(FILE_OF_ANSWERS.dump_json(answers, indent=1))
     return file
 
 
