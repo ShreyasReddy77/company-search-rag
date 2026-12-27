@@ -394,9 +394,7 @@ def _database_failed(error: psycopg.OperationalError) -> HTTPException:
     if error.sqlstate and error.sqlstate[:2] not in DATABASE_GONE:
         raise error
     log.warning("The database failed.", exc_info=error)
-    return HTTPException(
-        503, "The database is busy or not working. Please try again.", {"Retry-After": str(RETRY_SECONDS)}
-    )
+    return HTTPException(503, "The database is busy or not working.", {"Retry-After": str(RETRY_SECONDS)})
 
 
 def _invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:

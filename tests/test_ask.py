@@ -749,10 +749,10 @@ def test_a_database_that_hangs_where_nothing_can_be_written_down_gives_503(
         take_lock()
         reply = visitor.ask()
     assert (reply.status_code, reply.headers["Retry-After"]) == (503, "10")
-    assert reply.json() == {"error": "The database is busy or not working. Please try again."}
+    assert reply.json() == {"error": "The database is busy or not working."}
 
 
-DATABASE_FAILED = {"error": "The database is busy or not working. Please try again."}
+DATABASE_FAILED = {"error": "The database is busy or not working."}
 
 
 @pytest.mark.parametrize("hangs", ["at once", "while a model works"])
