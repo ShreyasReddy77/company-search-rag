@@ -203,7 +203,10 @@ def create_app(
             sign_in.count_attempt(ip_address)
         except TooManyAttemptsError as error:
             raise HTTPException(
-                429, "Too many sign-ins. Try again later.", {"Retry-After": str(error.retry_after_seconds)}
+                429,
+                # The page signs in by itself, so its visitor may never have done so.
+                "Too many requests from your network. Try again in 10 minutes.",
+                {"Retry-After": str(error.retry_after_seconds)},
             ) from error
 
     def warm_up_search(token: str, visitor: Visitor) -> None:

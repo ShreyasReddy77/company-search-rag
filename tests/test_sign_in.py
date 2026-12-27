@@ -343,7 +343,7 @@ def test_sign_in_attempts_are_limited_per_ip(client: TestClient, owner: psycopg.
     assert statuses.count(429) == 10
     refused = attempt(1)
     assert refused.status_code == 429
-    assert refused.json() == {"error": "Too many sign-ins. Try again later."}
+    assert refused.json() == {"error": "Too many requests from your network. Try again in 10 minutes."}
     assert 0 < int(refused.headers["Retry-After"]) <= 600
     assert attempt(1, "203.0.113.8").status_code == 200
 

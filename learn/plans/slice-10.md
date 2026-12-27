@@ -246,7 +246,7 @@ two still pictures with reduced motion; the wait text; no audit entry for starte
 ## What could go wrong
 
 - **A slow phone.** Only a window of a phone's size was tried. The page then draws fewer pixels, but the first real test is his own phone at the stop after step 1.
-- **Many visitors behind one address.** Opening the page signs in twice, so the 16th opening within 10 minutes from one office gets "Too many sign-ins". Raise the limit if it happens.
+- **Many visitors behind one address.** Opening the page signs in twice, so the 16th opening within 10 minutes from one office gets "Too many requests from your network." Raise the limit if it happens.
 - **The first visitor after a pause** waits for the database and perhaps Neon Auth. The question and the water are there meanwhile. Not timed yet: step 3 does.
 - **Neon Auth down for long:** no token, so no saved answer either. Saved answers need no model, but they need a sign-in.
 - **A longer saved answer than the sample's.** Real ones have three sentences, the sample one. The phone layout above is not tried yet; step 1 shows it.
