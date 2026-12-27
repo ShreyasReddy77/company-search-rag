@@ -559,9 +559,14 @@ dialog::backdrop {
   padding: 0 clamp(18px, 4vw, 36px) clamp(18px, 4vw, 36px);
 }
 
-/* Inside, because the dialog cuts off what is around it. */
+/* The whole dialog shows it. */
 .document:focus-visible {
-  outline-offset: -4px;
+  outline: 0;
+}
+
+dialog:has(.document:focus-visible) {
+  outline: 3px solid var(--lamp);
+  outline-offset: 2px;
 }
 
 .document header {
