@@ -190,7 +190,12 @@ for (const [where, [read, after]] of Object.entries(LOSING)) {
 }
 
 // While an answer can be seen, the browser itself keeps it in its place, and any scrolling of ours would come on top.
-const PICTURES = { "at the answers": [1000, 1000, 0], "at the box": [1250, 1340, 1], "in the own conversation": [1500, 1590, 1] };
+const PICTURES = {
+  "just above the question": [600, 600, 0],
+  "at the answers": [1000, 1000, 0],
+  "at the box": [1250, 1340, 1],
+  "in the own conversation": [1500, 1590, 1],
+};
 for (const [where, [read, after, ours]] of Object.entries(PICTURES)) {
   test(`who is ${where} when the still pictures come keeps the text in its place`, async () => {
     start({ noMotion: true });
@@ -335,12 +340,16 @@ test("who scrolls to the middle of the dive when the water is there stays there,
   assert.equal(scrollY, 900);
 });
 
-for (const noMotion of [false, true]) {
-  test(`a page that opens further down, as after a reload, is not scrolled${noMotion ? ", also with still pictures" : ""}`, async () => {
-    scrollTo(1.6 * HEIGHT);
+for (const [where, openedAt, noMotion] of [
+  ["in the dive", 600, false],
+  ["further down", 1440, false],
+  ["further down with still pictures", 1440, true],
+] as const) {
+  test(`a page that opens ${where}, as after a reload, is not scrolled`, async () => {
+    scrollTo(openedAt);
     start({ noMotion });
     fontIsThere();
     await settled();
-    assert.deepEqual([said, scrollY], [["ready"], 1.6 * HEIGHT]);
+    assert.deepEqual([said, scrollY], [["ready"], openedAt]);
   });
 }
