@@ -10,6 +10,7 @@ const nothing: object = new Proxy(() => {}, { get: (_, name) => (name === Symbol
 let programs: "in the making" | "made" | "refused";
 let holds: Set<string>;
 let pictures = 0;
+let scrolls = 0;
 /** A new width empties a canvas, as the HTML specification has it. */
 let isEmpty = true;
 let width = 0;
@@ -63,11 +64,12 @@ beforeEach(() => {
   said = [];
   next = null;
   now = 0;
+  scrolls = 0;
   listeners = {};
   Object.assign(globalThis, {
     devicePixelRatio: 1,
     scrollY: 0,
-    scrollBy: ({ top }: { top: number }) => (globalThis.scrollY += top),
+    scrollBy: ({ top }: { top: number }) => ((globalThis.scrollY += top), (scrolls += 1)),
     location: { hash: "" },
     addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
     getComputedStyle: () => ({ fontFamily: "serif", fontSize: "200px" }),
@@ -256,7 +258,8 @@ for (const [when, scrolled] of Object.entries({ "before the browser moves": 0, "
     if (scrolled) scrollTo(scrolled);
     fontIsThere();
     await settled();
-    assert.equal(scrollY, scrolled);
+    // Any scrolling of ours, also by 0, would end the browser's own.
+    assert.equal(scrolls, 0);
     scrollTo(900);
     listeners.scrollend!();
     assert.equal(scrollY, 1440);

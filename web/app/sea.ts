@@ -129,10 +129,13 @@ export function startSea(parts: Parts): Sea | null {
     // Without a dive the browser does it, except that it holds on to the answer as long as a line of it can be seen.
     if (noMotion && endOfDive() > (height * 2) / 3) return change();
     // Who is past the question reads what comes after it.
-    const edge = topOfQuestion() < 0 ? endOfDive : topOfQuestion;
+    const isPast = topOfQuestion() < 0;
+    const edge = isPast ? endOfDive : topOfQuestion;
     const before = edge();
     change();
-    scrollBy({ top: edge() - before, behavior: "instant" });
+    const by = edge() - before;
+    // Scrolling by 0 keeps the browser from holding on to another text, but it would also end a scroll towards the question.
+    if (isPast || by !== 0) scrollBy({ top: by, behavior: "instant" });
   }
 
   function drawPicture() {
