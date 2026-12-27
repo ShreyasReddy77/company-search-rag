@@ -86,6 +86,7 @@ export function startSea(parts: Parts): Sea | null {
     { documents: 0, holdsAnswer: false },
   ];
   const gathered: [number, number] = [1, 1];
+  const end = new AbortController();
 
   function resize() {
     width = canvas.clientWidth;
@@ -153,6 +154,8 @@ export function startSea(parts: Parts): Sea | null {
   }
 
   function draw() {
+    // Before the first size, depth would be 0 / 0 for good. After `stop` the page is a plain one, and `move` would hide its question.
+    if (height === 0 || end.signal.aborted) return;
     if (noMotion) drawTwoStillPictures();
     else if (!nextPicture) nextPicture = requestAnimationFrame(move);
   }
@@ -184,7 +187,6 @@ export function startSea(parts: Parts): Sea | null {
     if (!document.hidden && isMoving) draw();
   }
 
-  const end = new AbortController();
   const until = { signal: end.signal, passive: true };
   addEventListener("scroll", draw, until);
   document.addEventListener("visibilitychange", draw, until);
