@@ -40,19 +40,22 @@ export function OpenedDocument({ role, cited, onClose }: { role: MemberRole; cit
             Close
           </button>
         </header>
-        {opened === null && <p role="status">Loading…</p>}
-        {opened instanceof ApiError && (
-          <Problem
-            message={opened.message}
-            action="Try again"
-            onAction={() => {
-              setOpened(null);
-              setAttempt(attempt + 1);
-            }}
-          />
-        )}
-        {opened !== null && !(opened instanceof ApiError) && <p className="content">{opened.content}</p>}
+        <DocumentText
+          opened={opened}
+          onTryAgain={() => {
+            setOpened(null);
+            setAttempt(attempt + 1);
+          }}
+        />
       </div>
     </dialog>
   );
+}
+
+export function DocumentText({ opened, onTryAgain }: { opened: Opened | ApiError | null; onTryAgain: () => void }) {
+  if (opened === null) return <p role="status">Loading…</p>;
+  if (opened instanceof ApiError) {
+    return <Problem message={opened.message} action={opened.canAskAgain ? "Try again" : null} onAction={onTryAgain} />;
+  }
+  return <p className="content">{opened.content}</p>;
 }
