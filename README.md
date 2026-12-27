@@ -186,6 +186,7 @@ uv run --env-file .env python -m company_search.starter_answers load
 - **A saved answer is shown only while** every document it used is readable for the employee and the one taken away is not. The query checks it, and
   Postgres checks it again.
 - **The water** is drawn with WebGL 2, without a package. With reduced motion there are two still pictures, without WebGL 2 plain colours.
+  The first time, a browser on Windows needs 8 to 20 seconds to make it; until then the page is plain and can be used.
 - **The fonts** Marcellus and Albert Sans are served from the site itself, under the SIL Open Font License (`web/app/*-OFL.txt`).
 
 [`vercel.json`](vercel.json) puts both parts on one address: `/api/*`

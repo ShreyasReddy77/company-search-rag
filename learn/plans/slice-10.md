@@ -146,7 +146,7 @@ On the phone the two heads stand side by side and the answers below each other. 
 | Opening fails | The API's sentence and "Try again" |
 | No saved answer fits | "There is no saved answer for this now." and "Ask it live" |
 | Box, nothing asked | An example in the box; no empty columns |
-| Column waits | "Searching and reading. Usually under 10 seconds, never more than 20." (measured on the live site: 20 of 20 under 10) |
+| Column waits | "Searching and reading. Usually under 10 seconds, stopped after 20." (measured on the live site: 20 of 20 under 10) |
 | Stopped, model or database busy, no network | The API's sentence and "Ask again", only for that column |
 | Cap or Cloudflare's day used up | The API's sentence, no button, and "The question at the top still works." |
 | Pot empty | The same, with the pot's sentence |
@@ -280,3 +280,13 @@ A real phone, Safari and Firefox, a screen reader, the live site, Neon's time fo
 - **Reduced motion:** the picture of the deep water fades out at its lower edge, because the box follows on plain dark water.
 - **Not in a test:** new browsers return a promise from `scrollIntoView`, and an effect that passed it on to React broke the whole page at the second question. Only the browser showed it. #11's browser test
   should ask two questions in a row.
+
+## Review round 1, as fixed (27 Dec)
+
+- **The water held the page for 15 to 19 seconds** in a browser that had never drawn it: `getAttribLocation` waits until Direct3D has made the program. Now the page asks each picture whether it is done
+  (`KHR_parallel_shader_compile`), stays plain and usable until then, and stays plain for good when the program can't be made. The longest stop is now about 0.3 seconds.
+- **When the water comes late**, the dive makes the page longer. Who has scrolled by then stays at the same text.
+- **`columns.ts`** (new, moved out of `home.tsx`) holds what the page knows about each employee for the opening question, and loads each one once.
+- **"Ask again"** also after an error of the API itself and after too many sign-ins, which end within 10 minutes.
+- **"The next question was asked without this one."** stands under a question that got no answer once another one was asked. The conversation itself goes on; if it was the first question, the next one begins it.
+- **An opened document that is gone** has no "Try again".
