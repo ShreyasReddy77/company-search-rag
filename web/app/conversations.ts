@@ -57,5 +57,7 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
   };
 }
 
+export const isAnswer = (reply: Reply | undefined): reply is Answer => typeof reply === "object" && "outcome" in reply;
+
 /** One question at a time: a follow-up needs the answer before it. */
 export const isWaiting = ({ asked }: Conversations): boolean => asked.at(-1)?.replies.includes("waiting") ?? false;

@@ -87,13 +87,13 @@ test("a call that never gets a reply ends, and can be asked again", async (conte
   const asked = asEmployee("finance").ask("Who?");
   await settled();
   clock.abort(new DOMException("Too long.", "TimeoutError"));
-  await assert.rejects(asked, { message: "The site can't be reached. Try again.", canAskAgain: true });
+  await assert.rejects(asked, { message: "The site can't be reached.", canAskAgain: true });
   assert.deepEqual(limit.mock.calls.map((call) => call.arguments), [[40_000]]);
 });
 
 test("after a failure the next try starts again", async () => {
   reply = () => Promise.reject(new TypeError("no network"));
-  await assert.rejects(asEmployee("finance").countDocuments(), { message: "The site can't be reached. Try again." });
+  await assert.rejects(asEmployee("finance").countDocuments(), { message: "The site can't be reached." });
   reply = (request) => (request.path.startsWith("/api/sign-in/") ? json({ error: "Too many." }, 429) : usual(request));
   await assert.rejects(asEmployee("finance").countDocuments(), { message: "Too many." });
   reply = usual;
@@ -104,6 +104,23 @@ test("no saved answer is no failure", async () => {
   reply = (request) =>
     request.path === "/api/starter-answers/q" ? json({ error: "There is no saved answer for this now." }, 404) : usual(request);
   assert.equal(await asEmployee("finance").starterAnswer("q"), null);
+});
+
+test("only a refusal in the API's own words is sure to have saved nothing", async () => {
+  const mayBeSaved = async (failure: () => Response | Promise<Response>) => {
+    reply = (request) => (request.path === "/api/ask" ? failure() : usual(request));
+    return asEmployee("finance")
+      .ask("Who?")
+      .then(
+        () => assert.fail("It was answered."),
+        (error: ApiError) => error.mayBeSaved,
+      );
+  };
+  assert.equal(await mayBeSaved(() => json({ error: "Stopped." }, 503, { "Retry-After": "10" })), false);
+  assert.equal(await mayBeSaved(() => json({ error: "Come back tomorrow." }, 429)), false);
+  assert.equal(await mayBeSaved(() => Promise.reject(new TypeError("no network"))), true);
+  assert.equal(await mayBeSaved(() => new Response("<html>Gateway timeout</html>", { status: 504 })), true);
+  assert.equal(await mayBeSaved(() => json({ error: "Something went wrong." }, 500)), true);
 });
 
 test("ask again is offered only when it can help", async () => {

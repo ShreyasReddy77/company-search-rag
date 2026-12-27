@@ -1,6 +1,6 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { CastMember, Citation, MemberRole } from "./api";
-import { type AskedQuestion, type ColumnIndex, type Conversations, isWaiting, type Pair } from "./conversations";
+import { type AskedQuestion, type ColumnIndex, type Conversations, isAnswer, isWaiting, type Pair } from "./conversations";
 import { COLUMN_NAMES } from "./opening";
 import { ReplyShown } from "./reply";
 
@@ -106,7 +106,7 @@ export function OwnQuestion({
                 {...actions}
                 {...one}
                 number={index + 1}
-                isLast={index === asked.length - 1}
+                next={asked[index + 1]?.replies}
                 pair={pair}
                 names={names}
                 onStartAnew={startAnew}
@@ -129,14 +129,21 @@ export function Asked({
   number,
   question,
   replies,
-  isLast,
+  next,
   pair,
   names,
   isAnsweredAbove,
   onAskAgain,
   onStartAnew,
   onOpen,
-}: Actions & AskedQuestion & { number: number; isLast: boolean; pair: Pair; names: [string, string] }) {
+}: Actions &
+  AskedQuestion & {
+    number: number;
+    /** What the two got for the question after this one, if there is one. */
+    next: AskedQuestion["replies"] | undefined;
+    pair: Pair;
+    names: [string, string];
+  }) {
   return (
     <>
       <p className="number">Question {number}</p>
@@ -149,7 +156,8 @@ export function Asked({
           <div className="reply" aria-live="polite">
             <ReplyShown
               reply={replies[index]}
-              onAskAgain={isLast ? () => onAskAgain(index) : null}
+              onAskAgain={next ? null : () => onAskAgain(index)}
+              isNextAnswered={isAnswer(next?.[index])}
               onStartAnew={onStartAnew}
               isAnsweredAbove={isAnsweredAbove[index]}
               onOpen={(cited) => onOpen(pair[index], cited)}

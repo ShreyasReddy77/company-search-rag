@@ -29,6 +29,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** Whether the same call can work in a few minutes. */
     readonly canAskAgain: boolean,
+    /** An answer may be saved in the conversation although it never got here. */
+    readonly mayBeSaved = false,
   ) {
     super(message);
   }
@@ -39,17 +41,18 @@ async function call<Body>(path: string, init?: RequestInit): Promise<Body> {
   try {
     response = await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(LONGEST_REPLY_MS) });
   } catch {
-    throw new ApiError("The site can't be reached. Try again.", 0, true);
+    throw new ApiError("The site can't be reached.", 0, true, true);
   }
   // Not JSON when the server in front of the API replies instead of it.
   const body: unknown = await response.json().catch(() => null);
   if (response.ok && body !== null) return body as Body;
   const message = (body as { error?: string } | null)?.error;
-  if (message === undefined) throw new ApiError("Something went wrong. Try again.", response.status, true);
+  if (message === undefined) throw new ApiError("Something went wrong.", response.status, true, true);
   const wait = response.headers.get("Retry-After");
   // An error of the API's own (500) says nothing about waiting.
-  const canAskAgain = response.status === 500 || (wait !== null && Number(wait) <= LONGEST_WAIT_SECONDS);
-  throw new ApiError(message, response.status, canAskAgain);
+  const isMistake = response.status === 500;
+  const canAskAgain = isMistake || (wait !== null && Number(wait) <= LONGEST_WAIT_SECONDS);
+  throw new ApiError(message, response.status, canAskAgain, isMistake);
 }
 
 /** Keeps the promise until it fails, so that the next one who asks tries again. */

@@ -23,13 +23,16 @@ const CAP = new ApiError("You have used your 10 answers for today. A question to
 const POT = new ApiError("The money for visitors' own questions is used up. No new questions can be answered.", 503, false);
 const GONE = new ApiError("Conversation not found.", 404, false);
 
-function show(replies: [Reply, Reply], { isLast = true, isAnsweredAbove = true, did = [] as string[] } = {}): ReactNode {
+// The API may have saved the answer before the connection broke.
+const LOST = new ApiError("The site can't be reached.", 0, true, true);
+
+function show(replies: [Reply, Reply], { next = undefined as [Reply, Reply] | undefined, isAnsweredAbove = true, did = [] as string[] } = {}): ReactNode {
   return (
     <Asked
       number={2}
       question="Who?"
       replies={replies}
-      isLast={isLast}
+      next={next}
       pair={["finance", "engineer"]}
       names={["Laura Bennett", "Connor O'Brien"]}
       isAnsweredAbove={[isAnsweredAbove, isAnsweredAbove]}
@@ -64,9 +67,15 @@ test("the page never says that the opening question works when its answer is not
 });
 
 test("only the last question can be asked again, and an earlier one without an answer says that the next one does not know it", () => {
-  const [stopped, answered] = read(show([STOPPED, NOT_FOUND], { isLast: false }));
+  const [stopped, answered] = read(show([STOPPED, NOT_FOUND], { next: [FOUND, FOUND] }));
   assert.equal(stopped, `${STOPPED.message} | The next question was asked without this one. |`);
   assert.equal(answered, "I couldn't find that. |");
+});
+
+test("the page says that the next question was asked without this one only when it is sure and the next one was answered", () => {
+  const [lost, stopped] = read(show([LOST, STOPPED], { next: [FOUND, CAP] }));
+  assert.deepEqual([lost, stopped], [`${LOST.message} |`, `${STOPPED.message} |`]);
+  assert.deepEqual(read(show([STOPPED, STOPPED], { next: ["waiting", FOUND] }))[0], `${STOPPED.message} |`);
 });
 
 test("a button of a column acts for that column's employee", () => {
