@@ -71,11 +71,24 @@ export function Problem({
   return (
     <>
       <p role="alert">{message}</p>
-      {action !== null && (
-        <button type="button" className="action" onClick={onAction}>
-          {action}
-        </button>
-      )}
+      {action !== null && <Action words={action} onAction={onAction} />}
     </>
+  );
+}
+
+/** A button that goes away when it is pressed. What is around it (`tabIndex={-1}`) gets the focus, so that the keyboard goes on
+ * from there and not from the top of the page. */
+export function Action({ words, onAction }: { words: string; onAction?: () => void }) {
+  return (
+    <button
+      type="button"
+      className="action"
+      onClick={(event) => {
+        event.currentTarget.parentElement!.focus({ preventScroll: true });
+        onAction?.();
+      }}
+    >
+      {words}
+    </button>
   );
 }

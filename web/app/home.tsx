@@ -38,9 +38,9 @@ export function Home() {
     opening.show(chosen);
   }
 
-  function retry(role: MemberRole) {
+  function retry() {
     loadCast();
-    void opening.load(role);
+    opening.tryAgain(pair);
   }
 
   const isAnswered = (role: MemberRole) => {

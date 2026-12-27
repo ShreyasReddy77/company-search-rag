@@ -40,7 +40,7 @@ function show(column: Column | undefined, cast = CAST, asked: string[] = []): Re
 const read = (column: Column | undefined) =>
   renderToStaticMarkup(show(column))
     .split("</article>")[0]!
-    .split('class="answer"')[1]!
+    .split('class="answer" tabindex="-1"')[1]!
     .replace(/<p class="whose".*?<\/p>/, "")
     .replace(/<\/(p|button|li)>/g, " | ")
     .replace(/^>|<[^>]*>/g, "")
@@ -66,6 +66,17 @@ test("without a saved answer the question can be asked live", () => {
   assert.ok(press(show({ ...ready, asking: new ApiError("Busy.", 503, true) }, CAST, asked), "Ask again"));
   assert.ok(press(show({ state: "failed", message: "No." }, CAST, asked), "Try again"));
   assert.deepEqual(asked, ["ask finance", "ask finance", "load finance"]);
+});
+
+test("a button that goes away when it is pressed leaves the focus in its column", () => {
+  const pressed: string[] = [];
+  const failed: Column = { state: "failed", message: "No." };
+  const stopped: Column = { ...ready, asking: new ApiError("Busy.", 503, true) };
+  for (const [column, words] of [[ready, "Ask it live"], [stopped, "Ask again"], [failed, "Try again"]] as const) {
+    press(show(column), words, () => pressed.push(words));
+    assert.match(renderToStaticMarkup(show(column)), /<div class="answer" tabindex="-1">/);
+  }
+  assert.deepEqual(pressed, ["Ask it live", "Ask again", "Try again"]);
 });
 
 test("the employee of the other column can't be chosen", () => {

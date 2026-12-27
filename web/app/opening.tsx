@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import type { CastMember, Citation, MemberRole } from "./api";
 import type { Column, Columns } from "./columns";
 import type { Pair } from "./conversations";
-import { Problem, ReplyShown } from "./reply";
+import { Action, Problem, ReplyShown } from "./reply";
 
 /** What a column is called as long as the cast is not there. */
 export const COLUMN_NAMES = ["First employee", "Second employee"] as const;
@@ -67,7 +67,7 @@ export function Opening({
                 </>
               )}
             </div>
-            <div className="answer">
+            <div className="answer" tabIndex={-1}>
               {/* On a phone the answers do not stand under their employee. */}
               <p className="whose" aria-hidden="true">
                 {member?.name}
@@ -104,9 +104,7 @@ function ColumnAnswer({
     return (
       <>
         <p>There is no saved answer for this now.</p>
-        <button type="button" className="action" onClick={onAsk}>
-          Ask it live
-        </button>
+        <Action words="Ask it live" onAction={onAsk} />
       </>
     );
   }

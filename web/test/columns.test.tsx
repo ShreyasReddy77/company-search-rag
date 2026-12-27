@@ -78,9 +78,21 @@ test("after a failure one can try again", async () => {
   await settled();
   assert.deepEqual(shown.finance, { state: "failed", message: "Busy." });
   reply = usual;
-  const again = columns.load("finance");
+  columns.tryAgain(["finance", "engineer"]);
   assert.deepEqual(shown.finance, { state: "loading" });
-  await again;
-  assert.equal(shown.finance?.state, "ready");
-  assert.equal(shown.engineer?.state, "failed");
+  await settled();
+  // What failed for the one, as the cast does, mostly failed for the other too.
+  assert.deepEqual([shown.finance?.state, shown.engineer?.state], ["ready", "ready"]);
+});
+
+test("trying again leaves the other column alone when it is loaded", async () => {
+  const columns = start();
+  reply = (request) =>
+    request.employee === "finance" ? Response.json({ error: "Busy." }, { status: 503 }) : usual(request);
+  columns.show(["finance", "engineer"]);
+  await settled();
+  requests = [];
+  columns.tryAgain(["finance", "engineer"]);
+  await settled();
+  assert.deepEqual(requests, ["finance readable-documents", "finance starter-answers/q"]);
 });

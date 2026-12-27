@@ -37,7 +37,8 @@ export function startColumns(starter: { id: string; question: string }, onChange
   }
 
   return {
-    load,
+    /** Loads those of the two that failed: what stops the one, such as a failed cast, mostly stops both. */
+    tryAgain: (pair: Pair) => pair.filter((role) => now[role]?.state === "failed").forEach(load),
     /** Loads those of the two who were not chosen before. */
     show: (pair: Pair) => pair.filter((role) => !now[role]).forEach(load),
     async askLive(role: MemberRole) {

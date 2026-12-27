@@ -44,6 +44,11 @@ body {
   outline-offset: 4px;
 }
 
+/* Only holds the focus after a button in it has gone. */
+[tabindex="-1"]:focus {
+  outline: 0;
+}
+
 button,
 select,
 textarea {

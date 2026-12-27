@@ -153,7 +153,7 @@ export function Asked({
           <p className="name" aria-hidden="true">
             {names[index]}
           </p>
-          <div className="reply" aria-live="polite">
+          <div className="reply" tabIndex={-1} aria-live="polite">
             <ReplyShown
               reply={replies[index]}
               onAskAgain={next ? null : () => onAskAgain(index)}
