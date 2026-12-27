@@ -43,7 +43,8 @@ def count_answer(connection: psycopg.Connection, visitor_id: str, now: datetime)
     ).fetchall()
     if not visitor_counted:
         raise CapReachedError(
-            f"You have asked your {ANSWERS_PER_VISITOR} questions for today. Please come back tomorrow."
+            f"You have used your {ANSWERS_PER_VISITOR} answers for today. A question to both employees uses two."
+            " Please come back tomorrow."
         )
     if not all_counted:
         raise CapReachedError(

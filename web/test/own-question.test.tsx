@@ -19,7 +19,7 @@ const FOUND: Answer = {
 const NOT_FOUND: Answer = { question: "Who?", outcome: "not_found", text: "I couldn't find that.", citations: [] };
 // The API's own sentences, with what its `Retry-After` says about asking again.
 const STOPPED = new ApiError("This could not be answered within 20 seconds. Please ask again.", 503, true);
-const CAP = new ApiError("You have asked your 10 questions for today. Please come back tomorrow.", 429, false);
+const CAP = new ApiError("You have used your 10 answers for today. A question to both employees uses two. Please come back tomorrow.", 429, false);
 const POT = new ApiError("The money for visitors' own questions is used up. No new questions can be answered.", 503, false);
 const GONE = new ApiError("Conversation not found.", 404, false);
 

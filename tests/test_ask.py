@@ -428,7 +428,9 @@ def refusals(replies: list[httpx2.Response]) -> set[tuple[int, str, str]]:
     }
 
 
-VISITORS_CAP = "You have asked your 10 questions for today. Please come back tomorrow."
+VISITORS_CAP = (
+    "You have used your 10 answers for today. A question to both employees uses two. Please come back tomorrow."
+)
 EVERYBODYS_CAP = "Today's 50 answers for all visitors are used up. Please come back tomorrow."
 
 
