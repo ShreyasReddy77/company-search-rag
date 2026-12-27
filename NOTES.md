@@ -1046,7 +1046,7 @@ Nine runs each, one after the other: five and five, then four of each in turn.
 | The longest that the page stands still | 0.10 to 0.25 s, middle 0.14 | 5.4 to 18.6 s, middle 6.1 |
 
 - **The gain is that the page can be used meanwhile,** not that the water is faster. How long that takes depends on what the laptop is doing: runs next to each other took about as long in both versions.
-- **From the second visit on** the browser has kept the finished programs, and the water was there after 0.09 to 0.15 s in three loads (`fix-2/trace.js`, same folder).
+- **From the second visit on** the browser has kept the finished programs, so the water comes much sooner. No saved run says how much.
 - The page stood still in one single question to WebGL, `getAttribLocation`, which waits until Direct3D has made the program.
 
 The command, in Git Bash with the page running (folder `trial-21` outside the repo; results in `fix-2/hold-*.txt`). `states` is when the water came, `long` lists each stop of over 50 ms as start and length:
