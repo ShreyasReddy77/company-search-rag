@@ -35,6 +35,8 @@ const ask = (question: string) => programs === "in the making" && holds.add(ques
 const HEIGHT = 900;
 // As in globals.css: with the water there is more to scroll after the question.
 const DIVE_LONGER = 540;
+// With long answers the lights make the question's part of the page higher than the screen.
+const LIGHTS_LONGER = 90;
 let deep: ReturnType<typeof element>;
 let said: string[] = [];
 let sea: Sea | null;
@@ -84,9 +86,11 @@ beforeEach(() => {
   });
 });
 
-function start() {
-  const top = () => HEIGHT - scrollY;
-  const bottom = () => top() + HEIGHT + (said.includes("ready") ? DIVE_LONGER : 0);
+function start({ noMotion = false } = {}) {
+  // The question stays at the top of the screen for as long as there is a dive under it.
+  const longer = () => (said.at(-1) !== "ready" ? 0 : noMotion ? LIGHTS_LONGER : DIVE_LONGER);
+  const top = () => Math.max(Math.min(0, HEIGHT - scrollY + longer()), HEIGHT - scrollY);
+  const bottom = () => HEIGHT - scrollY + HEIGHT + longer();
   deep = element({
     getBoundingClientRect: () => ({ left: 0, top: top(), width: 100, height: HEIGHT }),
     parentElement: { getBoundingClientRect: () => ({ bottom: bottom() }) },
@@ -94,7 +98,7 @@ function start() {
   const parts = { canvas: canvas(), picture: element(), word: element(), deep, question: element(), lamps: [element(), element()] };
   sea = startSea({
     ...(parts as unknown as Parameters<typeof startSea>[0]),
-    noMotion: false,
+    noMotion,
     onReady: () => said.push("ready"),
     onLost: () => said.push("lost"),
   });
@@ -160,6 +164,38 @@ test("a slow device gets fewer pixels, never less than 0.4 each way, and never a
     widths.add(width);
   }
   assert.deepEqual([...widths], [1440, 1080, 810, 608]);
+});
+
+// Where the visitor is, and where that is once the page is shorter.
+const LOSING = { "in the sky": [300, 300], "at the question": [1350, 900], "in the own conversation": [2040, 1500] };
+for (const [where, [read, after]] of Object.entries(LOSING)) {
+  test(`who is ${where} when the graphics are taken away keeps the text in its place`, async () => {
+    start();
+    fontIsThere();
+    await settled();
+    scrollTo(read!);
+    listeners.webglcontextlost!();
+    assert.deepEqual([said.at(-1), scrollY], ["lost", after]);
+  });
+}
+
+test("who is in the own conversation when the still pictures come keeps the text in its place", async () => {
+  start({ noMotion: true });
+  scrollTo(1500);
+  fontIsThere();
+  await settled();
+  assert.deepEqual([said, scrollY], [["ready"], 1590]);
+});
+
+test("still pictures are not drawn again when the visitor scrolls", async () => {
+  start({ noMotion: true });
+  fontIsThere();
+  await settled();
+  const before = pictures;
+  scrollTo(300);
+  await watch();
+  assert.ok(before > 0);
+  assert.equal(pictures, before);
 });
 
 test("the page is never held while the water is still being made", async () => {

@@ -25,7 +25,7 @@ type Parts = {
   noMotion: boolean;
   /** The first picture is there, with the word in its own font. Has to change the page at once. */
   onReady: () => void;
-  /** The browser took the graphics away. */
+  /** The browser took the graphics away. Has to change the page at once, too. */
   onLost: () => void;
 };
 type Program = { made: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
@@ -114,6 +114,20 @@ export function startSea(parts: Parts): Sea | null {
     };
   }
 
+  const topOfQuestion = () => deep.getBoundingClientRect().top;
+  const endOfDive = () => deep.parentElement!.getBoundingClientRect().bottom;
+
+  /** The page gets longer when the water comes, and shorter when it goes. What the visitor reads stays where it is. */
+  function keepPlace(change: () => void) {
+    // Without a dive the browser does it, except that it holds on to the answer as long as a line of it can be seen.
+    if (noMotion && endOfDive() > (height * 2) / 3) return change();
+    // Who is past the question reads what comes after it.
+    const edge = topOfQuestion() < 0 ? endOfDive : topOfQuestion;
+    const before = edge();
+    change();
+    scrollBy({ top: edge() - before, behavior: "instant" });
+  }
+
   function drawPicture() {
     const [first, second] = lamps.map((lamp) => {
       const place = placeOf(lamp);
@@ -191,9 +205,10 @@ export function startSea(parts: Parts): Sea | null {
   }
 
   const until = { signal: end.signal, passive: true };
-  addEventListener("scroll", draw, until);
+  // Still pictures leave with the page.
+  if (!noMotion) addEventListener("scroll", draw, until);
   document.addEventListener("visibilitychange", draw, until);
-  canvas.addEventListener("webglcontextlost", onLost, until);
+  canvas.addEventListener("webglcontextlost", () => keepPlace(onLost), until);
   let waiting = 0;
   const sizes = new ResizeObserver(() => {
     clearTimeout(waiting);
@@ -203,21 +218,22 @@ export function startSea(parts: Parts): Sea | null {
     if (!canDraw || end.signal.aborted) return;
     resize();
     sizes.observe(canvas);
-    const top = deep.getBoundingClientRect().top;
-    // A page that opens at #question stands there exactly.
-    const isReading = !noMotion && (Math.abs(top) < 1 || (scrollY !== openedAt && top < height / 2));
+    const top = topOfQuestion();
     const questionWasAt = scrollY + top;
-    const bottom = () => deep.parentElement!.getBoundingClientRect().bottom;
-    const before = bottom();
-    onReady();
-    // The dive makes the page longer, and would push away what the visitor reads by now.
-    const longer = bottom() - before;
-    if (isReading) scrollBy({ top: Math.max(0, top) + longer, behavior: "instant" });
+    const endedAt = scrollY + endOfDive();
+    // A page that opens at #question stands there exactly.
+    const isWhereItOpened = scrollY === openedAt && Math.abs(top) >= 1;
+    if (isWhereItOpened) onReady();
+    else keepPlace(onReady);
+    if (noMotion) return;
+    const longer = scrollY + endOfDive() - endedAt;
+    // The question can only be seen at the end of the dive.
+    if (!isWhereItOpened && top >= 0 && top < height / 2) scrollBy({ top: top + longer, behavior: "instant" });
     // The browser may be on its way to #question, also without having moved yet, and will stop where that was.
     const goOn = () => {
       if (location.hash === "#question" && Math.abs(scrollY - questionWasAt) < 1) scrollBy({ top: longer });
     };
-    if (!isReading && !noMotion) addEventListener("scrollend", goOn, { ...until, once: true });
+    addEventListener("scrollend", goOn, { ...until, once: true });
   };
   // Without its own font the word is drawn in the next best one.
   const font = document.fonts.load(`100px ${getComputedStyle(word).fontFamily}`).catch(() => {});

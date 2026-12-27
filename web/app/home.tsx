@@ -74,7 +74,7 @@ export function Home() {
       onReady: () => flushSync(() => setWater(noMotion ? "pictures" : "moving")),
       onLost: () => {
         sea.current?.stop();
-        setWater("plain");
+        flushSync(() => setWater("plain"));
       },
     });
     return () => sea.current?.stop();
