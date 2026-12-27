@@ -202,12 +202,20 @@ export function startSea(parts: Parts): Sea | null {
     resize();
     sizes.observe(canvas);
     const top = deep.getBoundingClientRect().top;
-    const isReading = !noMotion && scrollY !== openedAt && top < height / 2;
+    // A page that opens at #question stands there exactly.
+    const isReading = !noMotion && (Math.abs(top) < 1 || (scrollY !== openedAt && top < height / 2));
+    const questionWasAt = scrollY + top;
     const bottom = () => deep.parentElement!.getBoundingClientRect().bottom;
     const before = bottom();
     onReady();
     // The dive makes the page longer, and would push away what the visitor reads by now.
-    if (isReading) scrollBy({ top: Math.max(0, top) + bottom() - before, behavior: "instant" });
+    const longer = bottom() - before;
+    if (isReading) scrollBy({ top: Math.max(0, top) + longer, behavior: "instant" });
+    // The browser may be on its way to #question, also without having moved yet, and will stop where that was.
+    const goOn = () => {
+      if (location.hash === "#question" && Math.abs(scrollY - questionWasAt) < 1) scrollBy({ top: longer });
+    };
+    if (!isReading && !noMotion) addEventListener("scrollend", goOn, { ...until, once: true });
   };
   // Without its own font the word is drawn in the next best one.
   const font = document.fonts.load(`100px ${getComputedStyle(word).fontFamily}`).catch(() => {});

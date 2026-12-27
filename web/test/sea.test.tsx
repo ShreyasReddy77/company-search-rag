@@ -60,6 +60,7 @@ beforeEach(() => {
     devicePixelRatio: 1,
     scrollY: 0,
     scrollBy: ({ top }: { top: number }) => (globalThis.scrollY += top),
+    location: { hash: "" },
     addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
     getComputedStyle: () => ({ fontFamily: "serif", fontSize: "200px" }),
     requestAnimationFrame: (draw: (now: number) => void) => ((next = draw), 1),
@@ -179,6 +180,40 @@ for (const [where, [read, after]] of Object.entries(READING)) {
     assert.equal(deep.style.opacity, "1");
   });
 }
+
+test("a page that opens at the question shows it, also when the water is there at once", async () => {
+  scrollTo(900);
+  start();
+  fontIsThere();
+  await settled();
+  assert.equal(scrollY, 1440);
+  next!(16);
+  assert.equal(deep.style.opacity, "1");
+});
+
+// "See it happen" was pressed, or the page opened at #question. The browser scrolls to where the question was when it set out.
+for (const [when, scrolled] of Object.entries({ "before the browser moves": 0, "on the way": 100 })) {
+  test(`who goes to the question while the water comes, ${when}, gets there`, async () => {
+    start();
+    location.hash = "#question";
+    if (scrolled) scrollTo(scrolled);
+    fontIsThere();
+    await settled();
+    assert.equal(scrollY, scrolled);
+    scrollTo(900);
+    listeners.scrollend!();
+    assert.equal(scrollY, 1440);
+  });
+}
+
+test("who scrolls to the middle of the dive when the water is there stays there", async () => {
+  start();
+  fontIsThere();
+  await settled();
+  scrollTo(900);
+  listeners.scrollend!();
+  assert.equal(scrollY, 900);
+});
 
 test("a page that opens further down, as after a reload, is not scrolled", async () => {
   scrollTo(1.6 * HEIGHT);
