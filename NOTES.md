@@ -1034,3 +1034,23 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE started_at > '2026-12-25 12:35+00' GROUP BY 1"
 ```
+
+## How long the water takes (27 Dec, #10)
+
+Chrome 157 with a new, empty profile each time, a window of 1440 x 900, Windows 11, AMD Ryzen 7 6800H with its built-in graphics, plugged in; `next build` and `next start` on the same laptop.
+Nine runs each, one after the other: five and five, then four of each in turn.
+
+| | Now | Before 4c110c4 |
+|---|---|---|
+| The water is there after | 5.6 to 20.2 s, middle 13.6 | 5.6 to 18.8 s, middle 6.3 |
+| The longest that the page stands still | 0.10 to 0.25 s, middle 0.14 | 5.4 to 18.6 s, middle 6.1 |
+
+- **The gain is that the page can be used meanwhile,** not that the water is faster. How long that takes depends on what the laptop is doing: runs next to each other took about as long in both versions.
+- **From the second visit on** the browser has kept the finished programs, and the water was there after 0.09 to 0.15 s in three loads (`fix-2/trace.js`, same folder).
+- The page stood still in one single question to WebGL, `getAttribLocation`, which waits until Direct3D has made the program.
+
+The command, in Git Bash with the page running (folder `trial-21` outside the repo; results in `fix-2/hold-*.txt`). `states` is when the water came, `long` lists each stop of over 50 ms as start and length:
+
+```bash
+for run in 1 2 3 4 5; do U=http://localhost:3210 bash fix-1/hold.sh $run; done
+```

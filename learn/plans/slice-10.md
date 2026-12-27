@@ -283,10 +283,22 @@ A real phone, Safari and Firefox, a screen reader, the live site, Neon's time fo
 
 ## Review round 1, as fixed (27 Dec)
 
-- **The water held the page for 15 to 19 seconds** in a browser that had never drawn it: `getAttribLocation` waits until Direct3D has made the program. Now the page asks each picture whether it is done
-  (`KHR_parallel_shader_compile`), stays plain and usable until then, and stays plain for good when the program can't be made. The longest stop is now about 0.3 seconds.
+- **The water held the page for 5 to 19 seconds** in a browser that had never drawn it: `getAttribLocation` waits until Direct3D has made the program. Now the page asks each picture whether it is done
+  (`KHR_parallel_shader_compile`), stays plain and usable until then, and stays plain for good when the program can't be made. The longest stop is now 0.1 to 0.25
+  seconds (measured again on 27 Dec, `NOTES.md`).
 - **When the water comes late**, the dive makes the page longer. Who has scrolled by then stays at the same text.
 - **`columns.ts`** (new, moved out of `home.tsx`) holds what the page knows about each employee for the opening question, and loads each one once.
 - **"Ask again"** also after an error of the API itself and after too many sign-ins, which end within 10 minutes.
 - **"The next question was asked without this one."** stands under a question that got no answer once another one was asked. The conversation itself goes on; if it was the first question, the next one begins it.
 - **An opened document that is gone** has no "Try again".
+
+## Review round 2, as fixed (27 Dec)
+
+- **The address with `#question`** showed only water when the water was there at once: the browser scrolls to where the question was on the plain page. Now the page goes on from there to its new place. The same
+  holds for "See it happen", pressed while the water comes.
+- **Fewer pixels on a slow device** are set before a picture is drawn; after it, that picture was black. 0.42 is now the lowest, as the plan has it; it was 0.32.
+- **When the graphics are taken away**, or the still pictures come late, the visitor stays at the same text, as with the late water. Still pictures are no longer drawn at every scroll.
+- **"You have used your 10 answers for today. A question to both employees uses two."** The old words spoke of 10 questions; the limit itself is the same.
+- **"The next question was asked without this one."** stands there only when the API itself refused the question and the next one has an answer. After a lost reply nobody knows.
+- **"Too many requests from your network. Try again in 10 minutes."** instead of "Too many sign-ins": the page signs in by itself.
+- **After "Try again", "Ask again" and "Ask it live"** the focus stays in the column. "Try again" loads both columns when both failed.
