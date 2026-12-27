@@ -9,6 +9,12 @@ const nothing: object = new Proxy(() => {}, { get: (_, name) => (name === Symbol
 // other than whether it is done, holds the page until it is.
 let programs: "in the making" | "made" | "refused";
 let holds: Set<string>;
+let pictures = 0;
+/** A new width empties a canvas, as the HTML specification has it. */
+let isEmpty = true;
+let width = 0;
+const canvas = () =>
+  Object.defineProperty(element(), "width", { get: () => width, set: (value) => ((width = value), (isEmpty = true)) });
 const graphics = new Proxy(
   {
     LINK_STATUS: "LINK_STATUS",
@@ -20,7 +26,7 @@ const graphics = new Proxy(
     },
     getAttribLocation: () => (ask("getAttribLocation"), 0),
     getUniformLocation: () => (ask("getUniformLocation"), nothing),
-    drawArrays: () => ask("drawArrays"),
+    drawArrays: () => (ask("drawArrays"), (isEmpty = false), pictures++),
   } as Record<string, unknown>,
   { get: (known, name) => known[String(name)] ?? nothing },
 );
@@ -85,7 +91,7 @@ function start() {
     getBoundingClientRect: () => ({ left: 0, top: top(), width: 100, height: HEIGHT }),
     parentElement: { getBoundingClientRect: () => ({ bottom: bottom() }) },
   });
-  const parts = { canvas: element(), picture: element(), word: element(), deep, question: element(), lamps: [element(), element()] };
+  const parts = { canvas: canvas(), picture: element(), word: element(), deep, question: element(), lamps: [element(), element()] };
   sea = startSea({
     ...(parts as unknown as Parameters<typeof startSea>[0]),
     noMotion: false,
@@ -139,6 +145,21 @@ test("when the graphics are taken away, the question stays on the plain page", a
   sea!.show(CLOUDS);
   await watch();
   assert.equal(deep.style.opacity, "");
+});
+
+test("a slow device gets fewer pixels, never less than 0.4 each way, and never an empty picture", async () => {
+  start();
+  fontIsThere();
+  await settled();
+  const widths = new Set<number>();
+  for (let picture = 0; picture < 300; picture++) {
+    const draw = next!;
+    next = null;
+    draw((now += 40));
+    assert.equal(isEmpty, false, `picture ${picture} at ${width} pixels`);
+    widths.add(width);
+  }
+  assert.deepEqual([...widths], [1440, 1080, 810, 608]);
 });
 
 test("the page is never held while the water is still being made", async () => {

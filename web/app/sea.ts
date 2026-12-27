@@ -50,6 +50,7 @@ const LONGEST_STEP_SECONDS = 0.25;
 const SLOW_PICTURE_MS = 25;
 const PAUSED_MS = 500;
 const SLOW_PICTURES = 30;
+const FEWER_PIXELS = 0.75;
 const LOWEST_QUALITY = 0.4;
 const RESIZE_WAIT_MS = 120;
 
@@ -176,14 +177,15 @@ export function startSea(parts: Parts): Sea | null {
     const visible = Math.min(1, Math.max(0, (depth - from) / (full - from)));
     deep.style.opacity = String(visible);
     deep.style.pointerEvents = visible > 0 ? "auto" : "none";
-    drawPicture();
     const isSlow = milliseconds > SLOW_PICTURE_MS && milliseconds < PAUSED_MS;
     slowPictures = Math.max(0, slowPictures + (isSlow ? 1 : -1));
-    if (slowPictures > SLOW_PICTURES && quality > LOWEST_QUALITY) {
+    if (slowPictures > SLOW_PICTURES && quality * FEWER_PIXELS >= LOWEST_QUALITY) {
       slowPictures = 0;
-      quality *= 0.75;
+      quality *= FEWER_PIXELS;
+      // Before the picture is drawn, because another size empties the canvas.
       resize();
     }
+    drawPicture();
     const isMoving = !isStill || depth !== target || gathered[0] < 1 || gathered[1] < 1;
     if (!document.hidden && isMoving) draw();
   }
