@@ -1,29 +1,18 @@
 import type { Ref } from "react";
-import type { Answer, ApiError, CastMember, Citation, MemberRole } from "./api";
+import type { CastMember, Citation, MemberRole } from "./api";
+import type { Column, Columns } from "./columns";
 import type { Pair } from "./conversations";
 import { Problem, ReplyShown } from "./reply";
 
-/** What the page knows about one employee. */
-export type Side =
-  | { state: "loading" }
-  | { state: "failed"; message: string }
-  | {
-      state: "ready";
-      documents: number;
-      /** Null when no saved answer fits what the employee may read now. */
-      answer: Answer | null;
-      asking: "no" | "waiting" | ApiError;
-    };
-
 /** What a column is called as long as the cast is not there. */
-export const PLACES = ["First employee", "Second employee"] as const;
+export const COLUMN_NAMES = ["First employee", "Second employee"] as const;
 
 /** One question, already answered for two employees side by side. */
 export function Opening({
   question,
   cast,
   pair,
-  sides,
+  columns,
   questionRef,
   lampRefs,
   onChoose,
@@ -34,7 +23,7 @@ export function Opening({
   question: string;
   cast: CastMember[];
   pair: Pair;
-  sides: Partial<Record<MemberRole, Side>>;
+  columns: Columns;
   questionRef?: Ref<HTMLHeadingElement>;
   lampRefs?: [Ref<HTMLDivElement>, Ref<HTMLDivElement>];
   onChoose: (pair: Pair) => void;
@@ -47,22 +36,22 @@ export function Opening({
       <h2 id="opening-question" ref={questionRef}>
         {question}
       </h2>
-      {pair.map((role, place) => {
-        const other = pair[1 - place]!;
+      {pair.map((role, index) => {
+        const other = pair[1 - index]!;
         const member = cast.find((one) => one.role === role);
-        const side = sides[role] ?? { state: "loading" };
+        const column = columns[role] ?? { state: "loading" };
         return (
-          <article key={place} className="employee" aria-label={member?.name ?? PLACES[place]}>
+          <article key={index} className="employee" aria-label={member?.name ?? COLUMN_NAMES[index]}>
             <div className="head">
-              <div className="lamp" ref={lampRefs?.[place]} />
+              <div className="lamp" ref={lampRefs?.[index]} />
               {member && (
                 <>
                   <select
-                    aria-label={PLACES[place]}
+                    aria-label={COLUMN_NAMES[index]}
                     value={role}
                     onChange={(event) => {
                       const chosen = event.target.value as MemberRole;
-                      onChoose(place === 0 ? [chosen, other] : [other, chosen]);
+                      onChoose(index === 0 ? [chosen, other] : [other, chosen]);
                     }}
                   >
                     {cast.map((one) => (
@@ -73,7 +62,7 @@ export function Opening({
                   </select>
                   <p className="about">
                     <span>{member.title}</span>{" "}
-                    <span>{side.state === "ready" && `may read ${side.documents.toLocaleString("en")} documents`}</span>
+                    <span>{column.state === "ready" && `may read ${column.documents.toLocaleString("en")} documents`}</span>
                   </p>
                 </>
               )}
@@ -83,8 +72,8 @@ export function Opening({
               <p className="whose" aria-hidden="true">
                 {member?.name}
               </p>
-              <SideAnswer
-                side={side}
+              <ColumnAnswer
+                column={column}
                 onRetry={() => onRetry(role)}
                 onAsk={() => onAsk(role)}
                 onOpen={(cited) => onOpen(role, cited)}
@@ -97,21 +86,21 @@ export function Opening({
   );
 }
 
-function SideAnswer({
-  side,
+function ColumnAnswer({
+  column,
   onRetry,
   onAsk,
   onOpen,
 }: {
-  side: Side;
+  column: Column;
   onRetry: () => void;
   onAsk: () => void;
   onOpen: (cited: Citation) => void;
 }) {
-  if (side.state === "loading") return <p role="status">Loading…</p>;
-  if (side.state === "failed") return <Problem message={side.message} action="Try again" onAction={onRetry} />;
-  if (side.asking !== "no") return <ReplyShown reply={side.asking} onAskAgain={onAsk} onOpen={onOpen} />;
-  if (side.answer === null) {
+  if (column.state === "loading") return <p role="status">Loading…</p>;
+  if (column.state === "failed") return <Problem message={column.message} action="Try again" onAction={onRetry} />;
+  if (column.asking !== "no") return <ReplyShown reply={column.asking} onAskAgain={onAsk} onOpen={onOpen} />;
+  if (column.answer === null) {
     return (
       <>
         <p>There is no saved answer for this now.</p>
@@ -121,5 +110,5 @@ function SideAnswer({
       </>
     );
   }
-  return <ReplyShown reply={side.answer} onAskAgain={onAsk} onOpen={onOpen} />;
+  return <ReplyShown reply={column.answer} onAskAgain={onAsk} onOpen={onOpen} />;
 }

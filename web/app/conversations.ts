@@ -4,7 +4,8 @@
 import { type Answer, type ApiError, asEmployee, type MemberRole } from "./api";
 
 export type Pair = [MemberRole, MemberRole];
-export type Place = 0 | 1;
+/** Which of the two columns, the left or the right one. */
+export type ColumnIndex = 0 | 1;
 export type Reply = "waiting" | ApiError | Answer;
 export type AskedQuestion = { question: string; replies: [Reply, Reply] };
 /** What is on the screen, the oldest question first. */
@@ -24,19 +25,19 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
     show({ pair: chosen, asked: [] });
   }
 
-  async function send(question: string, place: Place) {
+  async function send(question: string, index: ColumnIndex) {
     const askedIn = ids;
-    const reply = await asEmployee(now.pair[place])
-      .ask(question, askedIn[place])
+    const reply = await asEmployee(now.pair[index])
+      .ask(question, askedIn[index])
       .catch((error: ApiError) => error);
     if (askedIn !== ids) return;
-    if ("conversation_id" in reply) ids[place] = reply.conversation_id;
-    putLast(place, reply);
+    if ("conversation_id" in reply) ids[index] = reply.conversation_id;
+    putLast(index, reply);
   }
 
-  function putLast(place: Place, reply: Reply) {
+  function putLast(index: ColumnIndex, reply: Reply) {
     const { question, replies } = now.asked.at(-1)!;
-    const changed: [Reply, Reply] = place === 0 ? [reply, replies[1]] : [replies[0], reply];
+    const changed: [Reply, Reply] = index === 0 ? [reply, replies[1]] : [replies[0], reply];
     show({ ...now, asked: [...now.asked.slice(0, -1), { question, replies: changed }] });
   }
 
@@ -49,9 +50,9 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
       await Promise.all([send(question, 0), send(question, 1)]);
     },
     /** Asks one employee the last question once more. */
-    async askAgain(place: Place) {
-      putLast(place, "waiting");
-      await send(now.asked.at(-1)!.question, place);
+    async askAgain(index: ColumnIndex) {
+      putLast(index, "waiting");
+      await send(now.asked.at(-1)!.question, index);
     },
   };
 }

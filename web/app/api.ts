@@ -34,7 +34,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<Reply>(path: string, init?: RequestInit): Promise<Reply> {
+async function call<Body>(path: string, init?: RequestInit): Promise<Body> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(LONGEST_REPLY_MS) });
@@ -43,7 +43,7 @@ async function call<Reply>(path: string, init?: RequestInit): Promise<Reply> {
   }
   // Not JSON when the server in front of the API replies instead of it.
   const body: unknown = await response.json().catch(() => null);
-  if (response.ok && body !== null) return body as Reply;
+  if (response.ok && body !== null) return body as Body;
   const message = (body as { error?: string } | null)?.error;
   if (message === undefined) throw new ApiError("Something went wrong. Try again.", response.status, true);
   const wait = response.headers.get("Retry-After");
@@ -79,10 +79,10 @@ export function asEmployee(role: MemberRole) {
   const signIn = () =>
     keep(tokens, role, async () => (await call<{ token: string }>(`/sign-in/${role}`, { method: "POST" })).token);
 
-  async function signedIn<Reply>(path: string, init?: RequestInit): Promise<Reply> {
+  async function signedIn<Body>(path: string, init?: RequestInit): Promise<Body> {
     await listCast();
     const withToken = async (token: Promise<string>) =>
-      call<Reply>(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${await token}` } });
+      call<Body>(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${await token}` } });
     const token = signIn();
     try {
       return await withToken(token);

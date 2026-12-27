@@ -1,7 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { CastMember, Citation, MemberRole } from "./api";
-import { type AskedQuestion, type Conversations, isWaiting, type Pair, type Place } from "./conversations";
-import { PLACES } from "./opening";
+import { type AskedQuestion, type ColumnIndex, type Conversations, isWaiting, type Pair } from "./conversations";
+import { COLUMN_NAMES } from "./opening";
 import { ReplyShown } from "./reply";
 
 // As in api.py.
@@ -12,7 +12,7 @@ const EXAMPLE = "For example: How many weekly status updates marked Project Orio
 type Actions = {
   /** For each of the two, whether the saved answer to the opening question is on the page. */
   isAnsweredAbove: [boolean, boolean];
-  onAskAgain: (place: Place) => void;
+  onAskAgain: (index: ColumnIndex) => void;
   onStartAnew: () => void;
   onOpen: (role: MemberRole, cited: Citation) => void;
 };
@@ -100,13 +100,13 @@ export function OwnQuestion({
       </p>
       {asked.length > 0 && (
         <ol className="conversation">
-          {asked.map((one, place) => (
-            <li key={place} ref={place === asked.length - 1 ? last : null}>
+          {asked.map((one, index) => (
+            <li key={index} ref={index === asked.length - 1 ? last : null}>
               <Asked
                 {...actions}
                 {...one}
-                number={place + 1}
-                isLast={place === asked.length - 1}
+                number={index + 1}
+                isLast={index === asked.length - 1}
                 pair={pair}
                 names={names}
                 onStartAnew={startAnew}
@@ -141,18 +141,18 @@ export function Asked({
     <>
       <p className="number">Question {number}</p>
       <h3>{question}</h3>
-      {([0, 1] as const).map((place) => (
-        <article key={place} aria-label={names[place]}>
+      {([0, 1] as const).map((index) => (
+        <article key={index} aria-label={names[index]}>
           <p className="name" aria-hidden="true">
-            {names[place]}
+            {names[index]}
           </p>
           <div className="reply" aria-live="polite">
             <ReplyShown
-              reply={replies[place]}
-              onAskAgain={isLast ? () => onAskAgain(place) : null}
+              reply={replies[index]}
+              onAskAgain={isLast ? () => onAskAgain(index) : null}
               onStartAnew={onStartAnew}
-              isAnsweredAbove={isAnsweredAbove[place]}
-              onOpen={(cited) => onOpen(pair[place], cited)}
+              isAnsweredAbove={isAnsweredAbove[index]}
+              onOpen={(cited) => onOpen(pair[index], cited)}
             />
           </div>
         </article>
@@ -161,5 +161,5 @@ export function Asked({
   );
 }
 
-const nameOf = (cast: CastMember[], pair: Pair, place: Place): string =>
-  cast.find(({ role }) => role === pair[place])?.name ?? PLACES[place];
+const nameOf = (cast: CastMember[], pair: Pair, index: ColumnIndex): string =>
+  cast.find(({ role }) => role === pair[index])?.name ?? COLUMN_NAMES[index];

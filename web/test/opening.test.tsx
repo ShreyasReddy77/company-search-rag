@@ -3,7 +3,8 @@ import { test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type Answer, ApiError, type CastMember } from "../app/api";
-import { Opening, type Side } from "../app/opening";
+import type { Column } from "../app/columns";
+import { Opening } from "../app/opening";
 import { press } from "./press";
 
 const CAST: CastMember[] = [
@@ -17,16 +18,16 @@ const FOUND: Answer = {
   text: "It is 555 [D1].",
   citations: [{ name: "D1", document_id: "email", title: "Intro: Priya", source: "gmail" }],
 };
-const ready: Side = { state: "ready", documents: 2196, answer: null, asking: "no" };
+const ready: Column = { state: "ready", documents: 2196, answer: null, asking: "no" };
 const nothing = () => {};
 
-function show(side: Side | undefined, cast = CAST, asked: string[] = []): ReactNode {
+function show(column: Column | undefined, cast = CAST, asked: string[] = []): ReactNode {
   return (
     <Opening
       question="What number?"
       cast={cast}
       pair={["finance", "engineer"]}
-      sides={{ finance: side }}
+      columns={{ finance: column }}
       onChoose={nothing}
       onRetry={(role) => asked.push(`load ${role}`)}
       onAsk={(role) => asked.push(`ask ${role}`)}
@@ -36,8 +37,8 @@ function show(side: Side | undefined, cast = CAST, asked: string[] = []): ReactN
 }
 
 /** The first column as a visitor reads it. */
-const read = (side: Side | undefined) =>
-  renderToStaticMarkup(show(side))
+const read = (column: Column | undefined) =>
+  renderToStaticMarkup(show(column))
     .split("</article>")[0]!
     .split('class="answer"')[1]!
     .replace(/<p class="whose".*?<\/p>/, "")

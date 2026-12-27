@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { type ApiError, asEmployee, type CastMember, type Citation, listCast, type MemberRole } from "./api";
+import { type CastMember, type Citation, listCast, type MemberRole } from "./api";
+import { type Column, type Columns, startColumns } from "./columns";
 import { type Conversations, type Pair, startConversations } from "./conversations";
 import { OpenedDocument } from "./opened-document";
-import { Opening, type Side } from "./opening";
+import { Opening } from "./opening";
 import { OwnQuestion } from "./own-question";
 import { type Cloud, type Sea, startSea } from "./sea";
 import starterQuestions from "./starter-questions.json";
@@ -20,53 +21,31 @@ export function Home() {
   const [conversations, setConversations] = useState<Conversations>({ pair: OPENS_WITH, asked: [] });
   const [own] = useState(() => startConversations(OPENS_WITH, setConversations));
   const { pair } = conversations;
-  const [sides, setSides] = useState<Partial<Record<MemberRole, Side>>>({});
+  const [columns, setColumns] = useState<Columns>({});
+  const [opening] = useState(() => startColumns({ id: QUESTION_ID, question: QUESTION }, setColumns));
   const [document, setDocument] = useState<{ role: MemberRole; cited: Citation } | null>(null);
 
-  const know = useCallback(
-    (role: MemberRole, side: Side) => setSides((before) => ({ ...before, [role]: side })),
-    [],
-  );
+  // Without the cast nobody can sign in either, so its failure is shown where the answer would be.
+  const loadCast = useCallback(() => void listCast().then(setCast, () => {}), []);
 
-  const load = useCallback(
-    (role: MemberRole) => {
-      const employee = asEmployee(role);
-      // Without the cast nobody can sign in either, so its failure is shown where the answer would be.
-      listCast().then(setCast, () => {});
-      Promise.all([employee.countDocuments(), employee.starterAnswer(QUESTION_ID)]).then(
-        ([documents, answer]) => know(role, { state: "ready", documents, answer, asking: "no" }),
-        (error: ApiError) => know(role, { state: "failed", message: error.message }),
-      );
-    },
-    [know],
-  );
-
-  useEffect(() => OPENS_WITH.forEach(load), [load]);
+  useEffect(() => {
+    loadCast();
+    opening.show(OPENS_WITH);
+  }, [loadCast, opening]);
 
   function choose(chosen: Pair) {
     own.choose(chosen);
-    chosen.filter((role) => !sides[role]).forEach(load);
+    opening.show(chosen);
   }
 
   function retry(role: MemberRole) {
-    know(role, { state: "loading" });
-    load(role);
-  }
-
-  async function askLive(role: MemberRole) {
-    const side = sides[role];
-    if (side?.state !== "ready") return;
-    know(role, { ...side, asking: "waiting" });
-    try {
-      know(role, { ...side, answer: await asEmployee(role).ask(QUESTION), asking: "no" });
-    } catch (error) {
-      know(role, { ...side, asking: error as ApiError });
-    }
+    loadCast();
+    void opening.load(role);
   }
 
   const isAnswered = (role: MemberRole) => {
-    const side = sides[role];
-    return side?.state === "ready" && side.answer !== null;
+    const column = columns[role];
+    return column?.state === "ready" && column.answer !== null;
   };
 
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -103,8 +82,8 @@ export function Home() {
 
   // Also after a change that only moved the lamps, so that still pictures are drawn again.
   useEffect(() => {
-    sea.current?.show([cloudOf(sides[pair[0]]), cloudOf(sides[pair[1]])]);
-  }, [sides, pair, cast, water]);
+    sea.current?.show([cloudOf(columns[pair[0]]), cloudOf(columns[pair[1]])]);
+  }, [columns, pair, cast, water]);
 
   return (
     <div className="page" data-water={water}>
@@ -150,12 +129,12 @@ export function Home() {
               question={QUESTION}
               cast={cast ?? []}
               pair={pair}
-              sides={sides}
+              columns={columns}
               questionRef={question}
               lampRefs={[firstLamp, secondLamp]}
               onChoose={choose}
               onRetry={retry}
-              onAsk={askLive}
+              onAsk={opening.askLive}
               onOpen={(role, cited) => setDocument({ role, cited })}
             />
           </section>
@@ -175,7 +154,7 @@ export function Home() {
   );
 }
 
-function cloudOf(side: Side | undefined): Cloud {
-  if (side?.state !== "ready") return { documents: 0, holdsAnswer: false };
-  return { documents: side.documents, holdsAnswer: (side.answer?.citations.length ?? 0) > 0 };
+function cloudOf(column: Column | undefined): Cloud {
+  if (column?.state !== "ready") return { documents: 0, holdsAnswer: false };
+  return { documents: column.documents, holdsAnswer: (column.answer?.citations.length ?? 0) > 0 };
 }
