@@ -306,7 +306,7 @@ A real phone, Safari and Firefox, a screen reader, the live site, Neon's time fo
 ## Review round 3, as fixed (27 Dec)
 
 - **"See it happen", pressed while the water comes:** a turn of the wheel at that moment left the visitor in water without the question. Now the page goes to the question at once when the water comes within a
-  second of the press, and never moves on its own after that.
+  second of the press, or of opening the address with `#question`, and never moves on its own after that.
 - **The focus goes to what is around a button only when that button is pressed.** So an opened document starts at "Close" again, and a click on an answer does not scroll the page. With the keyboard one
   sees where the focus is.
 - **"The database is busy or not working."** without "Please try again.", because the button under it says so.
