@@ -106,13 +106,16 @@ export function OwnQuestion({
         Answers are written by AI. aicredits.in keeps questions for 7 days and passes them to the model’s maker. Enter
         nothing personal or unlawful, and don’t use the answers for decisions about people.
       </p>
-      {unchecked && (
+      {/* Stays when it is empty, because it gets the focus of its button. */}
+      {asked.length > 0 && (
         <div className="unchecked">
-          <Problem
-            message={`${unchecked.message} Access has changed, so the answers below may be out of date.`}
-            action="Read them again"
-            onAction={onReadAgain}
-          />
+          {unchecked && (
+            <Problem
+              message={`${unchecked.message} Access has changed, so the answers below may be out of date.`}
+              action="Read them again"
+              onAction={onReadAgain}
+            />
+          )}
         </div>
       )}
       {asked.length > 0 && (

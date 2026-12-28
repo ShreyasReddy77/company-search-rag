@@ -529,8 +529,12 @@ option {
 }
 
 .unchecked {
-  margin: 28px auto 0;
+  margin: 0 auto;
   max-width: 46rem;
+}
+
+.unchecked:not(:empty) {
+  margin-top: 28px;
 }
 
 .own > h2,
@@ -737,9 +741,8 @@ dialog:has(.panel:focus-visible) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 12px;
-  margin-bottom: 22px;
-  /* The header would cover the ring of the keyboard. */
-  padding-top: 8px;
+  /* Above it, the header would cover the ring of the keyboard. */
+  margin: 8px 0 22px;
 }
 
 .document-actions p {
@@ -749,11 +752,6 @@ dialog:has(.panel:focus-visible) {
 
 .document-actions p:empty {
   display: none;
-}
-
-.document-actions:focus-visible,
-.recorded section:focus-visible {
-  outline: 0;
 }
 
 /* Quieter than the one big button of the page. */
@@ -792,6 +790,10 @@ dialog .action[aria-disabled="true"] {
 .recorded {
   display: grid;
   gap: 26px;
+}
+
+.recorded {
+  margin-top: 8px;
 }
 
 .panel ul,
