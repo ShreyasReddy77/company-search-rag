@@ -536,7 +536,7 @@ h3 {
   text-wrap: pretty;
 }
 
-/* A document over the page. */
+/* A panel over the page: a document or a list. */
 
 dialog {
   background: var(--panel);
@@ -555,21 +555,21 @@ dialog::backdrop {
   background: var(--shade);
 }
 
-.document {
+.panel {
   padding: 0 clamp(18px, 4vw, 36px) clamp(18px, 4vw, 36px);
 }
 
 /* The whole dialog shows it. */
-.document:focus-visible {
+.panel:focus-visible {
   outline: 0;
 }
 
-dialog:has(.document:focus-visible) {
+dialog:has(.panel:focus-visible) {
   outline: 3px solid var(--lamp);
   outline-offset: 2px;
 }
 
-.document header {
+.panel header {
   align-items: start;
   background: var(--panel);
   display: flex;
@@ -580,12 +580,12 @@ dialog:has(.document:focus-visible) {
   top: 0;
 }
 
-.document h2 {
+.panel h2 {
   font-size: clamp(1.25rem, 2.3vw, 1.6rem);
   overflow-wrap: anywhere;
 }
 
-.document .tool {
+.panel .above {
   color: var(--foam-soft);
 }
 
