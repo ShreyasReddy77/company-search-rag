@@ -146,6 +146,28 @@ def test_the_order_of_the_searches_counts_as_much_as_the_rerankers(
     assert [passage.document_id for passage in found] == [FILLERS[number] for number in best]
 
 
+def test_each_passage_knows_the_place_of_its_document_in_both_searches(
+    owner: psycopg.Connection, app_database_url: str, ready: Gateway
+) -> None:
+    # Two passages, and by words the second one is far better. By meaning all are the same, so the alphabet decides.
+    owner.execute(
+        "INSERT INTO passages SELECT document_id, 1, 'login login login', to_tsvector('english', 'login login login'), embedding"
+        " FROM passages WHERE document_id = 'engineering_page'"
+    )
+    try:
+        with asking(app_database_url, "engineer") as asker:
+            found = search(asker, ready, "What happened to the login?")
+    finally:
+        owner.execute("DELETE FROM passages WHERE document_id = 'engineering_page' AND position = 1")
+    # Every passage of a document has the place of its best one.
+    page = [passage for passage in found if passage.document_id == "engineering_page"]
+    assert [(passage.position, passage.by_words, passage.by_meaning) for passage in page] == [(0, 1, 61), (1, 1, 61)]
+    fillers = [passage for passage in found if passage.document_id in FILLERS]
+    assert fillers and all(
+        (passage.by_words, passage.by_meaning) == (None, FILLERS.index(passage.document_id) + 1) for passage in fillers
+    )
+
+
 def test_the_50_come_from_both_searches(
     owner: psycopg.Connection, app_database_url: str, ready: Gateway, models: FakeModels
 ) -> None:

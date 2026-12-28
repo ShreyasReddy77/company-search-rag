@@ -5,7 +5,7 @@ model or changes the order."""
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from company_search import access
 from company_search.llm import VECTOR_SIZE, Gateway
@@ -35,6 +35,10 @@ class Passage:
     position: int
     title: str
     content: str
+    # The place of its document's best passage in the keyword search and in the vector search. None: not found by that one, or not
+    # searched. For "Behind the answer" only.
+    by_words: int | None = None
+    by_meaning: int | None = None
 
 
 def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -> list[Passage]:
@@ -62,7 +66,16 @@ def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -
     # Of equal scores, the reranker's better one stays first.
     best = sorted(scores, key=lambda place: -scores[place])[:RETURNED]
     with employee.transaction(gateway.seconds_left()):
-        return _with_whole_documents(employee, [passages[place] for place in best])
+        given = _with_whole_documents(employee, [passages[place] for place in best])
+    place_by_words, place_by_meaning = _best_places(by_words), _best_places(by_meaning)
+    return [
+        replace(
+            passage,
+            by_words=place_by_words.get(passage.document_id),
+            by_meaning=place_by_meaning.get(passage.document_id),
+        )
+        for passage in given
+    ]
 
 
 def warm_up(employee: access.SignedInEmployee) -> None:
@@ -127,6 +140,14 @@ def _merge_by_rank(*rankings: list[PassageKey]) -> list[PassageKey]:
         for place, key in enumerate(ranking, start=1):
             scores[key] += 1 / (RANK_CONSTANT + place)
     return sorted(scores, key=lambda key: (-scores[key], key))
+
+
+def _best_places(ranking: list[PassageKey]) -> dict[str, int]:
+    """For each document, the place of its first passage."""
+    places: dict[str, int] = {}
+    for place, (document_id, _) in enumerate(ranking, start=1):
+        places.setdefault(document_id, place)
+    return places
 
 
 def _read(employee: access.SignedInEmployee, keys: list[PassageKey]) -> list[Passage]:
