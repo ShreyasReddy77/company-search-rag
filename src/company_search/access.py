@@ -88,6 +88,22 @@ def restore_access(employee: SignedInEmployee, document_id: str) -> bool:
     return readable is not None
 
 
+def taken_away(employee: SignedInEmployee) -> list[str]:
+    """The documents whose access `restore_access` can give back to this employee: without those deleted for everyone."""
+    rows = employee.connection.execute(
+        """
+        SELECT document_id FROM sandbox_changes AS removal
+        WHERE visitor_id = %(visitor_id)s AND employee_id = %(employee_id)s AND NOT EXISTS (
+            SELECT 1 FROM sandbox_changes
+            WHERE visitor_id = removal.visitor_id AND document_id = removal.document_id AND employee_id IS NULL
+        )
+        ORDER BY document_id
+        """,
+        employee.may_read_values,
+    )
+    return [document_id for (document_id,) in rows]
+
+
 def _take_away(employee: SignedInEmployee, document_id: str, from_employee_id: str | None) -> bool:
     # Every visitor's ended sandboxes: this is the only place the table grows, so no scheduled job is needed.
     employee.connection.execute("DELETE FROM sandbox_changes WHERE expires_at < now() - %s", (CLEAN_UP_DELAY,))

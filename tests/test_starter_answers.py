@@ -185,9 +185,42 @@ def test_each_employee_is_told_how_many_documents_they_may_read_now(
 ) -> None:
     readable = [document for document, readers in READERS.items() if employee in readers]
     headers = signed_in(auth_origin, employee)
-    assert shown(client.get("/readable-documents", headers=headers)) == (200, {"count": len(readable)})
+    assert shown(client.get("/readable-documents", headers=headers)) == (
+        200,
+        {"count": len(readable), "taken_away": []},
+    )
     client.delete(f"/documents/{readable[0]}/access", headers=headers)
-    assert shown(client.get("/readable-documents", headers=headers)) == (200, {"count": len(readable) - 1})
+    assert shown(client.get("/readable-documents", headers=headers)) == (
+        200,
+        {"count": len(readable) - 1, "taken_away": [readable[0]]},
+    )
+
+
+@pytest.mark.usefixtures("locks")
+def test_readable_documents_lists_what_this_visitor_took_away(app: FastAPI, auth_origin: str) -> None:
+    visitor = new_visitor(app)
+
+    def change(method: str, path: str, employee: str = "sales") -> None:
+        reply = visitor.request(method, f"/documents/{path}", headers=signed_in(auth_origin, employee))
+        assert reply.status_code == 204
+
+    def taken_away(employee: str = "sales", browser: TestClient = visitor) -> list[str]:
+        reply = browser.get("/readable-documents", headers=signed_in(auth_origin, employee))
+        taken: list[str] = reply.json()["taken_away"]
+        return taken
+
+    change("DELETE", "quote_email/access")
+    change("DELETE", "handbook/access")
+    assert taken_away() == ["handbook", "quote_email"]
+    assert taken_away("finance") == []
+    assert taken_away(browser=new_visitor(app)) == []
+    change("PUT", "quote_email/access")
+    assert taken_away() == ["handbook"]
+    # Nobody can give a deleted document back, whether this employee's access went before or not.
+    change("DELETE", "quote_email")
+    assert taken_away() == ["handbook"]
+    change("DELETE", "handbook", "finance")
+    assert taken_away() == taken_away("finance") == []
 
 
 def visitors_of_two_first_requests(app: FastAPI, auth_origin: str) -> set[str]:

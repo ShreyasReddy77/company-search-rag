@@ -215,7 +215,10 @@ def test_app_refuses_to_start_with_a_short_cookie_secret(
 
 
 @pytest.mark.usefixtures("locks")
-def test_audit_log_records_every_action_and_field(client: TestClient, auth_origin: str) -> None:
+def test_audit_log_records_every_action_and_field(
+    client: TestClient, auth_origin: str, owner: psycopg.Connection
+) -> None:
+    owner.execute("UPDATE employees SET name = 'Name of ' || id")
     before = datetime.now(UTC)
     for employee, request in (
         ("sales", "GET /documents/quote_email"),
@@ -234,7 +237,13 @@ def test_audit_log_records_every_action_and_field(client: TestClient, auth_origi
     assert len(set(request_ids)) == 6
     assert all(re.fullmatch("[0-9a-f]{32}", request_id) for request_id in request_ids)
     assert entries == [
-        {"employee_id": employee, "action": action, "document_ids": [document], "outcome": outcome}
+        {
+            "employee_id": employee,
+            "employee_name": f"Name of {employee}",
+            "action": action,
+            "document_ids": [document],
+            "outcome": outcome,
+        }
         for employee, action, document, outcome in (
             ("sales", "open", "quote_email", "done"),
             ("sales", "remove", "quote_email", "done"),

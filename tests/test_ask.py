@@ -960,14 +960,20 @@ def test_every_question_is_in_the_audit_log(visitor: Browser, models: FakeModels
 
 def test_a_refused_question_is_in_the_audit_log_too(visitor: Browser, owner: psycopg.Connection) -> None:
     conversation_id = visitor.ask().json()["conversation_id"]
-    refused = {"employee_id": "sales", "action": "ask", "document_ids": [], "outcome": "no_answer"}
+    refused = {
+        "employee_id": "sales",
+        "employee_name": "sales",
+        "action": "ask",
+        "document_ids": [],
+        "outcome": "no_answer",
+    }
     # The engineer's, and one that never was: the entry must not tell which.
     for asked_for in (conversation_id, "0" * 32):
         assert visitor.ask("And why?", asked_for, "sales").status_code == 404
         assert visitor.newest_audit_entry() == refused
     owner.execute("UPDATE answer_counts SET answers = 10")
     assert visitor.ask().status_code == 429
-    assert visitor.newest_audit_entry() == {**refused, "employee_id": "engineer"}
+    assert visitor.newest_audit_entry() == {**refused, "employee_id": "engineer", "employee_name": "engineer"}
     assert counted(owner) == [10, 10]
     assert visitor.ask("x" * 501).status_code == 400
     assert len(visitor.request("GET", "/audit-log").json()) == 4

@@ -89,6 +89,8 @@ class OpenedDocument(BaseModel):
 
 class ReadableDocuments(BaseModel):
     count: int
+    # The IDs of those that this visitor took away from this employee and can give back.
+    taken_away: list[str]
 
 
 class Login(BaseModel):
@@ -336,7 +338,7 @@ def create_app(
         [(count,)] = employee.connection.execute(
             f"SELECT count(*) FROM documents WHERE {access.MAY_READ}", employee.may_read_values
         ).fetchall()
-        return ReadableDocuments(count=count)
+        return ReadableDocuments(count=count, taken_away=access.taken_away(employee))
 
     @app.get("/audit-log")
     def list_audit_log(employee: Employee) -> list[AuditEntry]:

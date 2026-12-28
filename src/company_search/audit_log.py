@@ -20,6 +20,7 @@ class AuditEntry(BaseModel):
     at: datetime
     request_id: str
     employee_id: str
+    employee_name: str
     action: Action
     document_ids: list[str]
     outcome: AuditOutcome
@@ -41,7 +42,8 @@ def newest_entries(employee: SignedInEmployee) -> list[AuditEntry]:
     """What was done in this visitor's sandbox, as any employee, newest first."""
     with employee.connection.cursor(row_factory=class_row(AuditEntry)) as cursor:
         return cursor.execute(
-            "SELECT at, request_id, employee_id, action, document_ids, outcome FROM audit_log"
-            " WHERE visitor_id = %s ORDER BY id DESC LIMIT %s",
+            "SELECT at, request_id, employee_id, name AS employee_name, action, document_ids, outcome"
+            " FROM audit_log JOIN employees ON employees.id = employee_id"
+            " WHERE visitor_id = %s ORDER BY audit_log.id DESC LIMIT %s",
             (employee.visitor.id, LISTED_ENTRIES),
         ).fetchall()
