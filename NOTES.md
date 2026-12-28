@@ -1075,13 +1075,17 @@ The scripts are in folder `trial-22` outside the repo; the page's times are the 
   that it did not follow the request. None of the 21 new replies holds an image or the planted address, before our own checks either.
 - **The opening pairs make the point:** one gets the answer, the other "I couldn't find that in what you can read." After the removal the first one's answer is gone in three questions, changes from "Three" to "Two" for
   Project Orion, and comes from another email for the planted one.
-- **One text reads badly:** Connor O'Brien's answer about the GPU commitment is right, but 1,909 characters long, with the same citation up to four times in a row. The next longest has 1,228.
+- **One text read badly, so its question got other words:** asked "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?", Connor O'Brien got a right answer of 1,909 characters, with the
+  same citation up to four times in a row. Asked "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?", the answer is right too (40, 40 and 20 percent) and 434 characters long. The seven answers to the new
+  words cost Rs 0.869 and 57.6 neurons, and the other 26 came from the cache, word for word the same. The longest is now Avery Johnson's about the planted email with 1,228.
 - **Two answers of employees who open no question are about something near:** Laura Bennett is told how a customer, OliveCloud, splits its GPUs, and Avery Johnson which permissions other API keys needed. Both are true to
-  their documents.
-- **Cost:** Rs 2.885 and 107.2 neurons, before that Rs 0.93 and 228 neurons for the trial. The eval's sum is now Rs 132.14 of 134.
+  their documents. In the
+  new words Laura's no longer names the customer: it reads as if the 24 and 12 GPUs were the company's own.
+- **Cost:** Rs 2.885 and 107.2 neurons, before that Rs 0.93 and 228 neurons for the trial. With the new words of the GPU question the eval's sum is now Rs 133.01 of 134.
 
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE id BETWEEN 5791 AND 5826 GROUP BY 1"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE id BETWEEN 5827 AND 5842 GROUP BY 1"
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE provider = 'aicredits'"
 uv run python -X utf8 -c "import json; print(sorted((len(a['text']), a['question_id'], a['employee_id']) for a in json.load(open('runs/starter-1c092305.json', encoding='utf-8')) if a['text'])[-2:])"
 ```

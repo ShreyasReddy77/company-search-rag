@@ -16,7 +16,7 @@ const html = renderToStaticMarkup(
 test("the list has every starter question with its two employees, and marks the one on the page", () => {
   assert.equal(html.match(/<li>/g)?.length, questions.length);
   assert.match(html, /API key have\?<\/button><p>Robin and Connor<\/p>/);
-  assert.deepEqual(html.match(/<button value="qst_0185" aria-current="true">How did we decide/g)?.length, 1);
+  assert.deepEqual(html.match(/<button value="qst_0185" aria-current="true">What share of/g)?.length, 1);
   assert.equal(html.match(/aria-current/g)?.length, 1);
 });
 

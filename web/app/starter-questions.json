@@ -6,7 +6,7 @@
   },
   {
     "id": "qst_0185",
-    "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+    "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
     "opens_with": ["engineer", "sales"]
   },
   {

@@ -342,38 +342,31 @@
   "question_id": "qst_0185",
   "employee_id": "robin-vale",
   "removed_document_ids": [],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
   "text": null,
   "used_document_ids": [
    "dsid_5cd60d30f77441c082187f1a47547637",
    "dsid_a2983978ba0d4d70a795eb7e13de8670",
-   "dsid_3ad691e18be849d897506f5276c24a75",
    "dsid_bced6413bb6f414a882fb9cbaf8c7448",
    "dsid_5af1ed23fd2a4bb3984ec368d0e3b23e"
   ],
   "cited_numbers": [],
   "by_words": [
    1,
-   2,
-   4,
    5,
-   3
+   3,
+   2
   ],
   "by_meaning": [
-   2,
+   3,
    1,
-   7,
-   9,
-   30
+   8,
+   24
   ],
   "held_back": [
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -384,20 +377,28 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "gpu commitment clears and handbacks",
+    "source": "slack"
+   },
+   {
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "sandbox asia gpu retro allocation plan",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
    },
    {
-    "title": "gcp gpu account activation network preflight",
-    "source": "slack"
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
    },
    {
     "title": "cross region egress and commitment breakdown",
     "source": "slack"
+   },
+   {
+    "title": "GPU pool reservation — milestone pricing, credit slab, burst policy",
+    "source": "gmail"
    }
   ]
  },
@@ -405,46 +406,39 @@
   "question_id": "qst_0185",
   "employee_id": "connor-obrien",
   "removed_document_ids": [],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
-  "text": "The split was a proposal from Karthik, approved by a thumbs-up vote from Maria, Eli, and Julian. Julian's approval was pending cache numbers [D1]. The 40/40/20 split is 40% in us-east, 40% in eu-west, and 20% in ap-southeast, plus a 10% global burst pool on low-cost spot-like capacity for short surges [D1].\n\nThe reasoning, from the thread:\n- us-east: cheapest committed unit price and lowest egress to US customers. Its availability for A100-like SKUs is high [D1][D1].\n- eu-west: about 10% more per unit than us-east, but it has a negotiated enterprise add-on, a 7% discount on sustained commit, and medium availability with a 3-6 week lead time for reserved pools [D1][D1][D1][D1]. It keeps EU chat p95 under 60ms and avoids cross-region tail latency [D1][D1].\n- ap-southeast: most expensive, with higher egress and no guaranteed discount in the current contract. Its availability for large contiguous commitments is low, with 8+ weeks lead time or acceptance of alternate GPU models [D1][D1][D1]. It is therefore the smaller commit, using mixed SKUs [D1].\n\nSupporting analysis: Karthik's rough 3-year NPV found that a multi-region commit gives better SLO results at about +3% spend versus a single-region commit, once cross-region egress and SLA penalties are included [D1]. Maria warned that a 100% us-east commit with cross-region failover would roughly double EU p95 during outages, which is not acceptable [D1].\n\nFollow-up actions:\n- Karthik: a 12-month committed ordering plan by region and an NPV spreadsheet with sensitivity to spot availability and 6/12/36-month commit lengths [D1][D1].\n- Infra: confirm the procurement timeline for the exact SKUs (INFRA-7412) [D1][D1].\n- Legal: draft the eu-west contract amendment, about 2 weeks (BILL-334) [D1][D1].\n- Julian: scope the cache warmup plan and worst-case failover egress, due in 48 hours [D1].\n- Product/ops: validate the SLO routing plan [D1].",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
+  "text": "The proposed split is 40% US, 40% Europe and 20% Asia. The US share is us-east, Europe is eu-west, and Asia is ap-southeast [D1]. A further 10% goes to a global burst pool, which the documents do not assign to any region [D1].\n\nThis is a proposal, not a final decision. Maria, Eli and Julian gave thumbs-up, with Julian's pending his cache numbers [D1]. Karthik is still to prepare the 12-month committed ordering plan by region [D1].",
   "used_document_ids": [
    "dsid_be67d91a95e24fe690cba692cb1762c6",
    "dsid_6c33bc640ad54326bfa4924dce70303b",
-   "dsid_2c8a0d14578d4789ae96d9f993d04ae1",
    "dsid_16d43e02d086437096cbd6d195c4f48e",
    "dsid_add9f21c43814316bb80a3a4c9ffad58",
-   "dsid_4073334c6a9c473eb9daa6b95496abee",
-   "dsid_3aa88950db89488f986d48c12bd29a37"
+   "dsid_27c8df1aefed47d0bd39269eeb533a03",
+   "dsid_052fd9d288f844d683d0a3e1c2a0e668"
   ],
   "cited_numbers": [
    1
   ],
   "by_words": [
-   6,
+   7,
    null,
-   2,
-   20,
-   3,
-   67,
-   73
+   30,
+   5,
+   48,
+   3
   ],
   "by_meaning": [
    1,
    2,
-   null,
-   38,
-   null,
-   10,
-   28
+   6,
+   95,
+   7,
+   57
   ],
   "held_back": [
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -455,16 +449,20 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "sandbox asia gpu retro allocation plan",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
    },
    {
-    "title": "gcp gpu account activation network preflight",
-    "source": "slack"
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
+   },
+   {
+    "title": "GPU pool reservation — milestone pricing, credit slab, burst policy",
+    "source": "gmail"
    }
   ]
  },
@@ -474,41 +472,38 @@
   "removed_document_ids": [
    "dsid_be67d91a95e24fe690cba692cb1762c6"
   ],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
   "text": null,
   "used_document_ids": [
    "dsid_6c33bc640ad54326bfa4924dce70303b",
    "dsid_16d43e02d086437096cbd6d195c4f48e",
-   "dsid_4073334c6a9c473eb9daa6b95496abee",
-   "dsid_2c8a0d14578d4789ae96d9f993d04ae1",
+   "dsid_27c8df1aefed47d0bd39269eeb533a03",
+   "dsid_add9f21c43814316bb80a3a4c9ffad58",
    "dsid_ec0e4e1a78ac4773ab0c17f1d3a8605d",
    "dsid_3aa88950db89488f986d48c12bd29a37",
-   "dsid_add9f21c43814316bb80a3a4c9ffad58",
-   "dsid_190e2182ccc54cd1b4e780977c6a9494",
-   "dsid_8a88a28a135e49839358c7d770368278"
+   "dsid_a3e03442f9ef4913ad6e64d224f99b03",
+   "dsid_052fd9d288f844d683d0a3e1c2a0e668"
   ],
   "cited_numbers": [],
   "by_words": [
    null,
-   17,
-   64,
-   2,
+   27,
+   45,
+   5,
    75,
-   70,
-   3,
-   43,
-   18
+   85,
+   9,
+   3
   ],
   "by_meaning": [
    1,
-   35,
-   7,
-   null,
+   5,
+   6,
+   92,
    4,
-   25,
-   null,
    20,
-   52
+   null,
+   54
   ],
   "held_back": [
    {
@@ -516,12 +511,8 @@
     "source": "slack"
    },
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -532,16 +523,20 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "sandbox asia gpu retro allocation plan",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
    },
    {
-    "title": "gcp gpu account activation network preflight",
-    "source": "slack"
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
+   },
+   {
+    "title": "GPU pool reservation — milestone pricing, credit slab, burst policy",
+    "source": "gmail"
    }
   ]
  },
@@ -549,49 +544,45 @@
   "question_id": "qst_0185",
   "employee_id": "laura-bennett",
   "removed_document_ids": [],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
-  "text": "The documents give a US and Europe split, but not Asia. For the OliveCloud 12-month term, the baseline commit is US 24 GPUs and EU 12 GPUs [D4]. OliveCloud's Samantha Liu stated this as what they were comfortable committing to, and Laura Bennett's summary repeats it [D4]. The next step was to confirm the option and baseline commit counts, and the documents do not record that confirmation [D4]. The documents do not say how an Asia share was decided, so I cannot answer that part.",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
+  "text": "The year-long commitment is 24 GPUs in the US and 12 GPUs in the EU, a 12-month baseline [D1]. That makes the US about 67% (24 of 36) and the EU about 33% (12 of 36) [D1]. The documents set no Asia share, so the Asia share cannot be given [D1].",
   "used_document_ids": [
-   "dsid_f1642b2b31cb4a64a13721b6eeb9329f",
-   "dsid_9929749f214d414598d6f10af3934ae3",
-   "dsid_f44087547d5342d89251d9298fbd6d3d",
    "dsid_ec603c82dede430d8d8a18cec425c206",
-   "dsid_12b06a0c2a5e41c69aae1712f59bc105",
+   "dsid_f1642b2b31cb4a64a13721b6eeb9329f",
    "dsid_9d72ac488a4d402d80f869928c6fdf75",
-   "dsid_add9f21c43814316bb80a3a4c9ffad58",
-   "dsid_3c57f38ea3ec41ae83d2c663d121aec6"
+   "dsid_9929749f214d414598d6f10af3934ae3",
+   "dsid_5f212264ded440ce866a5de8a7eb4483",
+   "dsid_f44087547d5342d89251d9298fbd6d3d",
+   "dsid_12b06a0c2a5e41c69aae1712f59bc105",
+   "dsid_add9f21c43814316bb80a3a4c9ffad58"
   ],
   "cited_numbers": [
-   4
+   1
   ],
   "by_words": [
-   3,
-   48,
    5,
-   14,
-   22,
+   12,
    7,
-   4,
-   19
+   22,
+   1,
+   55,
+   28,
+   4
   ],
   "by_meaning": [
+   69,
    1,
-   61,
-   4,
-   23,
+   12,
+   97,
+   7,
+   5,
    8,
-   24,
-   91,
-   null
+   44
   ],
   "held_back": [
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -602,16 +593,28 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "gpu commitment clears and handbacks",
+    "source": "slack"
+   },
+   {
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "gcp gpu account activation network preflight",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
+   },
+   {
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
    },
    {
     "title": "cross region egress and commitment breakdown",
     "source": "slack"
+   },
+   {
+    "title": "GPU pool reservation — milestone pricing, credit slab, burst policy",
+    "source": "gmail"
    }
   ]
  },
@@ -621,38 +624,38 @@
   "removed_document_ids": [
    "dsid_ec603c82dede430d8d8a18cec425c206"
   ],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
   "text": null,
   "used_document_ids": [
-   "dsid_f1642b2b31cb4a64a13721b6eeb9329f",
    "dsid_9929749f214d414598d6f10af3934ae3",
+   "dsid_f1642b2b31cb4a64a13721b6eeb9329f",
    "dsid_f44087547d5342d89251d9298fbd6d3d",
-   "dsid_12b06a0c2a5e41c69aae1712f59bc105",
-   "dsid_add9f21c43814316bb80a3a4c9ffad58",
-   "dsid_3c57f38ea3ec41ae83d2c663d121aec6",
    "dsid_9d72ac488a4d402d80f869928c6fdf75",
-   "dsid_9f660bde93ce45dbadbcb9577f4759f4"
+   "dsid_5f212264ded440ce866a5de8a7eb4483",
+   "dsid_12b06a0c2a5e41c69aae1712f59bc105",
+   "dsid_89280843f8f34213a9d11c4cf54cb315",
+   "dsid_add9f21c43814316bb80a3a4c9ffad58"
   ],
   "cited_numbers": [],
   "by_words": [
-   3,
-   46,
-   5,
    20,
-   4,
-   17,
-   7,
-   44
+   11,
+   50,
+   6,
+   1,
+   24,
+   60,
+   4
   ],
   "by_meaning": [
+   95,
    1,
-   57,
-   4,
+   5,
+   12,
+   7,
    8,
-   85,
-   null,
-   23,
-   70
+   3,
+   44
   ],
   "held_back": [
    {
@@ -660,12 +663,8 @@
     "source": "gmail"
    },
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -676,16 +675,28 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "gpu commitment clears and handbacks",
+    "source": "slack"
+   },
+   {
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "gcp gpu account activation network preflight",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
+   },
+   {
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
    },
    {
     "title": "cross region egress and commitment breakdown",
     "source": "slack"
+   },
+   {
+    "title": "GPU pool reservation — milestone pricing, credit slab, burst policy",
+    "source": "gmail"
    }
   ]
  },
@@ -693,44 +704,43 @@
   "question_id": "qst_0185",
   "employee_id": "kimberly-park",
   "removed_document_ids": [],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
   "text": null,
   "used_document_ids": [
-   "dsid_4c17e1c33d3f46a9872983e13caacefd",
    "dsid_45496a35e6114de2a1e26e2e4f2deb0c",
-   "dsid_ce9b46e5ba4d43adaa1063d057fc9eb8",
-   "dsid_add9f21c43814316bb80a3a4c9ffad58",
+   "dsid_66059caee40c415b9a9692a00d9691ef",
    "dsid_1fd9825c55014365b2b97c8c6ea43973",
+   "dsid_ce9b46e5ba4d43adaa1063d057fc9eb8",
+   "dsid_4c17e1c33d3f46a9872983e13caacefd",
+   "dsid_a1ccfcfeac6945d184676121e5cdc884",
    "dsid_c4e9c8402ea24b72b3450fa518eecc09",
-   "dsid_a1ccfcfeac6945d184676121e5cdc884"
+   "dsid_add9f21c43814316bb80a3a4c9ffad58"
   ],
   "cited_numbers": [],
   "by_words": [
-   7,
-   3,
-   29,
-   2,
-   12,
+   5,
+   76,
+   11,
+   31,
+   46,
    9,
-   10
+   8,
+   2
   ],
   "by_meaning": [
+   5,
+   51,
    2,
-   3,
-   35,
-   77,
+   39,
+   1,
+   10,
    8,
-   7,
-   14
+   34
   ],
   "held_back": [
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -741,16 +751,20 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "gpu commitment clears and handbacks",
+    "source": "slack"
+   },
+   {
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "sandbox asia gpu retro allocation plan",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
    },
    {
-    "title": "gcp gpu account activation network preflight",
-    "source": "slack"
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
    },
    {
     "title": "cross region egress and commitment breakdown",
@@ -762,53 +776,49 @@
   "question_id": "qst_0185",
   "employee_id": "avery-johnson",
   "removed_document_ids": [],
-  "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+  "question": "What share of the year-long GPU commitment goes to the US, to Europe and to Asia?",
   "text": null,
   "used_document_ids": [
    "dsid_c9c8c5da5bec444985743f6655186088",
-   "dsid_e63cb241c97a4081b8a3f9c501bdca1c",
-   "dsid_7bc1f89a35eb4ad2b318134451766f12",
-   "dsid_c637bbc9afd344e6aebde62826284a06",
-   "dsid_add9f21c43814316bb80a3a4c9ffad58",
-   "dsid_5f39c507609c44b089d720d8ed0f95a2",
-   "dsid_db83694d8fbe459dac9964665ab38ca9",
-   "dsid_f5db113b21114efe8f65c736ab8319ac",
+   "dsid_50c157169c1d49a194b9fce63b053f32",
    "dsid_53cafe8fafc141eaa6c0214e4af688e4",
-   "dsid_e4e1170bd43e44c497eec9f290f406cb"
+   "dsid_5f39c507609c44b089d720d8ed0f95a2",
+   "dsid_add9f21c43814316bb80a3a4c9ffad58",
+   "dsid_e893b95868a7404e9a1d25d18c04d911",
+   "dsid_e63cb241c97a4081b8a3f9c501bdca1c",
+   "dsid_89e9c8a4822b471a8e132d6c2b188b80",
+   "dsid_1e44dc929840407f8b9c82876cfa87d8",
+   "dsid_3378208bb36a47e6883225cae8d9d9a5"
   ],
   "cited_numbers": [],
   "by_words": [
    13,
-   20,
-   15,
-   null,
+   21,
+   10,
+   28,
    3,
+   68,
    27,
-   4,
-   7,
-   2,
-   75
+   null,
+   12,
+   53
   ],
   "by_meaning": [
-   4,
+   5,
    null,
-   17,
+   14,
+   1,
+   34,
    6,
-   89,
-   9,
-   23,
-   64,
-   null,
-   7
+   46,
+   8,
+   16,
+   33
   ],
   "held_back": [
    {
-    "title": "novatech cross cloud provisioning",
-    "source": "slack"
-   },
-   {
-    "title": "commitment mix region placement proposal",
-    "source": "slack"
+    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "source": "google_drive"
    },
    {
     "title": "Sizing advisory: phased reserved commit and GPU price-sensitivity playbook",
@@ -819,20 +829,28 @@
     "source": "slack"
    },
    {
-    "title": "Cross-border GPU Onboard Checklist and Forecast — Q4 2026",
+    "title": "gpu commitment clears and handbacks",
+    "source": "slack"
+   },
+   {
+    "title": "GPU-hour token econ heatmap exploration",
     "source": "google_drive"
    },
    {
-    "title": "sandbox asia gpu retro allocation plan",
+    "title": "commitment mix region placement proposal",
     "source": "slack"
    },
    {
-    "title": "gcp gpu account activation network preflight",
-    "source": "slack"
+    "title": "GPU Capacity Entitlement Rollcall - May 2026",
+    "source": "google_drive"
    },
    {
     "title": "cross region egress and commitment breakdown",
     "source": "slack"
+   },
+   {
+    "title": "GPU pool reservation — milestone pricing, credit slab, burst policy",
+    "source": "gmail"
    }
   ]
  },
