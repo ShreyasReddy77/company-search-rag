@@ -379,5 +379,15 @@ cd web
 npm test
 ```
 
+One test goes through the built page in the Chrome of this machine, with the real API and the same stand-ins, and checks accessibility
+with [axe](https://github.com/dequelabs/axe-core):
+
+```powershell
+cd web
+npm run build
+cd ..
+uv run pytest -q browser_test
+```
+
 CI also checks and builds the page, audits the Python and npm packages, and scans the git history and what the browser gets
 for secrets ([gitleaks](https://github.com/gitleaks/gitleaks), with one rule of ours for database addresses).
