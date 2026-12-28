@@ -1,9 +1,9 @@
 # Company Search
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
-read. Live, unstyled: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
+read. Live: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and the first screen
-of the page, called Waterline, with a box for your own question (not live yet). A pilot of 50 questions ran, and its rule says stop; ten
+of the page, called Waterline, with a box for your own question. A pilot of 50 questions ran, and its rule says stop; ten
 attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data

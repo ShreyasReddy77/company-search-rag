@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 
 import psycopg
 
+from company_search.answer import FIXED_REPLY
 from company_search.database import owner_database_url
 from company_search.settings import setting
 
@@ -62,6 +63,9 @@ def check(site: str) -> list[str]:
         rows = owner.execute(
             "SELECT employee_id, document_id FROM document_readers WHERE employee_id = ANY(%s)", (list(cast.values()),)
         ).fetchall()
+        saved = owner.execute(
+            "SELECT employee_id, question_id, text FROM starter_answers WHERE removed_document_ids = '{}'"
+        ).fetchall()
     may_read = {role: {document for reader, document in rows if reader == employee} for role, employee in cast.items()}
 
     with psycopg.connect(setting("APP_DATABASE_URL")) as app:
@@ -76,6 +80,11 @@ def check(site: str) -> list[str]:
             log.info("Lock 2 alone, %s: %d shown, %d too many, %d missing", role, len(shown), too_many, missing)
             if too_many or missing:
                 problems.append(f"lock 2 alone, {role}")
+
+    starter_answers = {(employee, question): text or FIXED_REPLY for employee, question, text in saved}
+    starter_questions = {question for _, question in starter_answers}
+    if not starter_questions:
+        problems.append("no starter answers are loaded")
 
     everything = set().union(*may_read.values())
     seconds: list[float] = []
@@ -93,8 +102,19 @@ def check(site: str) -> list[str]:
                 statuses[name].append(ask(f"{site}/api/documents/{document}", headers=headers)[0])
                 seconds.append(time.perf_counter() - start)
         log.info("Both locks, %s: %s", role, statuses)
-        right = set(statuses["may read"]) == {200} and set(statuses["may not"]) == {404}
-        return None if right else f"both locks, {role}"
+        if set(statuses["may read"]) != {200} or set(statuses["may not"]) != {404}:
+            return f"both locks, {role}"
+
+        status, reply = ask(f"{site}/api/readable-documents", headers=headers)
+        log.info("Number of readable documents, %s: %d %s", role, status, reply)
+        if status != 200 or json.loads(reply)["count"] != len(may_read[role]):
+            return f"number of readable documents, {role}"
+        for question in starter_questions:
+            status, reply = ask(f"{site}/api/starter-answers/{question}", headers=headers)
+            log.info("Starter answer %s, %s: %d", question, role, status)
+            if status != 200 or json.loads(reply)["text"] != starter_answers.get((cast[role], question)):
+                return f"starter answer {question}, {role}: {status} {reply}"
+        return None
 
     with ThreadPoolExecutor() as pool:
         problems += [problem for problem in pool.map(open_as, cast) if problem]
@@ -106,7 +126,12 @@ def check(site: str) -> list[str]:
             len(seconds),
         )
 
-    page = ask(site)[1]
+    with urlopen(site, timeout=40) as opened:
+        page, policy = opened.read().decode(), opened.headers.get("Content-Security-Policy", "")
+    log.info("Content security policy: %s", policy or "none")
+    # Without a rule of its own for images, the default one holds for them.
+    if "default-src 'self'" not in policy or "img-src" in policy:
+        problems.append("the content security policy lets outside images in")
     scripts = sorted(set(re.findall(r"/_next/static/[^\"'\\ ]+\.js", page)))
     sent = page + "".join(ask(site + script)[1] for script in scripts)
     found = [name for name in SECRETS if setting(name) in sent]
