@@ -19,7 +19,7 @@ first, small diffs, read raw data, baselines).
 - **V1.** One test per acceptance criterion, named after the behaviour, so the test list reads like the ticket.
 - **V2.** Test through the public seams, not the insides. Fake only the edge (model provider, clock, network, external services); never mock our own functions, database or permission checks: a project on Postgres tests on a real, throwaway Postgres (local or in CI). Tests never spend quota, reach an outside service or use the live database.
 - **V3.** Every bug fix comes with a test that failed before the fix.
-- **V4.** Before every commit, lint, format check, type check and tests all pass (for Python: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src tests`, `uv run pytest -q`).
+- **V4.** Before every commit, lint, format check, type check and tests all pass (for Python: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src tests browser_test`, `uv run pytest -q`).
 - **V5.** Run every command you write down (README, SETUP, NOTES, docstrings, plans). A documented command that fails is a bug.
 - **V6.** A change to a prompt, tool description or agent flow gets one small real run, and its output or trace is read before calling it done.
 - **V7.** Every published number comes from a query or command written next to it, never from counting by eye.
