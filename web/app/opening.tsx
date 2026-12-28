@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import type { CastMember, Citation, MemberRole } from "./api";
 import type { Column, Columns } from "./columns";
 import type { Pair } from "./conversations";
@@ -19,6 +19,7 @@ export function Opening({
   onRetry,
   onAsk,
   onOpen,
+  children,
 }: {
   question: string;
   cast: CastMember[];
@@ -30,6 +31,8 @@ export function Opening({
   onRetry: () => void;
   onAsk: (role: MemberRole) => void;
   onOpen: (role: MemberRole, cited: Citation) => void;
+  /** Stands under the two answers. */
+  children?: ReactNode;
 }) {
   return (
     <>
@@ -67,7 +70,7 @@ export function Opening({
                 </>
               )}
             </div>
-            <div className="answer">
+            <div className="answer" aria-live="polite">
               {/* On a phone the answers do not stand under their employee. */}
               <p className="whose" aria-hidden="true">
                 {member?.name}
@@ -82,6 +85,7 @@ export function Opening({
           </article>
         );
       })}
+      {children}
       <p className="made-up">Redwood Inference and its people are made up.</p>
     </>
   );

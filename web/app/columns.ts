@@ -1,8 +1,10 @@
-/** The opening question in each employee's column. Hides that an employee is loaded only once, so that no late reply can replace
- * what came after it. */
+/** A starter question in each employee's column, and what this visitor took away from them. Hides that an employee is loaded only once,
+ * that a change of access is followed by the same question, and that what belongs to another question is dropped. */
 
-import { type Answer, type ApiError, asEmployee, type MemberRole } from "./api";
+import { type Answer, ApiError, asEmployee, type Citation, type MemberRole, type StarterAnswer } from "./api";
 import type { Pair } from "./conversations";
+
+export type StarterQuestion = { id: string; question: string; opens_with: Pair };
 
 /** What the page knows about one employee. */
 export type Column =
@@ -12,44 +14,151 @@ export type Column =
       state: "ready";
       documents: number;
       /** Null when no saved answer fits what the employee may read now. */
-      answer: Answer | null;
+      answer: StarterAnswer | Answer | null;
       asking: "no" | "waiting" | ApiError;
     };
 export type Columns = Partial<Record<MemberRole, Column>>;
 
-export function startColumns(starter: { id: string; question: string }, onChange: (now: Columns) => void) {
-  let now: Columns = {};
+/** How far a press on the big button is, or what stopped the last one. */
+export type Press = "none" | "taking" | "taken" | "giving" | "given" | { stopped: string };
+export type Access = {
+  /** The IDs of what this visitor took away from this employee and can give back. */
+  takenAway: string[];
+  press: Press;
+};
+
+export type Opened = {
+  starter: StarterQuestion;
+  columns: Columns;
+  access: Partial<Record<MemberRole, Access>>;
+  /** By ID, what the answers cited: the API gives no titles of what was taken away. */
+  cited: Record<string, Citation>;
+};
+
+export const accessOf = ({ access }: Opened, role: MemberRole): Access => access[role] ?? { takenAway: [], press: "none" };
+export const isRunning = (press: Press): boolean => typeof press === "string" && press !== "none";
+/** One thing at a time for each employee: a change of access waits for an answer that is being written. */
+export function isBusy(opened: Opened, role: MemberRole): boolean {
+  const column = opened.columns[role];
+  return isRunning(accessOf(opened, role).press) || (column?.state === "ready" && column.asking === "waiting");
+}
+
+export const whenOpened = (starter: StarterQuestion): Opened => ({ starter, columns: {}, access: {}, cited: {} });
+
+export function startColumns(first: StarterQuestion, onChange: (now: Opened) => void) {
+  let now = whenOpened(first);
+  // The last change of each employee's access, until its replies are there. What is read before that could be out of date.
+  const changes: Partial<Record<MemberRole, Promise<unknown>>> = {};
+
+  function put(next: Partial<Opened>) {
+    now = { ...now, ...next };
+    onChange(now);
+  }
 
   function know(role: MemberRole, column: Column) {
-    now = { ...now, [role]: column };
-    onChange(now);
+    const citations = (column.state === "ready" && column.answer?.citations) || [];
+    const cited = Object.fromEntries(citations.map((one) => [one.document_id, one]));
+    put({ columns: { ...now.columns, [role]: column }, cited: { ...now.cited, ...cited } });
+  }
+
+  const knowAccess = (role: MemberRole, access: Partial<Access>) =>
+    put({ access: { ...now.access, [role]: { ...accessOf(now, role), ...access } } });
+
+  /** Null when another question was opened meanwhile. */
+  async function read(role: MemberRole): Promise<Column | null> {
+    const { starter } = now;
+    await changes[role];
+    const employee = asEmployee(role);
+    try {
+      const [readable, answer] = await Promise.all([employee.readableDocuments(), employee.starterAnswer(starter.id)]);
+      if (now.starter !== starter) return null;
+      knowAccess(role, { takenAway: readable.taken_away });
+      return { state: "ready", documents: readable.count, answer, asking: "no" };
+    } catch (error) {
+      return now.starter === starter ? { state: "failed", message: (error as ApiError).message } : null;
+    }
   }
 
   async function load(role: MemberRole) {
     know(role, { state: "loading" });
-    const employee = asEmployee(role);
-    try {
-      const [{ count: documents }, answer] = await Promise.all([employee.readableDocuments(), employee.starterAnswer(starter.id)]);
-      know(role, { state: "ready", documents, answer, asking: "no" });
-    } catch (error) {
-      know(role, { state: "failed", message: (error as ApiError).message });
+    const column = await read(role);
+    if (column) know(role, column);
+  }
+
+  async function ask(role: MemberRole) {
+    const { starter } = now;
+    const column = now.columns[role];
+    if (column?.state !== "ready") return;
+    know(role, { ...column, asking: "waiting" });
+    const reply = await asEmployee(role)
+      .ask(starter.question)
+      .catch((error: ApiError) => error);
+    if (now.starter !== starter) return;
+    know(role, reply instanceof ApiError ? { ...column, asking: reply } : { ...column, answer: reply, asking: "no" });
+  }
+
+  /** Takes the documents away from the employee or gives them back, and then asks the same question again. The old answer stays on the
+   * screen until the new one is there. */
+  async function change(role: MemberRole, documentIds: string[], isRemoval: boolean) {
+    const { starter } = now;
+    knowAccess(role, { press: isRemoval ? "taking" : "giving" });
+    const { removeAccess, restoreAccess } = asEmployee(role);
+    const sent = Promise.all(
+      documentIds.map((id) =>
+        (isRemoval ? removeAccess(id) : restoreAccess(id)).then(
+          () => null,
+          // Not found: gone already, in another tab.
+          (error: ApiError) => (error.status === 404 ? null : error),
+        ),
+      ),
+    );
+    changes[role] = sent;
+    const failures = await sent;
+    if (now.starter !== starter) return;
+    const failure = failures.find((one) => one !== null);
+    const done = documentIds.filter((_, place) => failures[place] === null);
+    const others = accessOf(now, role).takenAway.filter((id) => !done.includes(id));
+    knowAccess(role, { takenAway: isRemoval ? [...others, ...done] : others });
+    if (!failure) knowAccess(role, { press: isRemoval ? "taken" : "given" });
+
+    const column = await read(role);
+    if (!column) return;
+    // A reply that got lost says nothing about the change. What was read since then does.
+    const isDone = documentIds.every((id) => accessOf(now, role).takenAway.includes(id) === isRemoval);
+    if (failure && !isDone) {
+      if (column.state === "ready") know(role, column);
+      const isUnchanged = done.length === 0 && (column.state === "ready" || !failure.mayBeDone);
+      return knowAccess(role, { press: { stopped: isUnchanged ? `${failure.message} Nothing has changed.` : failure.message } });
     }
+    know(role, column);
+    // The press was the visitor's own act, so it may use one of their answers.
+    if (column.state === "ready" && column.answer === null) await ask(role);
+    if (now.starter === starter) knowAccess(role, { press: "none" });
   }
 
   return {
     /** Loads those of the two that failed: what stops the one, such as a failed cast, mostly stops both. */
-    tryAgain: (pair: Pair) => pair.filter((role) => now[role]?.state === "failed").forEach(load),
+    tryAgain: (pair: Pair) => pair.filter((role) => now.columns[role]?.state === "failed" && !isBusy(now, role)).forEach(load),
     /** Loads those of the two who were not chosen before. */
-    show: (pair: Pair) => pair.filter((role) => !now[role]).forEach(load),
+    show: (pair: Pair) => pair.filter((role) => !now.columns[role]).forEach(load),
+    /** Puts another starter question in the place of this one, for its own two employees. */
+    open(starter: StarterQuestion) {
+      // Another object each time, so that a late reply knows that its question was left, also when the same one is opened again.
+      put({ ...whenOpened({ ...starter }), cited: now.cited });
+      starter.opens_with.forEach(load);
+    },
     async askLive(role: MemberRole) {
-      const column = now[role];
-      if (column?.state !== "ready") return;
-      know(role, { ...column, asking: "waiting" });
-      try {
-        know(role, { ...column, answer: await asEmployee(role).ask(starter.question), asking: "no" });
-      } catch (error) {
-        know(role, { ...column, asking: error as ApiError });
-      }
+      if (!isBusy(now, role)) await ask(role);
+    },
+    /** Takes away the first document that the employee's answer cites. */
+    async takeAway(role: MemberRole) {
+      const column = now.columns[role];
+      const first = column?.state === "ready" ? column.answer?.citations[0] : undefined;
+      if (first && !isBusy(now, role)) await change(role, [first.document_id], true);
+    },
+    /** Gives back all that was taken away from the employee. */
+    async giveBack(role: MemberRole) {
+      if (!isBusy(now, role)) await change(role, accessOf(now, role).takenAway, false);
     },
   };
 }

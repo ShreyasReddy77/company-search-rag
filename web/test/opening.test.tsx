@@ -40,10 +40,10 @@ function show(column: Column | undefined, cast = CAST, asked: string[] = []): Re
 const read = (column: Column | undefined) =>
   renderToStaticMarkup(show(column))
     .split("</article>")[0]!
-    .split('class="answer"')[1]!
+    .split('class="answer" aria-live="polite">')[1]!
     .replace(/<p class="whose".*?<\/p>/, "")
     .replace(/<\/(p|button|li)>/g, " | ")
-    .replace(/^>|<[^>]*>/g, "")
+    .replace(/<[^>]*>/g, "")
     .trim();
 
 test("every state has its own words", () => {

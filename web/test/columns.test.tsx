@@ -1,38 +1,97 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { type Columns, startColumns } from "../app/columns";
+import type { MemberRole } from "../app/api";
+import { accessOf, type Opened, startColumns, whenOpened } from "../app/columns";
+import { TakeAway } from "../app/take-away";
+import { press } from "./press";
 
-type Request = { path: string; employee: string };
+type Request = { method: string; path: string; employee: string };
+
+const RECRUITER = { id: "recruiter", question: "Who called?", opens_with: ["finance", "engineer"] as [MemberRole, MemberRole] };
+const COMPARISON = { id: "comparison", question: "What does it compare?", opens_with: ["sales", "finance"] as [MemberRole, MemberRole] };
 
 let requests: string[] = [];
-let shown: Columns = {};
+let shown: Opened;
 let reply: (request: Request) => Response | Promise<Response>;
+/** What the visitor's sandbox holds: employee and document. */
+let takenAway: string[] = [];
 
-const answer = (text: string) => Response.json({ question: "Who?", outcome: "answered", text, citations: [] });
-const usual = ({ path, employee }: Request) =>
-  path === "/api/readable-documents" ? Response.json({ count: 3 }) : answer(`Saved for ${employee}.`);
+const BUSY = "The database is busy. Please try again.";
+const busy = () => Response.json({ error: BUSY }, { status: 503, headers: { "Retry-After": "10" } });
+const noSavedAnswer = () => Response.json({ error: "There is no saved answer for this now." }, { status: 404 });
+const answer = (text: string, cited: string[], extra: object) =>
+  Response.json({
+    question: "Who?",
+    outcome: cited.length > 0 ? "answered" : "not_found",
+    text,
+    citations: cited.map((id, place) => ({ name: `D${place + 1}`, document_id: id, title: `About ${id}`, source: "gmail" })),
+    ...extra,
+  });
+
+/** As the API: every first answer cites an email and a page, and one more is saved for who has lost the email. */
+function usual({ method, path, employee }: Request): Response {
+  const taken = takenAway.filter((one) => one.startsWith(`${employee} `)).map((one) => one.split(" ")[1]!);
+  const [, documentId] = path.match(/^documents\/(.*)\/access$/) ?? [];
+  if (documentId) {
+    const change = `${employee} ${documentId}`;
+    if (method === "DELETE" && takenAway.includes(change)) return Response.json({ error: "Document not found." }, { status: 404 });
+    takenAway = takenAway.filter((one) => one !== change);
+    if (method === "DELETE") takenAway.push(change);
+    return new Response(null, { status: 204 });
+  }
+  if (path === "readable-documents") return Response.json({ count: 10 - taken.length, taken_away: taken });
+  if (path === "ask") return answer(`Live for ${employee}.`, ["report"], { conversation_id: "one" });
+  if (taken.length === 0) return answer(`${path.split("/")[1]} for ${employee}.`, ["email", "page"], { after_removal: false });
+  return taken.join() === "email" ? answer("Not found.", [], { after_removal: true }) : noSavedAnswer();
+}
 
 beforeEach(() => {
   requests = [];
-  shown = {};
+  takenAway = [];
   reply = usual;
   globalThis.fetch = async (path, init) => {
     if (path === "/api/cast") return Response.json([]);
     const signIn = String(path).match(/^\/api\/sign-in\/(.*)/)?.[1];
     if (signIn) return Response.json({ token: signIn });
-    const request = { path: String(path), employee: new Headers(init?.headers).get("Authorization")!.replace("Bearer ", "") };
-    requests.push(`${request.employee} ${request.path.replace("/api/", "")}`);
+    const request = {
+      method: init?.method ?? "GET",
+      path: String(path).replace("/api/", ""),
+      employee: new Headers(init?.headers).get("Authorization")!.replace("Bearer ", ""),
+    };
+    requests.push(`${request.employee} ${request.method === "GET" ? "" : `${request.method} `}${request.path}`);
     return reply(request);
   };
 });
 
-const start = () => startColumns({ id: "q", question: "Who?" }, (now) => (shown = now));
+function start() {
+  shown = whenOpened(RECRUITER);
+  return startColumns(RECRUITER, (now) => (shown = now));
+}
+async function startLoaded() {
+  const columns = start();
+  columns.show(RECRUITER.opens_with);
+  await settled();
+  requests = [];
+  return columns;
+}
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
-/** From now on the replies wait until they are sent. */
-function hold() {
+/** From now on the replies that match wait until they are sent. The server has done its part before that. */
+function hold(which: (request: Request) => boolean = () => true) {
   const sends: (() => void)[] = [];
-  reply = (request) => new Promise((resolve) => sends.push(() => resolve(usual(request))));
+  reply = (request) => {
+    const answered = usual(request);
+    return which(request) ? new Promise((resolve) => sends.push(() => resolve(answered))) : answered;
+  };
   return () => sends.splice(0).forEach((send) => send());
+}
+const isChange = ({ path }: Request) => path.endsWith("/access");
+/** The answer in a column, or the words that stand in its place. */
+function textOf(role: MemberRole): string | null {
+  const column = shown.columns[role];
+  if (column?.state === "failed") return `failed: ${column.message}`;
+  if (column?.state !== "ready") return column?.state ?? null;
+  if (column.asking !== "no") return column.asking === "waiting" ? "asking live" : `not answered: ${column.asking.message}`;
+  return column.answer?.text ?? "no saved answer";
 }
 
 test("another choice while the page loads loads only the employee who is new", async () => {
@@ -43,10 +102,10 @@ test("another choice while the page loads loads only the employee who is new", a
   requests = [];
   columns.show(["finance", "sales"]);
   await settled();
-  assert.deepEqual(requests, ["sales readable-documents", "sales starter-answers/q"]);
+  assert.deepEqual(requests, ["sales readable-documents", "sales starter-answers/recruiter"]);
   send();
   await settled();
-  assert.deepEqual(Object.values(shown).map(({ state }) => state), ["ready", "ready", "ready"]);
+  assert.deepEqual(Object.values(shown.columns).map(({ state }) => state), ["ready", "ready", "ready"]);
   // Choosing someone again asks nothing.
   requests = [];
   columns.show(["engineer", "finance"]);
@@ -63,36 +122,258 @@ test("a late reply does not replace the answer that was asked live", async () =>
   await settled();
   sendFirst();
   await settled();
-  reply = () => answer("Live.");
+  reply = usual;
   await columns.askLive("finance");
   sendLate();
   await settled();
-  const { finance } = shown;
-  assert.equal(finance?.state === "ready" && finance.answer?.text, "Live.");
+  assert.equal(textOf("finance"), "Live for finance.");
 });
 
 test("after a failure one can try again", async () => {
   const columns = start();
-  reply = () => Response.json({ error: "Busy." }, { status: 503 });
+  reply = busy;
   columns.show(["finance", "engineer"]);
   await settled();
-  assert.deepEqual(shown.finance, { state: "failed", message: "Busy." });
+  assert.deepEqual(shown.columns.finance, { state: "failed", message: BUSY });
   reply = usual;
   columns.tryAgain(["finance", "engineer"]);
-  assert.deepEqual(shown.finance, { state: "loading" });
+  assert.deepEqual(shown.columns.finance, { state: "loading" });
   await settled();
   // What failed for the one, as the cast does, mostly failed for the other too.
-  assert.deepEqual([shown.finance?.state, shown.engineer?.state], ["ready", "ready"]);
+  assert.deepEqual([shown.columns.finance?.state, shown.columns.engineer?.state], ["ready", "ready"]);
 });
 
 test("trying again leaves the other column alone when it is loaded", async () => {
   const columns = start();
-  reply = (request) =>
-    request.employee === "finance" ? Response.json({ error: "Busy." }, { status: 503 }) : usual(request);
+  reply = (request) => (request.employee === "finance" ? busy() : usual(request));
   columns.show(["finance", "engineer"]);
   await settled();
   requests = [];
   columns.tryAgain(["finance", "engineer"]);
   await settled();
-  assert.deepEqual(requests, ["finance readable-documents", "finance starter-answers/q"]);
+  assert.deepEqual(requests, ["finance readable-documents", "finance starter-answers/recruiter"]);
+});
+
+test("the button takes the first cited document away and asks again by itself", async () => {
+  const columns = await startLoaded();
+  const pressed: Promise<void>[] = [];
+  const button = () => (
+    <TakeAway
+      cast={[{ role: "finance", name: "Laura Bennett", title: "" }]}
+      pair={["finance", "engineer"]}
+      opened={shown}
+      onTakeAway={(role) => pressed.push(columns.takeAway(role))}
+      onGiveBack={(role) => pressed.push(columns.giveBack(role))}
+    />
+  );
+  assert.ok(press(button(), "Take away Laura’s access"));
+  assert.ok(press(button(), "Asking again…"));
+  await Promise.all(pressed);
+  assert.deepEqual(requests, [
+    "finance DELETE documents/email/access",
+    "finance readable-documents",
+    "finance starter-answers/recruiter",
+  ]);
+  assert.equal(textOf("finance"), "Not found.");
+  assert.ok(press(button(), "Give Laura access back"));
+  await Promise.all(pressed);
+  assert.equal(textOf("finance"), "recruiter for finance.");
+});
+
+test("taking access away on a starter question never asks a model", async () => {
+  const columns = await startLoaded();
+  await columns.takeAway("finance");
+  assert.ok(requests.length > 0 && !requests.some((one) => one.endsWith(" ask")));
+  assert.deepEqual([textOf("finance"), textOf("engineer")], ["Not found.", "recruiter for engineer."]);
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
+});
+
+test("the old answer stays until the new one is there", async () => {
+  const columns = await startLoaded();
+  let send = hold(isChange);
+  const pressed = columns.takeAway("finance");
+  await settled();
+  assert.deepEqual([textOf("finance"), accessOf(shown, "finance").press], ["recruiter for finance.", "taking"]);
+  const sendChange = send;
+  send = hold();
+  sendChange();
+  await settled();
+  assert.deepEqual([textOf("finance"), accessOf(shown, "finance").press], ["recruiter for finance.", "taken"]);
+  send();
+  await pressed;
+  assert.equal(textOf("finance"), "Not found.");
+});
+
+test("without a saved answer the button asks live", async () => {
+  takenAway = ["finance page"];
+  const columns = start();
+  columns.show(["finance", "engineer"]);
+  await settled();
+  // Opening the page never does it.
+  assert.equal(textOf("finance"), "no saved answer");
+  await columns.askLive("finance");
+  requests = [];
+  const send = hold(({ path }) => path === "ask");
+  const pressed = columns.takeAway("finance");
+  await settled();
+  assert.deepEqual([textOf("finance"), accessOf(shown, "finance").press], ["asking live", "taken"]);
+  send();
+  await pressed;
+  assert.deepEqual([textOf("finance"), accessOf(shown, "finance").press], ["Live for finance.", "none"]);
+});
+
+test("giving access back restores all that was taken from this employee", async () => {
+  takenAway = ["finance email", "finance page", "engineer email"];
+  const columns = await startLoaded();
+  await columns.giveBack("finance");
+  assert.deepEqual(takenAway, ["engineer email"]);
+  assert.equal(textOf("finance"), "recruiter for finance.");
+  assert.ok(!requests.includes("finance POST ask"));
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: "none" });
+});
+
+test("pressed twice, it is taken away once", async () => {
+  const columns = await startLoaded();
+  await Promise.all([columns.takeAway("finance"), columns.takeAway("finance"), columns.giveBack("finance")]);
+  assert.deepEqual(requests.filter((one) => one.includes("documents/")), ["finance DELETE documents/email/access"]);
+});
+
+test("what another tab took away already is what was wanted", async () => {
+  const columns = await startLoaded();
+  takenAway = ["finance email"];
+  await columns.takeAway("finance");
+  assert.equal(textOf("finance"), "Not found.");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
+});
+
+test("when the reply to the removal is lost, the page shows what is true", async () => {
+  const columns = await startLoaded();
+  const lost = () => Promise.reject(new TypeError("no network"));
+  reply = (request) => {
+    const answered = usual(request);
+    return isChange(request) ? lost() : answered;
+  };
+  await columns.takeAway("finance");
+  assert.equal(textOf("finance"), "Not found.");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
+  // This time the request itself was lost.
+  takenAway = [];
+  reply = (request) => (isChange(request) ? lost() : usual(request));
+  const again = await startLoaded();
+  await again.takeAway("finance");
+  assert.equal(textOf("finance"), "recruiter for finance.");
+  const stopped = "The site can't be reached. Nothing has changed.";
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: { stopped } });
+  // And this time nobody knows.
+  reply = lost;
+  await again.takeAway("finance");
+  assert.equal(textOf("finance"), "recruiter for finance.");
+  assert.deepEqual(accessOf(shown, "finance").press, { stopped: "The site can't be reached." });
+});
+
+test("a removal that failed changes nothing and says so, and the next press starts again", async () => {
+  const columns = await startLoaded();
+  reply = busy;
+  await columns.takeAway("finance");
+  assert.equal(textOf("finance"), "recruiter for finance.");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: { stopped: `${BUSY} Nothing has changed.` } });
+  reply = usual;
+  await columns.takeAway("finance");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
+});
+
+test("when only one of two could be given back, the page knows which one is still gone", async () => {
+  takenAway = ["finance email", "finance page"];
+  const columns = await startLoaded();
+  reply = (request) => (request.path === "documents/page/access" ? busy() : usual(request));
+  await columns.giveBack("finance");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["page"], press: { stopped: BUSY } });
+  // Nobody pays for an answer that the next press replaces.
+  assert.ok(!requests.includes("finance POST ask"));
+});
+
+test("removed but not answered, it can still be given back, and trying again only loads", async () => {
+  const columns = await startLoaded();
+  reply = (request) => (isChange(request) ? usual(request) : busy());
+  await columns.takeAway("finance");
+  assert.equal(textOf("finance"), `failed: ${BUSY}`);
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
+  reply = usual;
+  requests = [];
+  columns.tryAgain(["finance", "engineer"]);
+  await settled();
+  assert.deepEqual(requests, ["finance readable-documents", "finance starter-answers/recruiter"]);
+  assert.equal(textOf("finance"), "Not found.");
+});
+
+test("giving back waits for an answer that is being written", async () => {
+  takenAway = ["finance page"];
+  const columns = await startLoaded();
+  const send = hold(({ path }) => path === "ask");
+  const asked = columns.askLive("finance");
+  await settled();
+  await columns.giveBack("finance");
+  assert.deepEqual(requests, ["finance POST ask"]);
+  send();
+  await asked;
+  await columns.giveBack("finance");
+  assert.equal(textOf("finance"), "recruiter for finance.");
+});
+
+test("another starter question opens with its own two employees", async () => {
+  const columns = await startLoaded();
+  columns.open(COMPARISON);
+  assert.equal(shown.starter.question, "What does it compare?");
+  assert.deepEqual(Object.keys(shown.columns), ["sales", "finance"]);
+  await settled();
+  assert.deepEqual([textOf("sales"), textOf("finance")], ["comparison for sales.", "comparison for finance."]);
+});
+
+test("a late reply to a question that was left does not get into the one that is open", async () => {
+  const columns = start();
+  const sendOld = hold();
+  columns.show(["finance", "engineer"]);
+  await settled();
+  columns.open(COMPARISON);
+  await settled();
+  // The same question again is another opening of it.
+  reply = usual;
+  columns.open(RECRUITER);
+  await settled();
+  await columns.askLive("finance");
+  sendOld();
+  await settled();
+  assert.deepEqual([textOf("finance"), textOf("engineer")], ["Live for finance.", "recruiter for engineer."]);
+  assert.deepEqual(Object.keys(shown.columns), ["finance", "engineer"]);
+
+  const sendLive = hold(({ path }) => path === "ask");
+  const asked = columns.askLive("engineer");
+  await settled();
+  columns.open(COMPARISON);
+  await settled();
+  sendLive();
+  await asked;
+  assert.deepEqual(Object.keys(shown.columns), ["sales", "finance"]);
+});
+
+test("a question that is opened during a removal is read after it", async () => {
+  const columns = await startLoaded();
+  // This one reaches the server late.
+  let arrive = () => {};
+  reply = (request) =>
+    isChange(request) ? new Promise((resolve) => (arrive = () => resolve(usual(request)))) : usual(request);
+  const pressed = columns.takeAway("finance");
+  await settled();
+  columns.open(COMPARISON);
+  await settled();
+  assert.deepEqual([textOf("sales"), textOf("finance")], ["comparison for sales.", "loading"]);
+  arrive();
+  await pressed;
+  await settled();
+  assert.equal(textOf("finance"), "Not found.");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
+  // And the button works for this question.
+  reply = usual;
+  await columns.giveBack("finance");
+  assert.equal(textOf("finance"), "comparison for finance.");
 });

@@ -13,6 +13,19 @@ export const SOURCE_NAMES: Record<Source, string> = {
   slack: "Chat",
 };
 
+/** One of its documents, in the middle of a sentence. */
+export const THE_DOCUMENT: Record<Source, string> = {
+  confluence: "the Confluence page",
+  fireflies: "the meeting notes",
+  github: "the GitHub entry",
+  gmail: "the email",
+  google_drive: "the Google Drive file",
+  hubspot: "the HubSpot record",
+  jira: "the Jira ticket",
+  linear: "the Linear ticket",
+  slack: "the chat",
+};
+
 // The word before a citation, one or more like [D2] or [D2, D5], and the punctuation after them.
 const CITED = /(\S{0,30}?)((?: ?\[D\d+(?:[,; ]+D\d+)*\])+)([.,;:!?)]*)/g;
 // The space in "+1 (415)" or "2/23 14:30".
@@ -64,10 +77,11 @@ export function AnswerText({
     );
   }
   parts.push(inOnePiece(text.slice(end)));
-  if (end === 0) return <p className="answer-text">{parts}</p>;
+  const className = text.includes("\n") ? "answer-text of-parts" : "answer-text";
+  if (end === 0) return <p className={className}>{parts}</p>;
   // Up to the first citation: what the gold light says.
   return (
-    <p className="answer-text">
+    <p className={className}>
       <span className="first-statement">{parts.slice(0, 2)}</span>
       {parts.slice(2)}
     </p>

@@ -3,34 +3,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type CastMember, type Citation, listCast, type MemberRole } from "./api";
-import { type Column, type Columns, startColumns } from "./columns";
+import { type Column, type StarterQuestion, startColumns, whenOpened } from "./columns";
 import { type Conversations, type Pair, startConversations } from "./conversations";
 import { OpenedDocument } from "./opened-document";
 import { Opening } from "./opening";
+import { OtherQuestions } from "./other-questions";
 import { OwnQuestion } from "./own-question";
+import { Panel } from "./panel";
 import { type Cloud, type Sea, startSea } from "./sea";
 import starterQuestions from "./starter-questions.json";
+import { TakeAway } from "./take-away";
 
-const { id: QUESTION_ID, question: QUESTION, opens_with } = starterQuestions[0]!;
-const OPENS_WITH = opens_with as Pair;
+const STARTER_QUESTIONS = starterQuestions as StarterQuestion[];
+const FIRST = STARTER_QUESTIONS[0]!;
 
 /** The whole page: what is known about each employee, what was asked, and the water around it. */
 export function Home() {
   const [cast, setCast] = useState<CastMember[] | null>(null);
   // Who the two employees are is kept with what they were asked, so that another choice always starts new conversations.
-  const [conversations, setConversations] = useState<Conversations>({ pair: OPENS_WITH, asked: [] });
-  const [own] = useState(() => startConversations(OPENS_WITH, setConversations));
+  const [conversations, setConversations] = useState<Conversations>({ pair: FIRST.opens_with, asked: [] });
+  const [own] = useState(() => startConversations(FIRST.opens_with, setConversations));
   const { pair } = conversations;
-  const [columns, setColumns] = useState<Columns>({});
-  const [opening] = useState(() => startColumns({ id: QUESTION_ID, question: QUESTION }, setColumns));
-  const [document, setDocument] = useState<{ role: MemberRole; cited: Citation } | null>(null);
+  const [opened, setOpened] = useState(() => whenOpened(FIRST));
+  const [opening] = useState(() => startColumns(FIRST, setOpened));
+  const { starter, columns } = opened;
+  const [panel, setPanel] = useState<{ role: MemberRole; cited: Citation } | "questions" | null>(null);
 
   // Without the cast nobody can sign in either, so its failure is shown where the answer would be.
   const loadCast = useCallback(() => void listCast().then(setCast, () => {}), []);
 
   useEffect(() => {
     loadCast();
-    opening.show(OPENS_WITH);
+    opening.show(FIRST.opens_with);
   }, [loadCast, opening]);
 
   function choose(chosen: Pair) {
@@ -41,6 +45,14 @@ export function Home() {
   function retry() {
     loadCast();
     opening.tryAgain(pair);
+  }
+
+  function openQuestion(chosen: StarterQuestion) {
+    opening.open(chosen);
+    // The same two employees keep their conversations.
+    if (chosen.opens_with.some((role, index) => role !== pair[index])) own.choose(chosen.opens_with);
+    // After a long answer the visitor is far below the question.
+    start.current?.scrollIntoView();
   }
 
   const isAnswered = (role: MemberRole) => {
@@ -84,8 +96,8 @@ export function Home() {
 
   // Also after a change that only moved the lamps, so that still pictures are drawn again.
   useEffect(() => {
-    sea.current?.show([cloudOf(columns[pair[0]]), cloudOf(columns[pair[1]])]);
-  }, [columns, pair, cast, water]);
+    sea.current?.show([cloudOf(opened.columns[pair[0]]), cloudOf(opened.columns[pair[1]])]);
+  }, [opened, pair, cast, water]);
 
   return (
     <div className="page" data-water={water}>
@@ -128,7 +140,7 @@ export function Home() {
           >
             <canvas ref={picture} className="picture" aria-hidden="true" />
             <Opening
-              question={QUESTION}
+              question={starter.question}
               cast={cast ?? []}
               pair={pair}
               columns={columns}
@@ -137,8 +149,21 @@ export function Home() {
               onChoose={choose}
               onRetry={retry}
               onAsk={opening.askLive}
-              onOpen={(role, cited) => setDocument({ role, cited })}
-            />
+              onOpen={(role, cited) => setPanel({ role, cited })}
+            >
+              <TakeAway
+                cast={cast ?? []}
+                pair={pair}
+                opened={opened}
+                onTakeAway={opening.takeAway}
+                onGiveBack={opening.giveBack}
+              />
+              <p className="others">
+                <button type="button" className="link" onClick={() => setPanel("questions")}>
+                  Another question
+                </button>
+              </p>
+            </Opening>
           </section>
         </div>
         <OwnQuestion
@@ -148,10 +173,15 @@ export function Home() {
           onAsk={own.ask}
           onAskAgain={own.askAgain}
           onStartAnew={own.startAnew}
-          onOpen={(role, cited) => setDocument({ role, cited })}
+          onOpen={(role, cited) => setPanel({ role, cited })}
         />
       </main>
-      {document && <OpenedDocument {...document} onClose={() => setDocument(null)} />}
+      {panel === "questions" && (
+        <Panel title="Another question" onClose={() => setPanel(null)}>
+          <OtherQuestions questions={STARTER_QUESTIONS} shownId={starter.id} cast={cast ?? []} onChoose={openQuestion} />
+        </Panel>
+      )}
+      {panel && panel !== "questions" && <OpenedDocument {...panel} onClose={() => setPanel(null)} />}
     </div>
   );
 }
