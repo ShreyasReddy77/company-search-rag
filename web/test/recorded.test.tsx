@@ -92,6 +92,8 @@ test("what is taken away now stands first, and each can be given back", () => {
   assert.deepEqual(gave, ["email to finance"]);
   const failed: Opened = { ...OPENED, access: { sales: { takenAway: ["page"], press: { stopped: "Busy." } } } };
   assert.equal(read(now, failed, "sales")[1], "Busy.");
+  // Once the last one is given back.
+  assert.match(read({ entries: [], takenAway: [] }, OPENED, "sales")[1]!, /^Nothing\./);
 });
 
 test("loading, a failure and an empty list have their own words", () => {
@@ -99,7 +101,7 @@ test("loading, a failure and an empty list have their own words", () => {
   assert.deepEqual(read(new ApiError("Busy.", 503, true)), ["Busy.", "Try again"]);
   assert.deepEqual(read({ entries: [], takenAway: [] }), [
     "Taken away now",
-    "Nothing. Everyone can read what they could read at your first visit.",
+    "Nothing. Nobody’s access is taken away.",
     "Everything done, newest first",
     "Nothing yet. Open a document, ask a question or take access away.",
   ]);

@@ -30,7 +30,7 @@ Groups, run side by side: `uv run pytest -q tests/test_starter_answers.py`, `uv 
 | 1 | One button removes and asks again; new answer in the old place | Web, with a fake `fetch`: `the button takes the first cited document away and asks again by itself`: DELETE, then both loads, nothing else pressed. `the old answer stays until the new one is there` |
 | 2 | Starter questions from saved answers | Exists: `test_a_starter_answer_is_shown_only_while_every_used_document_is_readable`. New: `test_a_starter_answer_says_whether_it_is_the_one_after_a_removal`. Web: `taking access away on a starter question never asks a model`: 0 `/ask` requests. `without a saved answer the button asks live` |
 | 3 | Give it back | Web: `giving access back restores all that was taken from this employee`. `after a reload the button still offers to give access back`. API: `test_readable_documents_lists_what_this_visitor_took_away` (own employee, own visitor; not after a deletion; with both locks, lock 1 alone, lock 2 alone) |
-| 4 | Small links | Web: `another starter question opens with its own two employees`. Sizes: browser list below |
+| 4 | Small links | Web: `another starter question opens with its own two employees`, `the other starter questions stand openly on the page, between the one that is answered and the question box`. Sizes: browser list below |
 | 5 | From an opened document: remove, restore, delete; old answers go | Web: `a document can be taken away, given back and deleted where it is opened`; `deleting asks once more`; `after a change the old answers are read again`. API side exists (`test_removal_restore_and_deletion_apply_on_the_next_request`, tests of #9) |
 | 6 | Planted email opened and seen to fail | Web: `the planted email says what it is`. The saved answer is read by hand (V6) |
 | 7 | Audit list | Web: `the audit list names the employee, the action and the document`. API: `test_audit_log_records_every_action_and_field` gets `employee_name` |
@@ -89,7 +89,8 @@ The example in the text box is the Orion question today. It becomes "Which heade
 | `conversations.ts` | New `readAgain()`: reads both conversations and replaces the answers, matched from the last question backwards by their text (asked again = twice on the server). Waits for a question that is under way |
 | `take-away.tsx` (new) | The button and its states |
 | `panel.tsx` (new, out of `opened-document.tsx`) | The `<dialog>`, now also for the three lists below |
-| `behind.tsx`, `recorded.tsx`, `other-questions.tsx` (new) | One list each |
+| `behind.tsx`, `recorded.tsx` (new) | One panel each |
+| `other-questions.tsx` (new) | "Try one of these", on the page itself |
 | `starter-questions.json` | Four more; each with `opens_with` |
 
 `sea.ts` and the shaders stay: when the number of lights or the gold light changes, the cloud gathers anew already.
@@ -106,8 +107,8 @@ DESKTOP 1440 x 900                                              PHONE 360 x 640
 |   Email: Intro: Priya Rao                                |   | Connor: I couldn't ... |
 |          (  Take away Laura's access  )  582 x 93        |   |( Take away Laura's    )|
 |   to the email "Intro: Priya Rao ...", and ask again     |   |(  access     336 x 59 )|
-|  Behind the answer (demo only)  Another question         |   | to the email ...       |
-|  What was recorded                                       |   | Behind ...  Another ...|
+|  Behind the answer (demo only)  What was recorded        |   | to the email ...       |
+|                                                          |   | Behind ...  What was ..|
 +----------------------------------------------------------+   +------------------------+
 ```
 
@@ -131,7 +132,8 @@ It is always the same button element, so the focus stays on it. **Whose access?*
 - **Behind the answer (demo only):** three steps in words, then the lists per employee. "1. Two searches, by words and by meaning, looked only at the 907 documents that Laura may read. 2. A second model put the best finds in
   order. 3. These 7 documents went to the model that answers", each with its two places and a mark if cited. Then "Held back from Laura: found by the same search without access rules. Saved in advance, only for
   the questions we prepared." For own questions the link stands under each question, without that last part.
-- **Another question:** the five starter questions. If the two employees change, own conversations start anew, as with every other choice of employees.
+- **Try one of these** (his idea and his yes, 28 Dec; it replaces the link "Another question" and its panel): the four starter questions that are not on the page stand openly as short lines right above "Ask your own question", because
+  a new visitor doesn't know what to ask. Their answers are saved, so they are free. A press opens the question at the top. If the two employees change, own conversations start anew, as with every other choice of employees.
 - **What was recorded:** first what is taken away now, each with "Give back". Then the audit list: time, employee, action in words, document, outcome. The page knows the titles it has shown; for others the ID
   stands there. A question shows how many documents its answer used.
 - **An opened document** gets "Take away Laura's access" / "Give access back" and "Delete for everyone". Deleting asks once more: "Nobody can bring it back until your 24 hours are over."
@@ -150,6 +152,7 @@ It is always the same button element, so the focus stays on it. **Whose access?*
 | Follow-ups | An answer that came after one with this document goes too (C22). Given back, all return |
 | Giving back while a question is under way | The button waits for the opening question. For own ones the API checks again before it saves, and the page reads again when the reply is there |
 | Deleted, then "give back" | Never offered: `taken_away` leaves deleted ones out |
+| The old answers can't be read again | They stay, with "Access has changed, so the answers below may be out of date." and "Read them again" |
 | Reload | The removal is still there: 906 documents, the answer after it, "Give Laura access back". Own questions are gone from the page, as today |
 | After 24 hours | A new visitor with nothing taken away. A page left open: the next press works in the new sandbox; old conversations say "Conversation not found." |
 

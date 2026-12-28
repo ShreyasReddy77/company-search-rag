@@ -107,7 +107,14 @@ export function DocumentActions({
   onDeletion: (next: Deletion) => void;
   onDelete: () => void;
 }) {
-  if (deletion === "done") return <p role="status">Deleted for everyone, until your 24 hours are over.</p>;
+  if (deletion === "done") {
+    // In the same element as the buttons, which has the focus.
+    return (
+      <div className="document-actions">
+        <p role="status">Deleted for everyone, until your 24 hours are over.</p>
+      </div>
+    );
+  }
   if (deletion === "asked") {
     return (
       <div className="document-actions">

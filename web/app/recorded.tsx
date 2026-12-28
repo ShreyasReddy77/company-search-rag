@@ -106,8 +106,8 @@ export function RecordedLists({
       <section>
         <h3>Taken away now</h3>
         <p role="status">
-          {gaveBackTo && lineOf(accessOf(opened, gaveBackTo).press, firstNameOf(cast, gaveBackTo)!)}
-          {!gaveBackTo && takenAway.length === 0 && "Nothing. Everyone can read what they could read at your first visit."}
+          {(gaveBackTo && lineOf(accessOf(opened, gaveBackTo).press, firstNameOf(cast, gaveBackTo)!)) ??
+            (takenAway.length === 0 && "Nothing. Nobody’s access is taken away.")}
         </p>
         <ul>
           {takenAway.map(({ role, documentId }) => (
