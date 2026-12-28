@@ -306,8 +306,14 @@ def make(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[], Path]:
-    """Makes the starter answers of the tiny company, to the first two questions of the page. The model finds the answer in the handbook, if it is given it."""
-    two_questions = json.loads(starter_answers.QUESTIONS_FILE.read_text(encoding="utf-8"))[:2]
+    """Makes the starter answers of the tiny company, to two questions of the page. The model finds the answer in the handbook, if it is given it."""
+    page = json.loads(starter_answers.QUESTIONS_FILE.read_text(encoding="utf-8"))
+    # In words of their own: a word of the page could be in a title of the tiny company, as "share" is in "shared_page".
+    words = [
+        "What phone number did the recruiter give for the frontend candidate?",
+        "How did we decide to split the GPU commitment?",
+    ]
+    two_questions = [{**one, "question": question} for one, question in zip(page, words, strict=False)]
     (tmp_path / "questions.json").write_text(json.dumps(two_questions), encoding="utf-8")
     monkeypatch.setattr(starter_answers, "QUESTIONS_FILE", tmp_path / "questions.json")
     fill_passages(owner)
