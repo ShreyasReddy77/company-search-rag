@@ -20,6 +20,9 @@ const SPACE_IN_A_NUMBER = /(?<=[\d)]) (?=[\d(])/g;
 
 const inOnePiece = (text: string) => text.replace(SPACE_IN_A_NUMBER, "\u00a0");
 
+// The model writes [D1][D1][D1] when three parts of one document say it.
+const onceInARow = (names: string[]) => names.filter((name, place) => name !== names[place - 1]);
+
 /** The answer as plain text. The name of a cited document becomes a button that opens it; nothing else is ever more than text. */
 export function AnswerText({
   text,
@@ -41,7 +44,7 @@ export function AnswerText({
     parts.push(
       <span key={found.index} className="together">
         {word}
-        {(names.match(/D\d+/g) ?? []).map((name, place) => {
+        {onceInARow(names.match(/D\d+/g) ?? []).map((name, place) => {
           const cited = byName.get(name);
           if (!cited) return ` [${name}]`;
           return (

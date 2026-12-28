@@ -50,6 +50,10 @@ test("a citation opens its document, also when one bracket holds two", () => {
   assert.equal(words(text), "Twenty-five days23. Ten of them in summer32.");
 });
 
+test("the same citation several times in a row is shown once, and again after another one or later in the text", () => {
+  assert.equal(words("Lowest price [D2][D2] [D2]. Late [D2, D2, D3, D2]. High [D2]."), "Lowest price2. Late232. High2.");
+});
+
 test("a name without a citation stays text", () => {
   assert.equal(words("Seen on [D7]. The D2 model."), "Seen on [D7]. The D2 model.");
   assert.doesNotMatch(html("Seen on [D7]. The D2 model."), /<button/);

@@ -31,7 +31,7 @@ test("the usage notice stands under the question box", () => {
 });
 
 test("the question box is empty, holds at most 500 characters and asks nothing yet", () => {
-  assert.match(html, /<textarea[^>]*maxLength="500"[^>]*placeholder="For example: [^"]*"[^>]*><\/textarea>/);
+  assert.match(html, /<textarea[^>]*maxLength="500"[^>]*placeholder="For example: Which header value caused the 401 errors in staging\?"[^>]*><\/textarea>/);
   assert.match(html, /<button[^>]*aria-disabled="true"[^>]*>Ask both<\/button>/);
   assert.doesNotMatch(html, /Question 1|New conversation/);
 });

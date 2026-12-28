@@ -6,8 +6,8 @@ import { ReplyShown } from "./reply";
 
 // As in api.py.
 const LONGEST_QUESTION = 500;
-// A practice question of the benchmark. Connor O'Brien may read its documents, Laura Bennett may not.
-const EXAMPLE = "For example: How many weekly status updates marked Project Orion as “At Risk”?";
+// A practice question of the benchmark that is no starter question: nobody should pay for an answer that is saved.
+const EXAMPLE = "For example: Which header value caused the 401 errors in staging?";
 
 type Actions = {
   /** For each of the two, whether the answer to the opening question is on the page. */
