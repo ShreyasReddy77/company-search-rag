@@ -111,7 +111,7 @@ DESKTOP 1440 x 900                                              PHONE 360 x 640
 +----------------------------------------------------------+   +------------------------+
 ```
 
-Foam on the dark water, in the serif of the headings: 43 px on desktop, 26 px on the phone, where it is as wide as the screen. It is `position: sticky` at the lower edge at both sizes, because the longest saved answer (planted email)
+Foam on the dark water, in the serif of the headings. The maintainer found the first size (582 x 93 and 336 x 59, as drawn above) too big: since 28 Dec it is 28 px in type, 377 x 60 on desktop, and 21.6 px, 291 x 47 on the phone. It is `position: sticky` at the lower edge at both sizes, because the longest saved answer (planted email)
 is taller than the screen (tried on the phone only). The links under it are at most 16 px and only underlined. Tried in the running page: `trial-23/shots/sheet-1440.png`, `sheet-360.png`.
 
 | State | Button | Small line under it (`role="status"`) | The column |

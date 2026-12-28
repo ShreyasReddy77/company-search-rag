@@ -356,7 +356,7 @@ option {
   background: var(--foam);
   border-radius: 999px;
   color: var(--panel);
-  font: 400 clamp(1.7rem, 3vw, 2.7rem) / 1.1 var(--serif), serif;
+  font: 400 1.75rem / 1.1 var(--serif), serif;
   max-width: 100%;
   padding: 0.5em 1.25em 0.56em;
 }
@@ -778,9 +778,7 @@ dialog:has(.panel:focus-visible) {
   }
 
   .take button {
-    font-size: 1.62rem;
-    padding: 0.55em 0.4em 0.62em;
-    width: 100%;
+    font-size: 1.35rem;
   }
 
   .take p {
