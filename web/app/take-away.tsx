@@ -21,7 +21,7 @@ export function TakeAway({
   onGiveBack: (role: MemberRole) => void;
 }) {
   const offer = offerOf(opened, pair);
-  const name = offer && cast.find(({ role }) => role === offer.role)?.name.split(" ")[0];
+  const name = offer && firstNameOf(cast, offer.role);
   if (!offer || !name) {
     // Otherwise what stands in the columns says more.
     const isCertain = pair.every((role) => {
@@ -62,6 +62,10 @@ export function TakeAway({
   );
 }
 
+/** Undefined as long as the cast is not there. */
+export const firstNameOf = (cast: CastMember[], role: MemberRole): string | undefined =>
+  cast.find((one) => one.role === role)?.name.split(" ")[0];
+
 /** Whose access, and which way. Null when no answer cites a document, and until both employees are loaded. */
 function offerOf(opened: Opened, pair: Pair): Offer | null {
   const hasLost = (role: MemberRole) => accessOf(opened, role).takenAway.length > 0;
@@ -87,7 +91,8 @@ function citationsOf({ columns }: Opened, role: MemberRole): Citation[] {
   return (column?.state === "ready" && column.answer?.citations) || [];
 }
 
-function lineOf(press: Press, name: string): string | null {
+/** How far a change of access is, or what stopped it. */
+export function lineOf(press: Press, name: string): string | null {
   if (typeof press === "object") return press.stopped;
   return {
     none: null,

@@ -2,6 +2,9 @@ import { AnswerText, SOURCE_NAMES } from "./answer-text";
 import type { Citation } from "./api";
 import { isAnswer, type Reply } from "./conversations";
 
+// As in caps.py.
+const ANSWERS_A_DAY = 10;
+
 /** What one employee got for a question: the answer with its sources, or why there is none and what helps. */
 export function ReplyShown({
   reply,
@@ -38,6 +41,12 @@ export function ReplyShown({
               </li>
             ))}
           </ul>
+        )}
+        {reply.canAskAgain && onAskAgain && (
+          <>
+            <p>Uses one of your {ANSWERS_A_DAY} answers for today.</p>
+            <Action words="Ask again" onAction={onAskAgain} />
+          </>
         )}
       </>
     );
@@ -76,19 +85,22 @@ export function Problem({
   );
 }
 
-/** A button that goes away when it is pressed. What is around it gets the focus, so that the keyboard goes on from there and not from
- * the top of the page. */
+/** For when a button that has the focus goes away: the keyboard goes on from this part of the page and not from its top. */
+export function handFocusTo(around: HTMLElement) {
+  // Only until the focus goes on: otherwise a click on the text would put it there, too.
+  around.tabIndex = -1;
+  around.addEventListener("blur", () => around.removeAttribute("tabindex"), { once: true });
+  around.focus({ preventScroll: true });
+}
+
+/** A button that goes away when it is pressed. What is around it gets the focus. */
 export function Action({ words, onAction }: { words: string; onAction?: () => void }) {
   return (
     <button
       type="button"
       className="action"
       onClick={(event) => {
-        const around = event.currentTarget.parentElement!;
-        // Only until the focus goes on: otherwise a click on the text would put it there, too.
-        around.tabIndex = -1;
-        around.addEventListener("blur", () => around.removeAttribute("tabindex"), { once: true });
-        around.focus({ preventScroll: true });
+        handFocusTo(event.currentTarget.parentElement!);
         onAction?.();
       }}
     >

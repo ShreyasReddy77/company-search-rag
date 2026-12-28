@@ -13,7 +13,21 @@ export type Source =
   | "linear"
   | "slack";
 export type Citation = { name: string; document_id: string; title: string; source: Source };
-export type Answer = { question: string; outcome: "answered" | "not_found"; text: string; citations: Citation[] };
+/** What the demo-only panel "Behind the answer" shows. */
+export type Behind = {
+  /** What the model that answers was given. Null as a place: not found by that search. */
+  given: (Citation & { by_words: number | null; by_meaning: number | null })[];
+  /** Null when nobody saved it in advance. */
+  held_back: { title: string; source: Source }[] | null;
+};
+export type Answer = {
+  question: string;
+  outcome: "answered" | "not_found";
+  text: string;
+  citations: Citation[];
+  /** Missing after a conversation is read again: it is not saved. */
+  behind?: Behind;
+};
 export type StarterAnswer = Answer & {
   /** Whether it was saved for an employee whose access to a document was taken away. */
   after_removal: boolean;
@@ -24,6 +38,15 @@ export type ReadableDocuments = {
   taken_away: string[];
 };
 export type OpenedDocument = { id: string; source: Source; title: string; content: string };
+export type AuditEntry = {
+  at: string;
+  request_id: string;
+  employee_id: string;
+  employee_name: string;
+  action: "open" | "remove" | "restore" | "delete" | "ask";
+  document_ids: string[];
+  outcome: "done" | "not_found" | "no_answer";
+};
 
 // The API gives 10 seconds when a model or the database is busy, up to 10 minutes after too many sign-ins, and the hours until
 // midnight when a cap is reached.
@@ -128,5 +151,12 @@ export function asEmployee(role: MemberRole) {
     openDocument: (documentId: string) => signedIn<OpenedDocument>(pathOf(documentId)),
     removeAccess: (documentId: string) => signedIn<void>(`${pathOf(documentId)}/access`, { method: "DELETE" }),
     restoreAccess: (documentId: string) => signedIn<void>(`${pathOf(documentId)}/access`, { method: "PUT" }),
+    /** For every employee of this visitor, and nobody can give it back. */
+    deleteDocument: (documentId: string) => signedIn<void>(pathOf(documentId), { method: "DELETE" }),
+    /** Its questions with the answers that this employee may read now, the oldest first. */
+    conversation: (conversationId: string) =>
+      signedIn<{ conversation_id: string; questions: Answer[] }>(`/conversations/${conversationId}`),
+    /** What this visitor did as any employee, the newest first. */
+    auditLog: () => signedIn<AuditEntry[]>("/audit-log"),
   };
 }

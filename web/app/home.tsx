@@ -3,33 +3,54 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type CastMember, type Citation, listCast, type MemberRole } from "./api";
+import { BehindTheAnswer } from "./behind";
 import { type Column, type StarterQuestion, startColumns, whenOpened } from "./columns";
-import { type Conversations, type Pair, startConversations } from "./conversations";
+import { type Conversations, isAnswer, type Pair, type Reply, startConversations, whenChosen } from "./conversations";
 import { OpenedDocument } from "./opened-document";
 import { Opening } from "./opening";
 import { OtherQuestions } from "./other-questions";
 import { OwnQuestion } from "./own-question";
 import { Panel } from "./panel";
+import { Recorded } from "./recorded";
+import { handFocusTo } from "./reply";
 import { type Cloud, type Sea, startSea } from "./sea";
 import starterQuestions from "./starter-questions.json";
-import { TakeAway } from "./take-away";
+import { firstNameOf, TakeAway } from "./take-away";
 
 const STARTER_QUESTIONS = starterQuestions as StarterQuestion[];
 const FIRST = STARTER_QUESTIONS[0]!;
+
+/** What stands over the page. */
+type Over =
+  | {
+      kind: "document";
+      role: MemberRole;
+      cited: Citation;
+      /** The part of the page it was opened from. The button there can be gone with its answer when the document is closed. */
+      from: HTMLElement | null;
+    }
+  /** `place` is that of an own question, and null for the starter question. */
+  | { kind: "behind"; place: number | null }
+  | { kind: "recorded" };
 
 /** The whole page: what is known about each employee, what was asked, and the water around it. */
 export function Home() {
   const [cast, setCast] = useState<CastMember[] | null>(null);
   // Who the two employees are is kept with what they were asked, so that another choice always starts new conversations.
-  const [conversations, setConversations] = useState<Conversations>({ pair: FIRST.opens_with, asked: [] });
+  const [conversations, setConversations] = useState<Conversations>(() => whenChosen(FIRST.opens_with));
   const [own] = useState(() => startConversations(FIRST.opens_with, setConversations));
   const { pair } = conversations;
   const [{ opened, place }, setShown] = useState(() => ({ opened: whenOpened(FIRST), place: null as number | null }));
   const [opening] = useState(() =>
-    startColumns(FIRST, (now) => setShown({ opened: now, place: placeOfQuestion() })),
+    startColumns(
+      FIRST,
+      (now) => setShown({ opened: now, place: placeOfQuestion() }),
+      (roles) => void own.readAgain(roles),
+    ),
   );
   const { starter, columns } = opened;
-  const [panel, setPanel] = useState<{ role: MemberRole; cited: Citation } | "questions" | null>(null);
+  const [over, setOver] = useState<Over | null>(null);
+  const close = () => setOver(null);
 
   // Without the cast nobody can sign in either, so its failure is shown where the answer would be.
   const loadCast = useCallback(() => void listCast().then(setCast, () => {}), []);
@@ -54,6 +75,32 @@ export function Home() {
     opening.open(chosen);
     // The same two employees keep their conversations.
     if (chosen.opens_with.some((role, index) => role !== pair[index])) own.choose(chosen.opens_with);
+    // Its button is gone from the list now.
+    handFocusTo(question.current!);
+  }
+
+  function openDocument(role: MemberRole, cited: Citation) {
+    opening.remember(cited);
+    setOver({ kind: "document", role, cited, from: document.activeElement?.closest<HTMLElement>("[aria-live]") ?? null });
+  }
+
+  function closeDocument(from: HTMLElement | null) {
+    close();
+    // Not on the page: the browser had no button to give the focus back to.
+    if (from && !document.activeElement?.closest("main")) handFocusTo(from);
+  }
+
+  /** What is behind the answers to the starter question or to one of the visitor's own, for "Behind the answer". */
+  function findBehind(place: number | null) {
+    return pair.flatMap((role, index) => {
+      const column = columns[role];
+      const saved = column?.state === "ready" ? column.answer : null;
+      const reply: Reply | null | undefined = place === null ? saved : conversations.asked[place]?.replies[index];
+      if (!reply || !isAnswer(reply) || !reply.behind) return [];
+      // Access can have changed since an own question was answered.
+      const documents = place === null && column?.state === "ready" ? column.documents : null;
+      return [{ name: firstNameOf(cast ?? [], role) ?? "", behind: reply.behind, citations: reply.citations, documents }];
+    });
   }
 
   /** At the end of a long answer the visitor would not see how the new one begins. */
@@ -160,7 +207,7 @@ export function Home() {
               onChoose={choose}
               onRetry={retry}
               onAsk={opening.askLive}
-              onOpen={(role, cited) => setPanel({ role, cited })}
+              onOpen={openDocument}
             >
               <TakeAway
                 cast={cast ?? []}
@@ -175,14 +222,22 @@ export function Home() {
                   void opening.giveBack(role);
                 }}
               />
-              <p className="others">
-                <button type="button" className="link" onClick={() => setPanel("questions")}>
-                  Another question
-                </button>
+              <p className="small-links">
+                {findBehind(null).length > 0 && (
+                  <button type="button" className="link" onClick={() => setOver({ kind: "behind", place: null })}>
+                    Behind the answer (demo only)
+                  </button>
+                )}
+                {cast && (
+                  <button type="button" className="link" onClick={() => setOver({ kind: "recorded" })}>
+                    What was recorded
+                  </button>
+                )}
               </p>
             </Opening>
           </section>
         </div>
+        <OtherQuestions questions={STARTER_QUESTIONS} shownId={starter.id} onOpen={openQuestion} />
         <OwnQuestion
           cast={cast ?? []}
           conversations={conversations}
@@ -190,22 +245,37 @@ export function Home() {
           onAsk={own.ask}
           onAskAgain={own.askAgain}
           onStartAnew={own.startAnew}
-          onOpen={(role, cited) => setPanel({ role, cited })}
+          onReadAgain={() => void own.readAgain(pair)}
+          onOpen={openDocument}
+          onBehind={(place) => setOver({ kind: "behind", place })}
         />
       </main>
-      {panel === "questions" && (
-        <Panel
-          title="Another question"
-          onClose={(id) => {
-            setPanel(null);
-            const chosen = STARTER_QUESTIONS.find((one) => one.id === id);
-            if (chosen) openQuestion(chosen);
-          }}
-        >
-          <OtherQuestions questions={STARTER_QUESTIONS} shownId={starter.id} cast={cast ?? []} />
+      {over?.kind === "document" && (
+        <OpenedDocument
+          role={over.role}
+          name={firstNameOf(cast ?? [], over.role) ?? ""}
+          cited={over.cited}
+          opened={opened}
+          onChange={(isRemoval) => void opening.changeOne(over.role, over.cited.document_id, isRemoval)}
+          onDelete={() => opening.deleteForAll(over.role, over.cited.document_id)}
+          onClose={() => closeDocument(over.from)}
+        />
+      )}
+      {over?.kind === "behind" && (
+        <Panel above="Demo only" title="Behind the answer" onClose={close}>
+          <BehindTheAnswer found={findBehind(over.place)} />
         </Panel>
       )}
-      {panel && panel !== "questions" && <OpenedDocument {...panel} onClose={() => setPanel(null)} />}
+      {over?.kind === "recorded" && cast && (
+        <Panel above="Everything you did here, as any employee" title="What was recorded" onClose={close}>
+          <Recorded
+            cast={cast}
+            pair={pair}
+            opened={opened}
+            onGiveBack={(role, documentId) => opening.changeOne(role, documentId, false)}
+          />
+        </Panel>
+      )}
     </div>
   );
 }

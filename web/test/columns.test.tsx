@@ -29,7 +29,7 @@ const answer = (text: string, cited: string[], extra: object) =>
     ...extra,
   });
 
-/** As the API: every first answer cites an email and a page, and one more is saved for who has lost the email. */
+/** As the API: every first answer cites an email and a page, and one more is saved for who can't read the email any more. */
 function usual({ method, path, employee }: Request): Response {
   const taken = takenAway.filter((one) => one.startsWith(`${employee} `)).map((one) => one.split(" ")[1]!);
   const [, documentId] = path.match(/^documents\/(.*)\/access$/) ?? [];
@@ -41,10 +41,17 @@ function usual({ method, path, employee }: Request): Response {
     if (method === "DELETE") takenAway.push(change);
     return new Response(null, { status: 204 });
   }
-  if (path === "readable-documents") return Response.json({ count: 10 - taken.length, taken_away: taken });
+  if (method === "DELETE") {
+    deleted.push(path.replace("documents/", ""));
+    return new Response(null, { status: 204 });
+  }
+  const gone = [...new Set([...taken, ...deleted])];
+  if (path === "readable-documents") {
+    return Response.json({ count: 10 - gone.length, taken_away: taken.filter((one) => !deleted.includes(one)) });
+  }
   if (path === "ask") return answer(`Live for ${employee}.`, ["report"], { conversation_id: "one" });
-  if (taken.length === 0) return answer(`${path.split("/")[1]} for ${employee}.`, ["email", "page"], { after_removal: false });
-  return taken.join() === "email" ? answer("Not found.", [], { after_removal: true }) : noSavedAnswer();
+  if (gone.length === 0) return answer(`${path.split("/")[1]} for ${employee}.`, ["email", "page"], { after_removal: false });
+  return gone.join() === "email" ? answer("Not found.", [], { after_removal: true }) : noSavedAnswer();
 }
 
 beforeEach(() => {
@@ -68,7 +75,11 @@ beforeEach(() => {
 
 function start() {
   shown = whenOpened(RECRUITER);
-  return startColumns(RECRUITER, (now) => (shown = now));
+  return startColumns(
+    RECRUITER,
+    (now) => (shown = now),
+    (roles) => requests.push(`(access changed: ${roles.join()})`),
+  );
 }
 async function startLoaded() {
   const columns = start();
@@ -174,6 +185,7 @@ test("the button takes the first cited document away and asks again by itself", 
   await Promise.all(pressed);
   assert.deepEqual(requests, [
     "finance DELETE documents/email/access",
+    "(access changed: finance)",
     "finance readable-documents",
     "finance starter-answers/recruiter",
   ]);
@@ -256,8 +268,9 @@ test("what another tab deleted can't be given back, and the page shows what is t
   await columns.giveBack("finance");
   assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: "none" });
   // Deleted for everyone, and then taken from this employee.
-  takenAway = [];
+  [takenAway, deleted] = [[], []];
   const again = await startLoaded();
+  deleted = ["email"];
   reply = (request) => (isChange(request) ? usual(request) : busy());
   await again.takeAway("finance");
   assert.equal(textOf("finance"), `failed: ${BUSY}`);
@@ -413,4 +426,49 @@ test("a question that is opened during a removal is read after it", async () => 
   reply = usual;
   await columns.giveBack("finance");
   assert.equal(textOf("finance"), "comparison for finance.");
+});
+
+test("a document that is taken away where it is opened never asks a model by itself, also when no saved answer fits", async () => {
+  const columns = await startLoaded();
+  columns.remember({ name: "D2", document_id: "page", title: "Weekly status", source: "confluence" });
+  await columns.changeOne("finance", "page", true);
+  assert.deepEqual(requests, [
+    "finance DELETE documents/page/access",
+    "(access changed: finance)",
+    "finance readable-documents",
+    "finance starter-answers/recruiter",
+  ]);
+  assert.equal(textOf("finance"), "no saved answer");
+  assert.deepEqual([accessOf(shown, "finance").takenAway, shown.cited.page?.title], [["page"], "Weekly status"]);
+  await columns.changeOne("finance", "page", false);
+  assert.equal(textOf("finance"), "recruiter for finance.");
+  // Also for an employee who is in neither column, from the list of what was recorded.
+  takenAway = ["sales email"];
+  await columns.changeOne("sales", "email", false);
+  assert.deepEqual(takenAway, []);
+});
+
+test("a deletion counts for both columns, and nobody can give it back", async () => {
+  takenAway = ["finance email"];
+  const columns = await startLoaded();
+  const pressed = columns.deleteForAll("engineer", "email");
+  await settled();
+  await pressed;
+  assert.deepEqual(requests.slice(0, 2), ["engineer DELETE documents/email", "(access changed: finance,engineer)"]);
+  assert.deepEqual([textOf("finance"), textOf("engineer")], ["Not found.", "Not found."]);
+  assert.deepEqual(accessOf(shown, "finance").takenAway, []);
+});
+
+test("a deletion that failed says why, and the columns show what is true", async () => {
+  const columns = await startLoaded();
+  reply = (request) => (request.method === "DELETE" ? busy() : usual(request));
+  await assert.rejects(columns.deleteForAll("finance", "email"), { message: BUSY });
+  assert.equal(textOf("finance"), "recruiter for finance.");
+  // Only the reply was lost.
+  reply = (request) => {
+    const answered = usual(request);
+    return request.method === "DELETE" ? Promise.reject(new TypeError("no network")) : answered;
+  };
+  await assert.rejects(columns.deleteForAll("finance", "email"), { mayBeDone: true });
+  assert.equal(textOf("finance"), "Not found.");
 });

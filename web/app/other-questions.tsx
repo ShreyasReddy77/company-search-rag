@@ -1,30 +1,29 @@
-import type { CastMember } from "./api";
 import type { StarterQuestion } from "./columns";
 
-/** The starter questions to choose from, each with the two employees it opens with. */
+/** The starter questions that are not on the page, for a visitor who does not know what to ask. */
 export function OtherQuestions({
   questions,
   shownId,
-  cast,
+  onOpen,
 }: {
   questions: StarterQuestion[];
   shownId: string;
-  cast: CastMember[];
+  onOpen: (chosen: StarterQuestion) => void;
 }) {
-  const nameOf = (role: string) => cast.find((one) => one.role === role)?.name;
   return (
-    // Its buttons close the panel around it, which hands on their value.
-    <form method="dialog">
-      <ul className="questions">
-        {questions.map((one) => (
-          <li key={one.id}>
-            <button value={one.id} aria-current={one.id === shownId || undefined}>
-              {one.question}
-            </button>
-            {cast.length > 0 && <p>{one.opens_with.map(nameOf).join(" and ")}</p>}
-          </li>
-        ))}
+    <section className="others" aria-labelledby="other-questions">
+      <h2 id="other-questions">Try one of these</h2>
+      <ul>
+        {questions
+          .filter(({ id }) => id !== shownId)
+          .map((one) => (
+            <li key={one.id}>
+              <button type="button" onClick={() => onOpen(one)}>
+                {one.question}
+              </button>
+            </li>
+          ))}
       </ul>
-    </form>
+    </section>
   );
 }

@@ -31,7 +31,7 @@ export type Opened = {
   starter: StarterQuestion;
   columns: Columns;
   access: Partial<Record<MemberRole, Access>>;
-  /** By ID, what the answers cited: the API gives no titles of what was taken away. */
+  /** By ID, what the answers cited and what was opened: the API gives no titles of what was taken away. */
   cited: Record<string, Citation>;
 };
 
@@ -45,7 +45,12 @@ export function isBusy(opened: Opened, role: MemberRole): boolean {
 
 export const whenOpened = (starter: StarterQuestion): Opened => ({ starter, columns: {}, access: {}, cited: {} });
 
-export function startColumns(first: StarterQuestion, onChange: (now: Opened) => void) {
+/** `onAccessChange` is told whose access changed, or may have changed when the reply was lost, before anything is read again. */
+export function startColumns(
+  first: StarterQuestion,
+  onChange: (now: Opened) => void,
+  onAccessChange: (roles: MemberRole[]) => void,
+) {
   let now = whenOpened(first);
   // The last change of each employee's access, until its replies are there. What is read before that could be out of date.
   const changes: Partial<Record<MemberRole, Promise<unknown>>> = {};
@@ -79,10 +84,14 @@ export function startColumns(first: StarterQuestion, onChange: (now: Opened) => 
     }
   }
 
-  async function load(role: MemberRole) {
-    know(role, { state: "loading" });
+  async function readAgain(role: MemberRole) {
     const column = await read(role);
     if (column) know(role, column);
+  }
+
+  function load(role: MemberRole) {
+    know(role, { state: "loading" });
+    void readAgain(role);
   }
 
   async function ask(role: MemberRole) {
@@ -98,8 +107,8 @@ export function startColumns(first: StarterQuestion, onChange: (now: Opened) => 
   }
 
   /** Takes the documents away from the employee or gives them back, and then asks the same question again. The old answer stays on the
-   * screen until the new one is there. */
-  async function change(role: MemberRole, documentIds: string[], isRemoval: boolean) {
+   * screen until the new one is there. When none is saved, `asksLive` decides whether a model is asked. */
+  async function change(role: MemberRole, documentIds: string[], isRemoval: boolean, asksLive: boolean) {
     const { starter } = now;
     knowAccess(role, { press: isRemoval ? "taking" : "giving" });
     const { removeAccess, restoreAccess } = asEmployee(role);
@@ -114,6 +123,7 @@ export function startColumns(first: StarterQuestion, onChange: (now: Opened) => 
     );
     changes[role] = sent;
     const failures = await sent;
+    onAccessChange([role]);
     if (now.starter !== starter) return;
     const failure = failures.find((one) => one !== null);
     const done = documentIds.filter((_, place) => failures[place] === null);
@@ -131,8 +141,7 @@ export function startColumns(first: StarterQuestion, onChange: (now: Opened) => 
       return knowAccess(role, { press: { stopped: isUnchanged ? `${failure.message} Nothing has changed.` : failure.message } });
     }
     know(role, column);
-    // The press was the visitor's own act, so it may use one of their answers.
-    if (column.state === "ready" && column.answer === null) await ask(role);
+    if (asksLive && column.state === "ready" && column.answer === null) await ask(role);
     if (now.starter === starter) knowAccess(role, { press: "none" });
   }
 
@@ -150,15 +159,34 @@ export function startColumns(first: StarterQuestion, onChange: (now: Opened) => 
     async askLive(role: MemberRole) {
       if (!isBusy(now, role)) await ask(role);
     },
-    /** Takes away the first document that the employee's answer cites. */
+    /** Keeps the title of a document, for when it is taken away. */
+    remember: (cited: Citation) => put({ cited: { ...now.cited, [cited.document_id]: cited } }),
+    /** Takes away the first document that the employee's answer cites. This and `giveBack` belong to the big button, whose press is the
+     * visitor's own act, so they may use one of their answers. */
     async takeAway(role: MemberRole) {
       const column = now.columns[role];
       const first = column?.state === "ready" ? column.answer?.citations[0] : undefined;
-      if (first && !isBusy(now, role)) await change(role, [first.document_id], true);
+      if (first && !isBusy(now, role)) await change(role, [first.document_id], true, true);
     },
     /** Gives back all that was taken away from the employee. */
     async giveBack(role: MemberRole) {
-      if (!isBusy(now, role)) await change(role, accessOf(now, role).takenAway, false);
+      if (!isBusy(now, role)) await change(role, accessOf(now, role).takenAway, false, true);
+    },
+    /** Takes one document away from the employee, or gives it back. */
+    async changeOne(role: MemberRole, documentId: string, isRemoval: boolean) {
+      if (!isBusy(now, role)) await change(role, [documentId], isRemoval, false);
+    },
+    /** Deletes the document for every employee, and then reads all columns again. Fails with an `ApiError`. */
+    async deleteForAll(role: MemberRole, documentId: string) {
+      const roles = Object.keys(now.columns) as MemberRole[];
+      const sent = asEmployee(role).deleteDocument(documentId);
+      // What is read meanwhile waits for it, whether it works or not.
+      const settled = sent.catch(() => {});
+      for (const one of roles) changes[one] = settled;
+      await settled;
+      onAccessChange(roles);
+      await Promise.all(roles.map(readAgain));
+      await sent;
     },
   };
 }

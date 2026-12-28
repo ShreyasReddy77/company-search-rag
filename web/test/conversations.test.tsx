@@ -9,6 +9,9 @@ let asked: Asked[] = [];
 let shown: Conversations;
 /** Replies to a question, and names the conversation after the employee and how many of them there were. */
 let reply: (request: Asked) => Response | Promise<Response>;
+/** What the server has of a conversation now. */
+let conversation: (id: string) => Response;
+let conversationsRead: string[] = [];
 
 const answer = ({ employee, question, conversation_id }: Asked) =>
   Response.json({
@@ -23,8 +26,11 @@ const stopped = () => Response.json({ error: "Stopped." }, { status: 503, header
 beforeEach(() => {
   asked = [];
   reply = answer;
+  conversationsRead = [];
   globalThis.fetch = async (path, init) => {
     if (path === "/api/cast") return Response.json([]);
+    const read = String(path).match(/^\/api\/conversations\/(.*)/)?.[1];
+    if (read) return conversation(read);
     if (path !== "/api/ask") return Response.json({ token: String(path).split("/").at(-1) });
     const employee = new Headers(init?.headers).get("Authorization")!.replace("Bearer ", "");
     const request = { employee, ...JSON.parse(init?.body as string) };
@@ -57,7 +63,7 @@ test("choosing another employee starts a new conversation for both", async () =>
   const own = start();
   await own.ask("Who?");
   own.choose(["finance", "sales"]);
-  assert.deepEqual(shown, { pair: ["finance", "sales"], asked: [] });
+  assert.deepEqual(shown, { pair: ["finance", "sales"], asked: [], unchecked: null });
   conversationsAsked();
   await own.ask("And why?");
   assert.deepEqual(conversationsAsked(), ["finance: new", "sales: new"]);
@@ -70,7 +76,7 @@ test("a new conversation is empty for both, and a late reply to the old one does
   const old = own.ask("Who?");
   await new Promise((resolve) => setTimeout(resolve, 20));
   own.startAnew();
-  assert.deepEqual(shown, { pair: ["finance", "engineer"], asked: [] });
+  assert.deepEqual(shown, { pair: ["finance", "engineer"], asked: [], unchecked: null });
   reply = answer;
   conversationsAsked();
   await own.ask("Something else?");
@@ -121,4 +127,122 @@ test("while one column waits, no other question is asked", async () => {
   assert.equal(asked.length, 2);
   send();
   await first;
+});
+
+/** The server keeps these questions, each with the number of the answer. A hidden one reads as if nothing was found. */
+function keep(questions: string[], hidden: number[] = []) {
+  conversation = (id) => {
+    conversationsRead.push(id);
+    return Response.json({
+      conversation_id: id,
+      questions: questions.map((question, place) => ({
+        question,
+        outcome: hidden.includes(place) ? "not_found" : "answered",
+        text: hidden.includes(place) ? "Nothing now." : `Answer ${place} for ${id.split(" ")[0]}.`,
+        citations: [],
+      })),
+    });
+  };
+}
+/** As the server answers a question that it keeps at this place. */
+const answered = (place: number) => (request: Asked) =>
+  Response.json({
+    conversation_id: `${request.employee} 1`,
+    question: request.question,
+    outcome: "answered",
+    text: `Answer ${place} for ${request.employee}.`,
+    citations: [],
+    behind: { given: [], held_back: null },
+  });
+const canAskAgain = () => shown.asked.map((one) => one.replies.map((given) => given !== "waiting" && given.canAskAgain === true));
+
+test("after a change the old answers are read again, and come back when access is given back", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("Who?");
+  reply = answered(1);
+  await own.ask("And why?");
+  const before = shown.asked;
+
+  keep(["Who?", "And why?"], [0, 1]);
+  await own.readAgain(["engineer", "sales"]);
+  // Nobody else's access changed.
+  assert.deepEqual(conversationsRead, ["engineer 1"]);
+  assert.deepEqual(replies(), [
+    ["Answer 0 for finance.", "Nothing now."],
+    ["Answer 1 for finance.", "Nothing now."],
+  ]);
+  assert.deepEqual(canAskAgain()[1], [false, true]);
+  // What stands behind an answer is still there with the same answer, and nowhere else.
+  assert.deepEqual(shown.asked[1]!.replies.map((given) => typeof given === "object" && "behind" in given), [true, false]);
+
+  keep(["Who?", "And why?"]);
+  await own.readAgain(["engineer"]);
+  assert.deepEqual(replies(), [
+    ["Answer 0 for finance.", "Answer 0 for engineer."],
+    ["Answer 1 for finance.", "Answer 1 for engineer."],
+  ]);
+  assert.deepEqual(canAskAgain()[1], [false, false]);
+  assert.notEqual(before, shown.asked);
+});
+
+test("an answer read again finds its question, although the server has one twice and another not at all", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("Who?");
+  // Not on the server.
+  reply = stopped;
+  await own.ask("Who?");
+  // Asked once more after a change, so the server has it twice.
+  reply = answered(1);
+  await own.ask("And why?");
+  reply = answered(2);
+  await own.askAgain(0);
+  await own.askAgain(1);
+  keep(["Who?", "And why?", "And why?"], [2]);
+  await own.readAgain(["finance", "engineer"]);
+  assert.deepEqual(replies().map(([first]) => first), ["Answer 0 for finance.", "Stopped.", "Nothing now."]);
+});
+
+test("reading again waits for a question that is under way", async () => {
+  const own = start();
+  let send = () => {};
+  reply = (request) =>
+    request.employee === "engineer" ? new Promise((resolve) => (send = () => resolve(answered(0)(request)))) : answered(0)(request);
+  const asking = own.ask("Who?");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  keep(["Who?"], [0]);
+  const reading = own.readAgain(["finance", "engineer"]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([conversationsRead, replies()], [[], [["Answer 0 for finance.", "waiting"]]]);
+  send();
+  await Promise.all([asking, reading]);
+  assert.deepEqual(replies(), [["Nothing now.", "Nothing now."]]);
+});
+
+test("when the answers can't be read again, the page says so, and the next reading reads all of them", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("Who?");
+  conversation = stopped;
+  await own.readAgain(["finance"]);
+  assert.equal(shown.unchecked?.message, "Stopped.");
+  assert.deepEqual(replies(), [["Answer 0 for finance.", "Answer 0 for engineer."]]);
+  keep(["Who?"], [0]);
+  await own.readAgain(["engineer"]);
+  assert.equal(shown.unchecked, null);
+  assert.deepEqual(replies(), [["Nothing now.", "Nothing now."]]);
+});
+
+test("after a day the old conversation is gone, and a reading that comes after a new one began changes nothing", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("Who?");
+  conversation = () => Response.json({ error: "Conversation not found." }, { status: 404 });
+  await own.readAgain(["finance"]);
+  assert.deepEqual([replies(), shown.unchecked], [[["Conversation not found.", "Answer 0 for engineer."]], null]);
+  const late = own.readAgain(["finance", "engineer"]);
+  own.startAnew();
+  await late;
+  assert.deepEqual(shown.asked, []);
 });

@@ -6,7 +6,7 @@ type Around = {
   addEventListener: (name: string, leave: () => void) => void;
   removeAttribute: () => void;
 };
-type Pressed = { currentTarget: { parentElement: Around } };
+type Pressed = { currentTarget: { parentElement: Around; closest: () => Around } };
 
 /** Presses the first button with these words, without a browser. The components in between may not use hooks. `focus` is called
  * when the button hands the focus to what is around it. */
@@ -25,7 +25,7 @@ export function press(node: ReactNode, words: string, focus = () => {}): boolean
       addEventListener: (_, listener) => (leave = listener),
       removeAttribute: () => (around.tabIndex = NaN),
     };
-    node.props.onClick?.({ currentTarget: { parentElement: around } });
+    node.props.onClick?.({ currentTarget: { parentElement: around, closest: () => around } });
     // The focus goes on, and then the visitor clicks on the text.
     leave();
     around.focus();

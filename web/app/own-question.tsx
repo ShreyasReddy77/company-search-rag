@@ -2,7 +2,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import type { CastMember, Citation, MemberRole } from "./api";
 import { type AskedQuestion, type ColumnIndex, type Conversations, isAnswer, isWaiting, type Pair } from "./conversations";
 import { COLUMN_NAMES } from "./opening";
-import { ReplyShown } from "./reply";
+import { Problem, ReplyShown } from "./reply";
 
 // As in api.py.
 const LONGEST_QUESTION = 500;
@@ -15,6 +15,8 @@ type Actions = {
   onAskAgain: (index: ColumnIndex) => void;
   onStartAnew: () => void;
   onOpen: (role: MemberRole, cited: Citation) => void;
+  /** Opens "Behind the answer" for the question with this place in the list. */
+  onBehind: (place: number) => void;
 };
 
 /** The box for the visitor's own question, and under it what both employees were asked and got. */
@@ -23,12 +25,18 @@ export function OwnQuestion({
   conversations,
   onAsk,
   onStartAnew,
+  onReadAgain,
   ...actions
-}: Actions & { cast: CastMember[]; conversations: Conversations; onAsk: (question: string) => void }) {
+}: Actions & {
+  cast: CastMember[];
+  conversations: Conversations;
+  onAsk: (question: string) => void;
+  onReadAgain: () => void;
+}) {
   const [question, setQuestion] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const last = useRef<HTMLLIElement>(null);
-  const { pair, asked } = conversations;
+  const { pair, asked, unchecked } = conversations;
   const names: [string, string] = [nameOf(cast, pair, 0), nameOf(cast, pair, 1)];
   const isOff = question.trim() === "" || isWaiting(conversations);
 
@@ -98,6 +106,15 @@ export function OwnQuestion({
         Answers are written by AI. aicredits.in keeps questions for 7 days and passes them to the model’s maker. Enter
         nothing personal or unlawful, and don’t use the answers for decisions about people.
       </p>
+      {unchecked && (
+        <div className="unchecked">
+          <Problem
+            message={`${unchecked.message} Access has changed, so the answers below may be out of date.`}
+            action="Read them again"
+            onAction={onReadAgain}
+          />
+        </div>
+      )}
       {asked.length > 0 && (
         <ol className="conversation">
           {asked.map((one, index) => (
@@ -136,6 +153,7 @@ export function Asked({
   onAskAgain,
   onStartAnew,
   onOpen,
+  onBehind,
 }: Actions &
   AskedQuestion & {
     number: number;
@@ -165,6 +183,13 @@ export function Asked({
           </div>
         </article>
       ))}
+      {replies.some((reply) => isAnswer(reply) && reply.behind) && (
+        <p className="small-links">
+          <button type="button" className="link" onClick={() => onBehind(number - 1)}>
+            Behind the answer (demo only)
+          </button>
+        </p>
+      )}
     </>
   );
 }

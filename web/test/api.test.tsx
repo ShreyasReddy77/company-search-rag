@@ -118,6 +118,22 @@ test("access is taken away and given back with the employee's own token, and a r
   await assert.rejects(asEmployee("finance").removeAccess("an email"), { message: "Something went wrong.", mayBeDone: true });
 });
 
+test("a document is deleted, a conversation read and the audit log listed with the employee's own token", async () => {
+  reply = (request) => (request.method === "DELETE" ? new Response(null, { status: 204 }) : usual(request));
+  const finance = asEmployee("finance");
+  await finance.deleteDocument("an email");
+  await finance.conversation("12ab");
+  await finance.auditLog();
+  assert.deepEqual(
+    requests.slice(-3).map(({ method, path, token }) => [method, path, token]),
+    [
+      ["DELETE", "/api/documents/an%20email", "Bearer finance 1"],
+      ["GET", "/api/conversations/12ab", "Bearer finance 1"],
+      ["GET", "/api/audit-log", "Bearer finance 1"],
+    ],
+  );
+});
+
 test("no saved answer is no failure", async () => {
   reply = (request) =>
     request.path === "/api/starter-answers/q" ? json({ error: "There is no saved answer for this now." }, 404) : usual(request);

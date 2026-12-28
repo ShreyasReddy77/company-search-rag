@@ -39,6 +39,7 @@ function show(replies: [Reply, Reply], { next = undefined as [Reply, Reply] | un
       onAskAgain={(place) => did.push(`ask ${place}`)}
       onStartAnew={() => did.push("start anew")}
       onOpen={(role, cited) => did.push(`open ${cited.document_id} as ${role}`)}
+      onBehind={(place) => did.push(`behind ${place}`)}
     />
   );
 }
@@ -84,4 +85,21 @@ test("a button of a column acts for that column's employee", () => {
   assert.ok(press(show([GONE, FOUND], { did }), "New conversation"));
   assert.ok(press(show([NOT_FOUND, FOUND], { did }), "3"));
   assert.deepEqual(did, ["ask 1", "start anew", "open third as engineer"]);
+});
+
+test("under the last question, what was hidden after a change can be asked again, and the page says what that uses", () => {
+  const did: string[] = [];
+  const hidden = { ...NOT_FOUND, canAskAgain: true };
+  assert.equal(read(show([hidden, FOUND]))[0], "I couldn't find that. | Uses one of your 10 answers for today. | Ask again |");
+  assert.ok(press(show([FOUND, hidden], { did }), "Ask again"));
+  assert.deepEqual(did, ["ask 1"]);
+  assert.equal(read(show([hidden, FOUND], { next: [FOUND, FOUND] }))[0], "I couldn't find that. |");
+});
+
+test("what is behind an answer can be looked at under its question, as long as the page knows it", () => {
+  const did: string[] = [];
+  const known = { ...NOT_FOUND, behind: { given: [], held_back: null } };
+  assert.ok(press(show([FOUND, known], { did }), "Behind the answer (demo only)"));
+  assert.deepEqual(did, ["behind 1"]);
+  assert.ok(!press(show([FOUND, "waiting"]), "Behind the answer (demo only)"));
 });
