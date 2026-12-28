@@ -1054,3 +1054,15 @@ The command, in Git Bash with the page running (folder `trial-21` outside the re
 ```bash
 for run in 1 2 3 4 5; do U=http://localhost:3210 bash fix-1/hold.sh $run; done
 ```
+
+## The page Waterline, live (28 Dec, #10)
+
+- **Opened once after about 12 idle minutes** (Chrome with a new profile, 1440 x 900, from India): the page itself was loaded after 3.1 s, Laura Bennett's saved answer had arrived after 7.3 s and Connor O'Brien's after
+  8.7 s. Opened again at once: 0.3 s, 0.8 s and 1.0 s. One opening each, so these are examples and not an average.
+- **After 9 seconds the first opening still showed the plain colours** without the painted water; the section above says why.
+- **One real question from the page, asked as both:** the benchmark's qst_0435 in the box's own wording. Connor got the right three updates in one reply, Laura "I couldn't find that in what you can read." 6.6 s and 3.4 s. It cost
+  Rs 0.21 of the pot and 14.5 neurons (`pot.py`, which reads `model_calls` on the live database).
+- **`check_live_site` passed:** all five employees got their saved answer word for word and the number of documents that they may read. Before the page was live, the same check failed at that place.
+- **An outside image is blocked:** `img-src blocked https://www.python.org/favicon.ico` (`csp.sh`).
+
+The scripts are in folder `trial-22` outside the repo; the page's times are the browser's own list of requests (`times.js`, run by `walk.sh`, which asks a question for real money).
