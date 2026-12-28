@@ -155,6 +155,10 @@ def citing(*documents: str) -> Callable[[dict[str, Any]], str]:
     return write
 
 
+def without_behind(reply: httpx2.Response) -> dict[str, Any]:
+    return {name: value for name, value in reply.json().items() if name != "behind"}
+
+
 def counted(owner: psycopg.Connection) -> list[int]:
     """What the caps have counted, everybody's number last."""
     rows = owner.execute("SELECT answers FROM answer_counts ORDER BY visitor_id = '', answers").fetchall()
@@ -176,7 +180,9 @@ def test_asking_returns_the_answer_with_its_cited_documents(visitor: Browser, mo
         ],
     }
     conversation_id = reply.json()["conversation_id"]
-    assert (reply.status_code, reply.json()) == (200, {"conversation_id": conversation_id, **answered})
+    assert reply.status_code == 200
+    assert without_behind(reply) == {"conversation_id": conversation_id, **answered}
+    # Not saved with the conversation.
     assert visitor.answers(conversation_id) == [answered]
     assert reply.headers["Cache-Control"] == "private, no-store"
 
@@ -201,7 +207,8 @@ def test_a_hidden_answer_and_a_missing_one_give_the_same_reply(
         visitor = Browser(new_visitor(site), auth_origin)
         reply = visitor.ask(question, employee="sales")
         body = {**reply.json(), "conversation_id": ""}
-        assert body == {"conversation_id": "", "question": question, **FIXED}
+        assert body == {"conversation_id": "", "question": question, **FIXED, "behind": body["behind"]}
+        assert body["behind"]["given"]
         headers = {name: value for name, value in reply.headers.items() if name != "content-length"}
         # Sorted, because one of the three copies of the embedding may come in late.
         asked = sorted((name, json.dumps(request)) for name, request in models.asked)
@@ -308,11 +315,48 @@ def test_access_removed_while_the_model_writes_gives_the_fixed_reply(
     reply = visitor.ask(employee="finance")
     conversation_id = reply.json()["conversation_id"]
     fixed = {"question": QUESTION, **FIXED}
-    assert (reply.status_code, reply.json()) == (200, {"conversation_id": conversation_id, **fixed})
+    assert reply.status_code == 200
+    assert without_behind(reply) == {"conversation_id": conversation_id, **fixed}
     assert visitor.newest_audit_entry()["outcome"] == "not_found"
     # Not only hidden: it was never saved, so giving the access back does not bring it.
     visitor.request("PUT", f"/documents/{taken[0]}/access", "finance")
     assert visitor.answers(conversation_id, "finance") == [fixed]
+
+
+@pytest.mark.usefixtures("site", "locks")
+@pytest.mark.parametrize("found", ["answered", "not found"])
+def test_behind_the_answer_shows_only_readable_documents(visitor: Browser, models: FakeModels, found: str) -> None:
+    """In the order in which the model was given them, also when it found nothing. One goes while the model writes."""
+    given: list[str] = []
+
+    def take_away_and_answer(asked: dict[str, Any]) -> str:
+        given.extend(given_documents(asked))
+        assert visitor.request("DELETE", f"/documents/{given[1]}/access").status_code == 204
+        return "25 days [D1]." if found == "answered" else "NOT FOUND"
+
+    models.chat = take_away_and_answer
+    behind = visitor.ask().json()["behind"]
+    assert {*given} == {"engineering_page", "handbook", "shared_page"}
+    # By meaning all are the same, so the alphabet decides. Not one of the words is in them.
+    assert behind["given"] == [
+        {
+            "name": f"D{number}",
+            "document_id": document,
+            "title": f"Title of {document}",
+            "source": "confluence",
+            "by_words": None,
+            "by_meaning": sorted(given).index(document) + 1,
+        }
+        for number, document in enumerate(given, start=1)
+        if number != 2
+    ]
+
+
+def test_held_back_documents_come_only_from_a_saved_answer(visitor: Browser, models: FakeModels) -> None:
+    """Null, not an empty list: nobody looked for them."""
+    assert visitor.ask().json()["behind"]["held_back"] is None
+    models.chat = lambda _: "NOT FOUND"
+    assert visitor.ask("And in June?").json()["behind"]["held_back"] is None
 
 
 @pytest.mark.usefixtures("site", "locks")

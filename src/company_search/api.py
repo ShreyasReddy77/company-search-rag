@@ -23,7 +23,15 @@ from company_search.answer import ANSWER_LIMIT_SECONDS, Earlier, answer, require
 from company_search.audit_log import Action, AuditEntry, AuditOutcome
 from company_search.benchmark import Source
 from company_search.caps import CapReachedError, count_answer, seconds_until_tomorrow
-from company_search.conversations import AnsweredQuestion, add_question, read_conversation, read_starter_answer
+from company_search.conversations import (
+    AnsweredQuestion,
+    Behind,
+    ShownStarterAnswer,
+    add_question,
+    given_documents,
+    read_conversation,
+    read_starter_answer,
+)
 from company_search.database import connect, limit_queries
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
 from company_search.llm import (
@@ -114,6 +122,7 @@ class Question(BaseModel):
 
 class AskReply(AnsweredQuestion):
     conversation_id: str
+    behind: Behind
 
 
 class Conversation(BaseModel):
@@ -298,7 +307,8 @@ def create_app(
                 saved = add_question(employee, conversation_id, asked.question, new_answer, earlier)
                 outcome: AuditOutcome = "done" if saved.outcome == "answered" else "not_found"
                 audit_log.record(employee, request_id, "ask", saved.used_document_ids, outcome)
-            return AskReply(conversation_id=conversation_id, **dict(saved))
+                behind = Behind(given=given_documents(employee, new_answer), held_back=None)
+            return AskReply(conversation_id=conversation_id, behind=behind, **dict(saved))
         except HTTPException as error:
             refusal = error
         except CapReachedError as error:
@@ -326,7 +336,7 @@ def create_app(
         return Conversation(conversation_id=conversation_id, questions=questions)
 
     @app.get("/starter-answers/{question_id}")
-    def show_starter_answer(question_id: StarterQuestionId, employee: Employee) -> AnsweredQuestion:
+    def show_starter_answer(question_id: StarterQuestionId, employee: Employee) -> ShownStarterAnswer:
         """No audit entry: nobody asked, and each view of the page would add two."""
         saved = read_starter_answer(employee, question_id)
         if saved is None:

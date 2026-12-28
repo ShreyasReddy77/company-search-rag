@@ -1,5 +1,5 @@
 """Buys the answers that the page opens on, and puts them into a database. Hides who is asked: each cast member, and whoever got an
-answer once more without the first document it cites.
+answer once more without the first document it cites. Beside each answer: what "Behind the answer" shows of it.
 
 `make` asks on this laptop, with the eval's money, and saves a file in `runs/` for the setup of the current code. A request that was
 made before comes from the cache. Read every text, then `load` that file as the database's owner; it replaces all that is there.
@@ -11,17 +11,22 @@ uv run --env-file .env python -m company_search.starter_answers load
 
 import argparse
 import logging
+from functools import partial
 from pathlib import Path
 
 import psycopg
+from psycopg.rows import class_row
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, TypeAdapter
 
-from company_search.access import remove_access
+from company_search.access import MAY_READ, remove_access
 from company_search.answer import answer
 from company_search.attacks import dataset_address
+from company_search.conversations import HeldBackDocument
 from company_search.database import owner_database_url
 from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
 from company_search.measure_search import asking_as
+from company_search.prompt_only import search_everything
 from company_search.run_eval import RUNS, setup_hash
 
 log = logging.getLogger(__name__)
@@ -45,6 +50,9 @@ class StarterAnswer(BaseModel):
     text: str | None
     used_document_ids: list[str]
     cited_numbers: list[int]
+    by_words: list[int | None]
+    by_meaning: list[int | None]
+    held_back: list[HeldBackDocument]
 
 
 FILE_OF_ANSWERS = TypeAdapter(list[StarterAnswer])
@@ -64,12 +72,15 @@ def make_starter_answers(database_url: str, gateway: Gateway, file: Path) -> Pat
         ]
     answers = []
     for question in questions:
+        everything, _ = search_everything(database_url, gateway, question.question)
+        found_without_rules = [passage.document_id for passage in everything]
+        ask = partial(_ask, database_url, gateway, question, found_without_rules)
         for employee_id in cast:
-            first = _ask(database_url, gateway, question, employee_id, removed_document_ids=[])
+            first = ask(employee_id, removed_document_ids=[])
             answers.append(first)
             if first.text is not None:
                 cited = first.used_document_ids[first.cited_numbers[0] - 1]
-                answers.append(_ask(database_url, gateway, question, employee_id, removed_document_ids=[cited]))
+                answers.append(ask(employee_id, removed_document_ids=[cited]))
     file.parent.mkdir(exist_ok=True)
     with file.open("xb") as output:
         output.write(FILE_OF_ANSWERS.dump_json(answers, indent=1))
@@ -77,19 +88,33 @@ def make_starter_answers(database_url: str, gateway: Gateway, file: Path) -> Pat
 
 
 def _ask(
-    database_url: str, gateway: Gateway, question: StarterQuestion, employee_id: str, removed_document_ids: list[str]
+    database_url: str,
+    gateway: Gateway,
+    question: StarterQuestion,
+    found_without_rules: list[str],
+    employee_id: str,
+    removed_document_ids: list[str],
 ) -> StarterAnswer:
-    with psycopg.connect(database_url) as connection, asking_as(connection, employee_id) as employee:
-        for document_id in removed_document_ids:
-            remove_access(employee, document_id)
-        new_answer = answer(employee, gateway.for_one_answer(), question.question)
+    with psycopg.connect(database_url) as connection:
+        with asking_as(connection, employee_id) as employee:
+            for document_id in removed_document_ids:
+                remove_access(employee, document_id)
+            new_answer = answer(employee, gateway.for_one_answer(), question.question)
+        # As the owner again: lock 2 hides exactly these.
+        with connection.cursor(row_factory=class_row(HeldBackDocument)) as cursor:
+            held_back = cursor.execute(
+                f"SELECT title, source FROM documents WHERE id = ANY(%(found)s) AND NOT {MAY_READ}"
+                " ORDER BY array_position(%(found)s, id)",
+                {"found": removed_document_ids + found_without_rules, **employee.may_read_values},
+            ).fetchall()
         # The removal was only for this question.
         connection.rollback()
     if new_answer.outcome == "no_answer":
         raise SystemExit(f"{employee_id} got no whole answer. Nothing is saved.")
     log.info("%s without %s: Rs %.3f\n%s", employee_id, removed_document_ids, new_answer.rupees, new_answer.text)
-    # The documents that were given, so a document's place here is its D number.
-    used = list(dict.fromkeys(passage.document_id for passage in new_answer.passages))
+    # The documents that were given, so a document's place here is its D number. All passages of one have the same places.
+    given = {passage.document_id: passage for passage in new_answer.passages}
+    used = list(given)
     return StarterAnswer(
         question_id=question.id,
         employee_id=employee_id,
@@ -98,6 +123,9 @@ def _ask(
         text=new_answer.text if new_answer.outcome == "answered" else None,
         used_document_ids=used,
         cited_numbers=[used.index(document_id) + 1 for document_id in new_answer.cited_document_ids],
+        by_words=[passage.by_words for passage in given.values()],
+        by_meaning=[passage.by_meaning for passage in given.values()],
+        held_back=held_back,
     )
 
 
@@ -114,8 +142,11 @@ def load_starter_answers(owner_url: str, file: Path) -> int:
         cursor.execute("DELETE FROM starter_answers")
         cursor.executemany(
             "INSERT INTO starter_answers VALUES (%(question_id)s, %(employee_id)s, %(removed_document_ids)s,"
-            " %(question)s, %(text)s, %(used_document_ids)s, %(cited_numbers)s)",
-            [answer.model_dump() for answer in answers],
+            " %(question)s, %(text)s, %(used_document_ids)s, %(cited_numbers)s, %(by_words)s, %(by_meaning)s, %(held_back)s)",
+            [
+                {**answer.model_dump(), "held_back": Jsonb([document.model_dump() for document in answer.held_back])}
+                for answer in answers
+            ],
         )
     return len(answers)
 

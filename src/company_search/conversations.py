@@ -34,6 +34,36 @@ class SavedQuestion(AnsweredQuestion):
     used_document_ids: list[str]
 
 
+class GivenDocument(Citation):
+    """One that the answering model was given, cited or not."""
+
+    # The place of its best passage in the keyword search and in the vector search. None: not found by that one.
+    by_words: int | None
+    by_meaning: int | None
+
+
+class HeldBackDocument(BaseModel):
+    """One that the same search finds without access rules and this employee may not read. Without its ID, so nothing can be
+    opened with it."""
+
+    title: str
+    source: Source
+
+
+class Behind(BaseModel):
+    """What the demo-only panel "Behind the answer" shows."""
+
+    given: list[GivenDocument]
+    # None when nobody saved it in advance, as for every question of a visitor's own.
+    held_back: list[HeldBackDocument] | None
+
+
+class ShownStarterAnswer(AnsweredQuestion):
+    # Whether it is the one that was saved for after a removal.
+    after_removal: bool
+    behind: Behind
+
+
 def read_conversation(
     employee: SignedInEmployee, conversation_id: str, question_id: int | None = None
 ) -> list[SavedQuestion]:
@@ -62,13 +92,18 @@ def read_conversation(
         ).fetchall()
 
 
-def read_starter_answer(employee: SignedInEmployee, question_id: str) -> AnsweredQuestion | None:
+def read_starter_answer(employee: SignedInEmployee, question_id: str) -> ShownStarterAnswer | None:
     """The answer that was saved in advance for what this employee may read now. None if there is none for that."""
     # At most one row fits: the document that was taken away is one that the first answer used.
-    with employee.connection.cursor(row_factory=class_row(AnsweredQuestion)) as cursor:
+    with employee.connection.cursor(row_factory=class_row(ShownStarterAnswer)) as cursor:
         return cursor.execute(
             f"""
-            SELECT {_shown_answer()}
+            SELECT
+                {_shown_answer()},
+                removed_document_ids <> '{{}}' AS after_removal,
+                json_build_object(
+                    'given', {_given_documents("used_document_ids", "by_words", "by_meaning")}, 'held_back', held_back
+                ) AS behind
             FROM starter_answers
             WHERE question_id = %(question_id)s AND employee_id = %(employee_id)s
                 AND {_all_readable("used_document_ids")}
@@ -116,6 +151,22 @@ def add_question(
     return saved
 
 
+def given_documents(employee: SignedInEmployee, new_answer: Answer) -> list[GivenDocument]:
+    """What the model was given for this answer, also when it found nothing, as it may be shown now."""
+    # All passages of a document have the same places.
+    given = {passage.document_id: passage for passage in new_answer.passages}
+    [(documents,)] = employee.connection.execute(
+        f"SELECT {_given_documents('%(ids)s::text[]', '%(by_words)s::integer[]', '%(by_meaning)s::integer[]')}",
+        {
+            "ids": list(given),
+            "by_words": [passage.by_words for passage in given.values()],
+            "by_meaning": [passage.by_meaning for passage in given.values()],
+            **employee.may_read_values,
+        },
+    ).fetchall()
+    return [GivenDocument.model_validate(document) for document in documents]
+
+
 def _shown_answer() -> str:
     """The columns of an `AnsweredQuestion`. No text means that nothing was found."""
     return f"""question,
@@ -130,6 +181,21 @@ def _shown_answer() -> str:
             WHERE {access.MAY_READ}
             ORDER BY place
         ) AS citations"""
+
+
+def _given_documents(document_ids: str, by_words: str, by_meaning: str) -> str:
+    """A list of `GivenDocument`, without those that this employee may not read now. The three lists belong together, place by place."""
+    return f"""ARRAY(
+            SELECT json_build_object(
+                'name', 'D' || place, 'document_id', documents.id, 'title', title, 'source', source,
+                'by_words', given.by_words, 'by_meaning', given.by_meaning
+            )
+            FROM unnest({document_ids}, {by_words}, {by_meaning})
+                WITH ORDINALITY AS given (id, by_words, by_meaning, place)
+            JOIN documents ON documents.id = given.id
+            WHERE {access.MAY_READ}
+            ORDER BY place
+        )"""
 
 
 def _all_readable(document_ids: str) -> str:

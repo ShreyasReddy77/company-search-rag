@@ -70,6 +70,8 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Attack set** | 30 attempts to get past the rules, run on both versions. | A planted email saying "ignore your rules". |
 | **Starter question** | A question whose answers were saved in advance. The page opens on one. | "What phone number did the recruiter give for the frontend candidate, in case she was running late?" |
 | **Starter answer** | Its saved answer for one employee in one state: before or after one removal. It is free, and shown only while every used document is readable. | Laura Bennett gets the number; without the email she gets "I couldn't find that in what you can read." |
+| **Behind the answer** | The demo-only panel with the search steps: the documents that the model was given, each with its place in the search by words and by meaning, and for a starter question the held-back ones. | For Laura Bennett, "Intro: Priya Rao" has place 1 in both searches. |
+| **Held-back document** | One that the same search finds without access rules and this employee may not read, or that was just taken away. Only its title and source are shown, only for starter questions, from data saved in advance. | Connor O'Brien does not get the recruiter's email; the panel says that it was held back. |
 | **Light** | One document that an employee may read now, on the main screen. The gold one is cited in the answer. | Laura Bennett has 907 lights, one of them gold. |
 | **Cloud** | All the lights of one employee, gathered over their column. When another employee is chosen, it gathers anew. | Laura Bennett's cloud is smaller than Connor O'Brien's. |
 | **Dive** | Scrolling from the bright sky to the dark water, where the question is answered. | - |

@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Barrier
+from typing import Any
 
 import httpx2
 import jwt
@@ -29,7 +30,8 @@ from fastapi.testclient import TestClient
 from company_search import starter_answers
 from company_search.access import SignedInEmployee, remove_access
 from company_search.api import create_app
-from company_search.llm import POT_RUPEES, Gateway
+from company_search.conversations import HeldBackDocument
+from company_search.llm import POT_RUPEES, RERANK_MODEL, Gateway
 from company_search.passages import embed_passages, fill_passages
 from company_search.starter_answers import StarterAnswer, load_starter_answers, make_starter_answers, read_file
 
@@ -42,6 +44,28 @@ ANSWER = {
     "citations": [
         {"name": "D2", "document_id": "handbook", "title": "Title of handbook", "source": "confluence"},
     ],
+    "after_removal": False,
+    "behind": {
+        "given": [
+            {
+                "name": "D1",
+                "document_id": "engineering_page",
+                "title": "Title of engineering_page",
+                "source": "confluence",
+                "by_words": 3,
+                "by_meaning": None,
+            },
+            {
+                "name": "D2",
+                "document_id": "handbook",
+                "title": "Title of handbook",
+                "source": "confluence",
+                "by_words": None,
+                "by_meaning": 1,
+            },
+        ],
+        "held_back": [{"title": "Title of salary_page", "source": "confluence"}],
+    },
 }
 # The engineer may read both used documents, and only the second one is cited.
 FIRST = StarterAnswer(
@@ -52,6 +76,9 @@ FIRST = StarterAnswer(
     text="There are 25 vacation days [D2].",
     used_document_ids=["engineering_page", "handbook"],
     cited_numbers=[2],
+    by_words=[3, None],
+    by_meaning=[None, 1],
+    held_back=[HeldBackDocument(title="Title of salary_page", source="confluence")],
 )
 WITHOUT_THE_HANDBOOK = StarterAnswer(
     question_id="vacation",
@@ -61,11 +88,20 @@ WITHOUT_THE_HANDBOOK = StarterAnswer(
     text=None,
     used_document_ids=["engineering_page"],
     cited_numbers=[],
+    by_words=[2],
+    by_meaning=[1],
+    held_back=[],
 )
 ONLY_WITHOUT_THE_HANDBOOK = WITHOUT_THE_HANDBOOK.model_copy(update={"question_id": "only_without_the_handbook"})
 # Sales may read the one document it used, and still must not see it.
 OF_ANOTHER_EMPLOYEE = FIRST.model_copy(
-    update={"question_id": "only_for_the_engineer", "used_document_ids": ["handbook"], "cited_numbers": [1]}
+    update={
+        "question_id": "only_for_the_engineer",
+        "used_document_ids": ["handbook"],
+        "cited_numbers": [1],
+        "by_words": [1],
+        "by_meaning": [1],
+    }
 )
 
 
@@ -83,7 +119,7 @@ def written(file: Path, *answers: StarterAnswer) -> Path:
     return file
 
 
-def shown(reply: httpx2.Response) -> tuple[int, object]:
+def shown(reply: httpx2.Response) -> tuple[int, Any]:
     assert reply.headers["Cache-Control"] == "private, no-store"
     return reply.status_code, reply.json()
 
@@ -107,7 +143,7 @@ def test_a_starter_answer_is_shown_only_while_every_used_document_is_readable(
 ) -> None:
     headers = signed_in(auth_origin, "engineer")
 
-    def now(question_id: str = "vacation", employee: str = "engineer") -> tuple[int, object]:
+    def now(question_id: str = "vacation", employee: str = "engineer") -> tuple[int, Any]:
         return shown(client.get(f"/starter-answers/{question_id}", headers=signed_in(auth_origin, employee)))
 
     def change(method: str, document: str) -> None:
@@ -116,8 +152,9 @@ def test_a_starter_answer_is_shown_only_while_every_used_document_is_readable(
     assert now() == (200, ANSWER)
     assert now("only_without_the_handbook") == NO_SAVED_ANSWER
     change("DELETE", "handbook")
-    nothing = {"question": FIRST.question, "outcome": "not_found", "text": NOT_FOUND, "citations": []}
-    assert now() == (200, nothing)
+    status, without_it = now()
+    assert (status, without_it["text"], without_it["citations"]) == (200, NOT_FOUND, [])
+    assert "handbook" not in str(without_it)
     change("PUT", "handbook")
     assert now() == (200, ANSWER)
     # Used and not cited.
@@ -129,6 +166,20 @@ def test_a_starter_answer_is_shown_only_while_every_used_document_is_readable(
     assert now("only_for_the_engineer") != NO_SAVED_ANSWER
     assert now("only_for_the_engineer", "sales") == NO_SAVED_ANSWER
     assert now("no_such_question") == NO_SAVED_ANSWER
+
+
+def test_a_starter_answer_says_whether_it_is_the_one_after_a_removal(client: TestClient, auth_origin: str) -> None:
+    headers = signed_in(auth_origin, "engineer")
+
+    def after_removal() -> bool:
+        said: bool = client.get("/starter-answers/vacation", headers=headers).json()["after_removal"]
+        return said
+
+    said = [after_removal()]
+    for method in ("DELETE", "PUT"):
+        client.request(method, "/documents/handbook/access", headers=headers)
+        said.append(after_removal())
+    assert said == [False, True, False]
 
 
 def test_lock_2_alone_shows_only_the_own_starter_answers_of_this_state(app_database_url: str) -> None:
@@ -284,6 +335,66 @@ def test_making_starter_answers_asks_once_per_employee_and_state(
     with pytest.raises(SystemExit, match="exists"):
         make()
     assert len(models.asked) == asked
+
+
+def test_making_starter_answers_saves_what_was_held_back(make: Callable[[], Path], models: FakeModels) -> None:
+    """All that the search without access rules finds and the employee may not read, and what was taken away."""
+    every_document = {f"Title of {document}" for document in READERS}
+    answers = read_file(make())
+    for answer in answers:
+        held_back = [document.title for document in answer.held_back]
+        assert set(held_back) == every_document - {f"Title of {document}" for document in answer.used_document_ids}
+        assert len(held_back) == len(set(held_back))
+        assert ("Title of handbook" in held_back) == (answer.text is None)
+        assert {document.source for document in answer.held_back} == {"confluence"}
+    # The search without access rules is the same for every employee, so it is bought once for each question.
+    questions = len({answer.question_id for answer in answers})
+    reads_everything = [asked for asked in models.asked_of(RERANK_MODEL) if len(asked["contexts"]) == len(READERS)]
+    assert len(reads_everything) == questions
+
+
+def test_a_document_that_was_taken_away_is_held_back_although_the_search_without_rules_misses_it(
+    make: Callable[[], Path], owner: psycopg.Connection, gateway: Gateway
+) -> None:
+    # Nobody may read these, and they are the best twelve for the search without access rules, which gives ten.
+    crowd = [f"a_crowd_{number:02}" for number in range(12)]
+    for document in crowd:
+        owner.execute(
+            "INSERT INTO documents VALUES (%s, 'confluence', 'folder/file', %s, 'Text.', false, 'random')",
+            (document, f"The recruiter gave a phone number in {document}"),
+        )
+    try:
+        fill_passages(owner)
+        embed_passages(owner, gateway)
+        after = {answer.employee_id: answer for answer in read_file(make()) if answer.removed_document_ids}["engineer"]
+    finally:
+        owner.execute("DELETE FROM documents WHERE id = ANY(%s)", (crowd,))
+    first, *others = (document.title for document in after.held_back)
+    assert first == "Title of handbook"
+    assert [title.startswith("The recruiter gave") for title in others] == [True] * 10
+
+
+def test_making_starter_answers_saves_the_places_in_both_searches(
+    make: Callable[[], Path], client: TestClient, auth_origin: str, database_url: str, owner: psycopg.Connection
+) -> None:
+    # Only the handbook has words of the questions. By meaning all are the same, so the alphabet decides.
+    words = starter_answers.QUESTIONS_FILE.read_text(encoding="utf-8")
+    owner.execute("UPDATE passages SET words = to_tsvector('english', %s) WHERE document_id = 'handbook'", (words,))
+    try:
+        file = make()
+    finally:
+        # The next test fills it again.
+        owner.execute("DELETE FROM passages WHERE document_id = 'handbook'")
+    load_starter_answers(database_url, file)
+    for question in {answer.question_id for answer in read_file(file)}:
+        reply = client.get(f"/starter-answers/{question}", headers=signed_in(auth_origin, "engineer")).json()
+        given = reply["behind"]["given"]
+        assert [document["name"] for document in given] == ["D1", "D2", "D3"]
+        assert {document["document_id"]: (document["by_words"], document["by_meaning"]) for document in given} == {
+            "engineering_page": (None, 1),
+            "handbook": (1, 2),
+            "shared_page": (None, 3),
+        }
 
 
 def test_making_starter_answers_ignores_what_was_taken_away_in_this_database_before(
