@@ -140,3 +140,14 @@ test("the button is the same element in every state, so that the focus stays on 
   });
   assert.deepEqual(places, Array(3).fill(["button", null, undefined]));
 });
+
+test("a double click is one press, and a key that is held down is one, too", () => {
+  did.length = 0;
+  const node = show([ready(saved([EMAIL]))]);
+  const [button] = node.type(node.props).props.children;
+  for (const detail of [1, 2]) button.props.onClick({ detail });
+  assert.deepEqual(did, ["take from finance"]);
+  const prevented: boolean[] = [];
+  for (const repeat of [false, true]) button.props.onKeyDown({ repeat, preventDefault: () => prevented.push(repeat) });
+  assert.deepEqual(prevented, [true]);
+});

@@ -6,21 +6,19 @@ export function OtherQuestions({
   questions,
   shownId,
   cast,
-  onChoose,
 }: {
   questions: StarterQuestion[];
   shownId: string;
   cast: CastMember[];
-  onChoose: (question: StarterQuestion) => void;
 }) {
   const nameOf = (role: string) => cast.find((one) => one.role === role)?.name;
   return (
-    // Its buttons also close the panel.
+    // Its buttons close the panel around it, which hands on their value.
     <form method="dialog">
       <ul className="questions">
         {questions.map((one) => (
           <li key={one.id}>
-            <button aria-current={one.id === shownId || undefined} onClick={() => onChoose(one)}>
+            <button value={one.id} aria-current={one.id === shownId || undefined}>
               {one.question}
             </button>
             {cast.length > 0 && <p>{one.opens_with.map(nameOf).join(" and ")}</p>}

@@ -308,6 +308,7 @@ option {
 /* The one big button. It stays on the screen while a long answer passes under it. */
 
 .take {
+  align-content: start;
   bottom: 0;
   display: grid;
   gap: 10px;
@@ -400,8 +401,14 @@ option {
 }
 
 /* A list can't be read when it is centred. */
-.answer-text.of-parts {
+.answer-text.of-parts,
+.of-parts + .sources,
+.of-parts + .sources button {
   text-align: start;
+}
+
+.of-parts + .sources {
+  justify-self: start;
 }
 
 .first-statement {

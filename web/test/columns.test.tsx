@@ -15,6 +15,7 @@ let shown: Opened;
 let reply: (request: Request) => Response | Promise<Response>;
 /** What the visitor's sandbox holds: employee and document. */
 let takenAway: string[] = [];
+let deleted: string[] = [];
 
 const BUSY = "The database is busy. Please try again.";
 const busy = () => Response.json({ error: BUSY }, { status: 503, headers: { "Retry-After": "10" } });
@@ -36,6 +37,7 @@ function usual({ method, path, employee }: Request): Response {
     const change = `${employee} ${documentId}`;
     if (method === "DELETE" && takenAway.includes(change)) return Response.json({ error: "Document not found." }, { status: 404 });
     takenAway = takenAway.filter((one) => one !== change);
+    if (deleted.includes(documentId)) return Response.json({ error: "Document not found." }, { status: 404 });
     if (method === "DELETE") takenAway.push(change);
     return new Response(null, { status: 204 });
   }
@@ -48,6 +50,7 @@ function usual({ method, path, employee }: Request): Response {
 beforeEach(() => {
   requests = [];
   takenAway = [];
+  deleted = [];
   reply = usual;
   globalThis.fetch = async (path, init) => {
     if (path === "/api/cast") return Response.json([]);
@@ -246,6 +249,20 @@ test("what another tab took away already is what was wanted", async () => {
   assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
 });
 
+test("what another tab deleted can't be given back, and the page shows what is true without an error", async () => {
+  takenAway = ["finance email"];
+  const columns = await startLoaded();
+  deleted = ["email"];
+  await columns.giveBack("finance");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: "none" });
+  // Deleted for everyone, and then taken from this employee.
+  takenAway = [];
+  const again = await startLoaded();
+  reply = (request) => (isChange(request) ? usual(request) : busy());
+  await again.takeAway("finance");
+  assert.equal(textOf("finance"), `failed: ${BUSY}`);
+});
+
 test("when the reply to the removal is lost, the page shows what is true", async () => {
   const columns = await startLoaded();
   const lost = () => Promise.reject(new TypeError("no network"));
@@ -354,6 +371,26 @@ test("a late reply to a question that was left does not get into the one that is
   sendLive();
   await asked;
   assert.deepEqual(Object.keys(shown.columns), ["sales", "finance"]);
+});
+
+test("a late answer to a press on a question that was left does not end the press on this one", async () => {
+  takenAway = ["finance page"];
+  const columns = await startLoaded();
+  await columns.askLive("finance");
+  // No saved answer fits without both, so this press asks live.
+  const sendFirst = hold(({ path }) => path === "ask");
+  const first = columns.takeAway("finance");
+  await settled();
+  columns.open(COMPARISON);
+  await settled();
+  const sendSecond = hold(isChange);
+  const second = columns.giveBack("finance");
+  await settled();
+  sendFirst();
+  await first;
+  assert.equal(accessOf(shown, "finance").press, "giving");
+  sendSecond();
+  await second;
 });
 
 test("a question that is opened during a removal is read after it", async () => {

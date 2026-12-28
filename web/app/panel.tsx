@@ -10,7 +10,8 @@ export function Panel({
   /** A few words over the title. */
   above?: string;
   title: string;
-  onClose: () => void;
+  /** Gets the value of the button that closed it, or nothing. The focus is back on the page by then. */
+  onClose: (value: string) => void;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -20,7 +21,7 @@ export function Panel({
     <dialog
       ref={dialog}
       aria-labelledby="panel-title"
-      onClose={onClose}
+      onClose={(event) => onClose(event.currentTarget.returnValue)}
       onClick={(event) => event.target === dialog.current && dialog.current.close()}
     >
       <div className="panel">

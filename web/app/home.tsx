@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type CastMember, type Citation, listCast, type MemberRole } from "./api";
 import { type Column, type StarterQuestion, startColumns, whenOpened } from "./columns";
@@ -24,8 +24,10 @@ export function Home() {
   const [conversations, setConversations] = useState<Conversations>({ pair: FIRST.opens_with, asked: [] });
   const [own] = useState(() => startConversations(FIRST.opens_with, setConversations));
   const { pair } = conversations;
-  const [opened, setOpened] = useState(() => whenOpened(FIRST));
-  const [opening] = useState(() => startColumns(FIRST, setOpened));
+  const [{ opened, place }, setShown] = useState(() => ({ opened: whenOpened(FIRST), place: null as number | null }));
+  const [opening] = useState(() =>
+    startColumns(FIRST, (now) => setShown({ opened: now, place: placeOfQuestion() })),
+  );
   const { starter, columns } = opened;
   const [panel, setPanel] = useState<{ role: MemberRole; cited: Citation } | "questions" | null>(null);
 
@@ -48,12 +50,14 @@ export function Home() {
   }
 
   function openQuestion(chosen: StarterQuestion) {
+    showQuestion();
     opening.open(chosen);
     // The same two employees keep their conversations.
     if (chosen.opens_with.some((role, index) => role !== pair[index])) own.choose(chosen.opens_with);
-    // After a long answer the visitor is far below the question.
-    start.current?.scrollIntoView();
   }
+
+  /** At the end of a long answer the visitor would not see how the new one begins. */
+  const showQuestion = () => start.current!.scrollIntoView({ behavior: "instant" });
 
   const isAnswered = (role: MemberRole) => {
     const column = columns[role];
@@ -70,6 +74,13 @@ export function Home() {
   const firstLamp = useRef<HTMLDivElement>(null);
   const secondLamp = useRef<HTMLDivElement>(null);
   const sea = useRef<Sea | null>(null);
+
+  // Another answer has another height, and the browser would hold on to what stands under it instead of the question.
+  useLayoutEffect(() => {
+    // Also by 0, which keeps the browser from doing it.
+    if (place !== null) scrollBy({ top: start.current!.getBoundingClientRect().top - place, behavior: "instant" });
+  }, [opened, place]);
+
   // "plain" is also what the server sends, until the first picture is drawn.
   const [water, setWater] = useState<"plain" | "moving" | "pictures">("plain");
   const [isStill, setIsStill] = useState(false);
@@ -155,8 +166,14 @@ export function Home() {
                 cast={cast ?? []}
                 pair={pair}
                 opened={opened}
-                onTakeAway={opening.takeAway}
-                onGiveBack={opening.giveBack}
+                onTakeAway={(role) => {
+                  showQuestion();
+                  void opening.takeAway(role);
+                }}
+                onGiveBack={(role) => {
+                  showQuestion();
+                  void opening.giveBack(role);
+                }}
               />
               <p className="others">
                 <button type="button" className="link" onClick={() => setPanel("questions")}>
@@ -177,13 +194,27 @@ export function Home() {
         />
       </main>
       {panel === "questions" && (
-        <Panel title="Another question" onClose={() => setPanel(null)}>
-          <OtherQuestions questions={STARTER_QUESTIONS} shownId={starter.id} cast={cast ?? []} onChoose={openQuestion} />
+        <Panel
+          title="Another question"
+          onClose={(id) => {
+            setPanel(null);
+            const chosen = STARTER_QUESTIONS.find((one) => one.id === id);
+            if (chosen) openQuestion(chosen);
+          }}
+        >
+          <OtherQuestions questions={STARTER_QUESTIONS} shownId={starter.id} cast={cast ?? []} />
         </Panel>
       )}
       {panel && panel !== "questions" && <OpenedDocument {...panel} onClose={() => setPanel(null)} />}
     </div>
   );
+}
+
+/** How far above the top of the screen the question begins. Null on the way down to it, and for who reads what comes after it. */
+function placeOfQuestion(): number | null {
+  const { top } = document.getElementById("question")!.getBoundingClientRect();
+  const { bottom } = document.querySelector(".deep")!.getBoundingClientRect();
+  return top <= 1 && bottom > innerHeight / 2 ? top : null;
 }
 
 function cloudOf(column: Column | undefined): Cloud {
