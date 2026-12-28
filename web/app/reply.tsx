@@ -54,7 +54,7 @@ export function ReplyShown({
       />
       {!reply.canAskAgain && isAnsweredAbove && <p>The question at the top still works.</p>}
       {/* A question without an answer is not in the conversation, and when it was the first, the next one began it. */}
-      {isNextAnswered && !reply.mayBeSaved && <p>The next question was asked without this one.</p>}
+      {isNextAnswered && !reply.mayBeDone && <p>The next question was asked without this one.</p>}
     </>
   );
 }

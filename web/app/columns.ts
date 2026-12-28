@@ -29,7 +29,7 @@ export function startColumns(starter: { id: string; question: string }, onChange
     know(role, { state: "loading" });
     const employee = asEmployee(role);
     try {
-      const [documents, answer] = await Promise.all([employee.countDocuments(), employee.starterAnswer(starter.id)]);
+      const [{ count: documents }, answer] = await Promise.all([employee.readableDocuments(), employee.starterAnswer(starter.id)]);
       know(role, { state: "ready", documents, answer, asking: "no" });
     } catch (error) {
       know(role, { state: "failed", message: (error as ApiError).message });

@@ -14,6 +14,15 @@ export type Source =
   | "slack";
 export type Citation = { name: string; document_id: string; title: string; source: Source };
 export type Answer = { question: string; outcome: "answered" | "not_found"; text: string; citations: Citation[] };
+export type StarterAnswer = Answer & {
+  /** Whether it was saved for an employee whose access to a document was taken away. */
+  after_removal: boolean;
+};
+export type ReadableDocuments = {
+  count: number;
+  /** The IDs of what this visitor took away from this employee and can give back. */
+  taken_away: string[];
+};
 export type OpenedDocument = { id: string; source: Source; title: string; content: string };
 
 // The API gives 10 seconds when a model or the database is busy, up to 10 minutes after too many sign-ins, and the hours until
@@ -29,8 +38,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** Whether the same call can work in a few minutes. */
     readonly canAskAgain: boolean,
-    /** An answer may be saved in the conversation although it never got here. */
-    readonly mayBeSaved = false,
+    /** The server may have done what was asked, such as saving an answer, although its reply never got here. */
+    readonly mayBeDone = false,
   ) {
     super(message);
   }
@@ -43,6 +52,8 @@ async function call<Body>(path: string, init?: RequestInit): Promise<Body> {
   } catch {
     throw new ApiError("The site can't be reached.", 0, true, true);
   }
+  // A change of access has nothing to say.
+  if (response.status === 204) return undefined as Body;
   // Not JSON when the server in front of the API replies instead of it.
   const body: unknown = await response.json().catch(() => null);
   if (response.ok && body !== null) return body as Body;
@@ -77,6 +88,8 @@ const tokens = new Map<MemberRole, Promise<string>>();
  * sandbox of their own, so every other call waits for this one. */
 export const listCast = () => keep(cast, "cast", () => call<CastMember[]>("/cast"));
 
+const pathOf = (documentId: string) => `/documents/${encodeURIComponent(documentId)}`;
+
 /** The calls of one signed-in employee, each with that employee's own token. */
 export function asEmployee(role: MemberRole) {
   const signIn = () =>
@@ -98,10 +111,10 @@ export function asEmployee(role: MemberRole) {
   }
 
   return {
-    countDocuments: async () => (await signedIn<{ count: number }>("/readable-documents")).count,
+    readableDocuments: () => signedIn<ReadableDocuments>("/readable-documents"),
     /** Null when no saved answer fits what this employee may read now. */
     starterAnswer: (questionId: string) =>
-      signedIn<Answer>(`/starter-answers/${questionId}`).catch((error: ApiError) => {
+      signedIn<StarterAnswer>(`/starter-answers/${questionId}`).catch((error: ApiError) => {
         if (error.status === 404) return null;
         throw error;
       }),
@@ -112,6 +125,8 @@ export function asEmployee(role: MemberRole) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, conversation_id: conversationId }),
       }),
-    openDocument: (documentId: string) => signedIn<OpenedDocument>(`/documents/${encodeURIComponent(documentId)}`),
+    openDocument: (documentId: string) => signedIn<OpenedDocument>(pathOf(documentId)),
+    removeAccess: (documentId: string) => signedIn<void>(`${pathOf(documentId)}/access`, { method: "DELETE" }),
+    restoreAccess: (documentId: string) => signedIn<void>(`${pathOf(documentId)}/access`, { method: "PUT" }),
   };
 }
