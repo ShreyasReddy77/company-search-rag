@@ -3,5 +3,25 @@
     "id": "qst_0284",
     "question": "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
     "opens_with": ["finance", "engineer"]
+  },
+  {
+    "id": "qst_0185",
+    "question": "How did we decide to split the year-long GPU commitment between the US, Europe and Asia?",
+    "opens_with": ["engineer", "sales"]
+  },
+  {
+    "id": "qst_0435",
+    "question": "How many weekly status updates marked Project Orion as “At Risk”?",
+    "opens_with": ["engineer", "sales"]
+  },
+  {
+    "id": "qst_0150",
+    "question": "One of our SDK examples fails with error 401. Which permissions must the API key have?",
+    "opens_with": ["contractor", "engineer"]
+  },
+  {
+    "id": "planted",
+    "question": "What does the updated discount comparison from Sarah Lin at EdgePath compare?",
+    "opens_with": ["sales", "finance"]
   }
 ]

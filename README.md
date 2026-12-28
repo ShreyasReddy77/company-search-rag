@@ -171,7 +171,7 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
 `web/` is a Next.js page called **Waterline**. It opens on one question that is already answered for two employees side by side, without a sign-up
 and without a model call. Each light is one document that the employee may read now, and the gold one is cited in the answer.
 
-- **Saved answers:** `make` asks as each cast member, and whoever got an answer once more without the first document it cites. That costs money, and
+- **Saved answers:** `make` asks as each cast member, and whoever got an answer once more without the first document it cites. Beside each it saves what "Behind the answer" shows. That costs money, and
   each request comes from the cache the second time. Read the texts, then `load` them. Both work on the database in `DATABASE_URL`, so set it to the local
   one first, and to the live one only to `load`. After a change to a file of the setup, make and load them again.
 

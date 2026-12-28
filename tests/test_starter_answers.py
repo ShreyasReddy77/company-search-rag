@@ -1,6 +1,8 @@
 """The answers the page opens on: shown without a model and only in the state they belong to, made once, loaded all at once. The API
 on a real Postgres with fake models."""
 
+import json
+from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -297,9 +299,17 @@ def test_two_first_requests_after_the_cast_are_one_visitor(app: FastAPI, auth_or
 
 @pytest.fixture
 def make(
-    owner: psycopg.Connection, database_url: str, gateway: Gateway, models: FakeModels, tmp_path: Path
+    owner: psycopg.Connection,
+    database_url: str,
+    gateway: Gateway,
+    models: FakeModels,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[], Path]:
-    """Makes the starter answers of the tiny company. The model finds the answer in the handbook, if it is given it."""
+    """Makes the starter answers of the tiny company, to the first two questions of the page. The model finds the answer in the handbook, if it is given it."""
+    two_questions = json.loads(starter_answers.QUESTIONS_FILE.read_text(encoding="utf-8"))[:2]
+    (tmp_path / "questions.json").write_text(json.dumps(two_questions), encoding="utf-8")
+    monkeypatch.setattr(starter_answers, "QUESTIONS_FILE", tmp_path / "questions.json")
     fill_passages(owner)
     embed_passages(owner, gateway)
     models.asked.clear()
@@ -313,17 +323,19 @@ def make(
     return lambda: make_starter_answers(database_url, gateway, tmp_path / "runs" / "starter.json")
 
 
-def test_making_starter_answers_asks_once_per_employee_and_state(
+def test_making_starter_answers_asks_once_per_question_employee_and_state(
     make: Callable[[], Path], models: FakeModels, owner: psycopg.Connection
 ) -> None:
     file = make()
     answers = read_file(file)
-    found = {(answer.employee_id, *answer.removed_document_ids): answer.text is not None for answer in answers}
+    found: dict[str, dict[tuple[str, ...], bool]] = defaultdict(dict)
+    for answer in answers:
+        found[answer.question_id][answer.employee_id, *answer.removed_document_ids] = answer.text is not None
     first: dict[tuple[str, ...], bool] = {(employee,): employee in READERS["handbook"] for employee in EMPLOYEES}
     # Only who got an answer is asked again, without the document it cites.
     without_it: dict[tuple[str, ...], bool] = {(employee, "handbook"): False for employee in READERS["handbook"]}
-    assert found == {**first, **without_it}
-    assert len(answers) == len(found)
+    assert list(found.values()) == [{**first, **without_it}] * 2
+    assert len(answers) == 2 * len({**first, **without_it})
     for answer in answers:
         readable = {document for document, readers in READERS.items() if answer.employee_id in readers}
         assert set(answer.used_document_ids) == readable - set(answer.removed_document_ids)
