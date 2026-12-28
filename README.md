@@ -235,7 +235,7 @@ A passage the employee may not read never reaches a model. It also can't change 
 only in passages they may read.
 
 **One way to a model:** [`llm.py`](src/company_search/llm.py). It refuses a model that is not on its list ([`MODELS.md`](MODELS.md)),
-answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or a spending cap: Rs 130 for the
+answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or a spending cap: Rs 134 for the
 eval on the laptop, Rs 50 for the live site. Its log and traces hold no question or document text.
 
 Measured with the 50 practice questions, without a model, on a laptop with the full dataset (22 Dec 2026):

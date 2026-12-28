@@ -64,7 +64,7 @@ MAX_ANSWER_TOKENS = 4000
 RERANK_TOKENS_PER_TEXT = 512
 
 # The eval's. The live site has its own key and its own cap: the pot for visitors' questions.
-SPENDING_CAP_RUPEES = 130.0
+SPENDING_CAP_RUPEES = 134.0
 POT_RUPEES = 50.0
 # aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
 RUPEES_PER_DOLLAR = 120
