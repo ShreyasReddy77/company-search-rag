@@ -180,3 +180,24 @@ def test_open_take_away_access_ask_twice(page: Page, models: FakeModels) -> None
         expect(asked.get_by_role("article")).to_contain_text(["A stand-in answer"] * 2, timeout=ANSWER_MILLISECONDS)
 
     assert accessibility_problems(page) == []
+
+
+def test_keyboard_focus_stays_above_the_big_button(page: Page) -> None:
+    # So small that the answers go under the button, as a long one does on a big screen.
+    page.set_viewport_size({"width": 360, "height": 480})
+    employees = page.locator("article.employee")
+    expect(employees.first).to_contain_text("555-0123")
+    stops = employees.locator("select, button")
+    assert stops.count() == 4
+    stops.first.focus()
+    for place in range(stops.count()):
+        expect(stops.nth(place)).to_be_focused()
+        covered = page.evaluate(
+            """() => {
+                const { left, top, bottom, width } = document.activeElement.getBoundingClientRect();
+                const seen = [top + 1, bottom - 1].map((y) => document.elementFromPoint(left + width / 2, y));
+                return seen.filter((one) => !document.activeElement.contains(one)).map((one) => one?.outerHTML ?? "off the screen");
+            }"""
+        )
+        assert covered == [], stops.nth(place).inner_text()
+        page.keyboard.press("Tab")
