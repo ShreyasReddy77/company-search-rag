@@ -530,6 +530,22 @@ test("an employee who is chosen during a deletion is read after it", async () =>
   assert.deepEqual([textOf("finance"), textOf("sales")], ["Not found.", "Not found."]);
 });
 
+test("an employee who is chosen during two deletions is read after both", async () => {
+  const columns = await startLoaded();
+  // The first deletion reaches the server only when it is sent on, after the reply to the second one.
+  let arrive = () => {};
+  reply = (request) =>
+    request.path === "documents/email" ? new Promise((resolve) => (arrive = () => resolve(usual(request)))) : usual(request);
+  const pressed = [columns.deleteForAll("finance", "email"), columns.deleteForAll("finance", "report")];
+  columns.show(["sales", "engineer"]);
+  await settled();
+  arrive();
+  await Promise.all(pressed);
+  await settled();
+  const column = shown.columns.sales;
+  assert.equal(column?.state === "ready" && column.documents, 8);
+});
+
 test("a deletion counts for an employee in neither column whose access is just being given back", async () => {
   takenAway = ["sales email"];
   const columns = await startLoaded();

@@ -55,7 +55,7 @@ export function startColumns(
   // The changes of each employee's access, until their replies are there. What is read before that could be out of date. More than one
   // when another question was opened meanwhile.
   const changes: Partial<Record<MemberRole, Promise<unknown>>> = {};
-  // The last deletion. Everybody's reading waits for it, also that of an employee who is chosen meanwhile.
+  // All deletions so far. Everybody's reading waits for them, also that of an employee who is chosen meanwhile.
   let deletion: Promise<unknown> = Promise.resolve();
   // Only the newest reading of each employee counts: the reply to an older one can come later, from before a change.
   const newestReadings: Partial<Record<MemberRole, symbol>> = {};
@@ -211,7 +211,7 @@ export function startColumns(
       forgetDeleted();
       const sent = asEmployee(role).deleteDocument(documentId);
       // What is read meanwhile waits for it, whether it works or not.
-      await (deletion = sent.catch(() => {}));
+      await (deletion = Promise.all([deletion, sent.catch(() => {})]));
       onAccessChange(roles);
       await Promise.all(roles.map(readAgain));
       await sent.catch((error: ApiError) => {
