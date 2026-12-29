@@ -1035,24 +1035,25 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE started_at > '2026-12-25 12:35+00' GROUP BY 1"
 ```
 
-## How long the water takes (27 Dec, #10)
+## How long the water takes (29 Dec)
 
 Chrome 157 with a new, empty profile each time, a window of 1440 x 900, Windows 11, AMD Ryzen 7 6800H with its built-in graphics, plugged in; `next build` and `next start` on the same laptop.
-Nine runs each, one after the other: five and five, then four of each in turn.
+Five runs each, one after the other, first the new version and then the one before it (`web/app/sea.ts` and `web/app/shaders.ts` of 9be857c):
 
-| | Now | Before 4c110c4 |
+| | Now | Before ca61cef |
 |---|---|---|
-| The water is there after | 5.6 to 20.2 s, middle 13.6 | 5.6 to 18.8 s, middle 6.3 |
-| The longest that the page stands still | 0.10 to 0.25 s, middle 0.14 | 5.4 to 18.6 s, middle 6.1 |
+| The water moves after | 2.0 to 2.4 s, middle 2.2 | 9.2 to 11.1 s, middle 9.8 |
+| The longest that the page stands still | 0.33 to 0.40 s, middle 0.36 | 0.31 to 0.37 s, middle 0.34 |
 
-- **The gain is that the page can be used meanwhile,** not that the water is faster. How long that takes depends on what the laptop is doing: runs next to each other took about as long in both versions.
-- **From the second visit on** the browser has kept the finished programs, so the water comes much sooner. No saved run says how much.
-- The page stood still in one single question to WebGL, `getAttribLocation`, which waits until Direct3D has made the program.
+- **The cause was the size of the program, not the download.** On Windows, Chrome has the graphics program rewritten for Direct3D, which writes every loop and function out in full. The ten rocks stood in it ten times.
+  Now they are one loop, and the noise is worked out in two groups whose number the program is only told when it runs, so that it can't be written out. The picture is the same.
+- **One picture costs** about 9.2 ms instead of 8.3 at the surface and 6.5 instead of 9.8 in the deep.
+- The page can be used while the program is made (4c110c4, #10).
 
-The command, in Git Bash with the page running (folder `trial-21` outside the repo; results in `fix-2/hold-*.txt`). `states` is when the water came, `long` lists each stop of over 50 ms as start and length:
+The command, in Git Bash with the page running (folder `trial-24` outside the repo; results in `local-after.txt` and `local-before.txt`). `water moving` is when the water came, `long` lists each stop of over 50 ms as start and length:
 
 ```bash
-for run in 1 2 3 4 5; do U=http://localhost:3210 bash fix-1/hold.sh $run; done
+for run in 1 2 3 4 5; do U=http://localhost:3210 W=20000 bash open.sh $run; done
 ```
 
 ## The page Waterline, live (28 Dec, #10)
