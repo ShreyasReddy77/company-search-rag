@@ -26,8 +26,10 @@ export const THE_DOCUMENT: Record<Source, string> = {
   slack: "the chat",
 };
 
-// The word before a citation, one or more like [D2] or [D2, D5], and the punctuation after them.
-const CITED = /(\S{0,30}?)((?: ?\[D\d+(?:[,; ]+D\d+)*\])+)([.,;:!?)]*)/g;
+export const countOf = (documents: number) => `${documents.toLocaleString("en")} document${documents === 1 ? "" : "s"}`;
+
+// The word before a citation, one or more like [D2] or [D2, D5], or a bare D2 as in "D2 also says", and the punctuation after them.
+const CITED = /(\S{0,30}?)((?: ?\[D\d+(?:[,; ]+D\d+)*\])+|(?<![\w/-])D\d+(?![\w/-]))([.,;:!?)]*)/g;
 // The space in "+1 (415)" or "2/23 14:30".
 const SPACE_IN_A_NUMBER = /(?<=[\d)]) (?=[\d(])/g;
 
@@ -49,8 +51,13 @@ export function AnswerText({
   const byName = new Map(citations.map((cited) => [cited.name, cited]));
   const parts: ReactNode[] = [];
   let end = 0;
+  // How many parts there are up to the first citation in brackets: what the gold light says.
+  let firstStatement = 0;
   for (const found of text.matchAll(CITED)) {
     const [whole, word, names, after] = found as unknown as [string, string, string, string];
+    const isBare = !names.includes("[");
+    // Without a citation it could be the name of anything.
+    if (isBare && !byName.has(names)) continue;
     parts.push(inOnePiece(text.slice(end, found.index)));
     end = found.index + whole.length;
     // Together on one line, or a citation could stand alone on the last one.
@@ -75,15 +82,15 @@ export function AnswerText({
         {after}
       </span>,
     );
+    if (!isBare) firstStatement ||= parts.length;
   }
   parts.push(inOnePiece(text.slice(end)));
   const className = text.includes("\n") ? "answer-text of-parts" : "answer-text";
-  if (end === 0) return <p className={className}>{parts}</p>;
-  // Up to the first citation: what the gold light says.
+  if (firstStatement === 0) return <p className={className}>{parts}</p>;
   return (
     <p className={className}>
-      <span className="first-statement">{parts.slice(0, 2)}</span>
-      {parts.slice(2)}
+      <span className="first-statement">{parts.slice(0, firstStatement)}</span>
+      {parts.slice(firstStatement)}
     </p>
   );
 }

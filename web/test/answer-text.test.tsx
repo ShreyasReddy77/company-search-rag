@@ -55,8 +55,18 @@ test("the same citation several times in a row is shown once, and again after an
 });
 
 test("a name without a citation stays text", () => {
-  assert.equal(words("Seen on [D7]. The D2 model."), "Seen on [D7]. The D2 model.");
-  assert.doesNotMatch(html("Seen on [D7]. The D2 model."), /<button/);
+  const text = "Seen on [D7]. The D7 model, the AD2 and the D23, https://a.example/D2 and D2-b.";
+  assert.equal(words(text), text);
+  assert.doesNotMatch(html(text), /<button/);
+});
+
+test("a name without brackets is the same circle when the answer has that citation", () => {
+  const text = "The cause, per D2: late [D3].\n\nD2 also says so (D3), D1 does not.";
+  assert.equal(press(text, "Source 2: Second"), "second");
+  assert.equal(words(text), "The cause, per 2: late3.\n\n2 also says so (3), D1 does not.");
+  // The first statement still ends with the first citation in brackets.
+  assert.match(html(text), /<span class="first-statement">The cause, per .*late.*<\/span><\/span>\n\n<span class="together">/);
+  assert.doesNotMatch(html("See D2."), /first-statement/);
 });
 
 test("a citation can't stand alone on the last line, and a phone number stays on one", () => {

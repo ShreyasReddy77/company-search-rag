@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { SOURCE_NAMES } from "./answer-text";
+import { countOf, SOURCE_NAMES } from "./answer-text";
 import { ApiError, asEmployee, type AuditEntry, type CastMember, type Citation, type MemberRole } from "./api";
 import { accessOf, isBusy, type Opened } from "./columns";
 import type { Pair } from "./conversations";
@@ -167,7 +167,6 @@ function DocumentName({ id, cited }: { id: string; cited: Record<string, Citatio
   return known ? `${SOURCE_NAMES[known.source]}, “${known.title}”` : `document ${id}`;
 }
 
-const countOf = (documents: number) => `${documents} document${documents === 1 ? "" : "s"}`;
 // With the day, because a sandbox lasts over midnight.
 const timeOf = (at: string) =>
   new Date(at).toLocaleString("en", { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

@@ -1,4 +1,4 @@
-import { SOURCE_NAMES } from "./answer-text";
+import { countOf, SOURCE_NAMES } from "./answer-text";
 import type { Behind, Citation } from "./api";
 
 /** What stands behind one employee's answer. */
@@ -10,7 +10,6 @@ export type Found = {
   documents: number | null;
 };
 
-const countOf = (documents: number) => `${documents.toLocaleString("en")} document${documents === 1 ? "" : "s"}`;
 const placeOf = (place: number | null) => (place === null ? "not found" : `place ${place}`);
 
 /** The demo-only panel "Behind the answer": the steps of the search, what the model was given for each employee, and for starter
