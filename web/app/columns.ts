@@ -52,8 +52,11 @@ export function startColumns(
   onAccessChange: (roles: MemberRole[]) => void,
 ) {
   let now = whenOpened(first);
-  // The last change of each employee's access, until its replies are there. What is read before that could be out of date.
+  // The changes of each employee's access, until their replies are there. What is read before that could be out of date. More than one
+  // when another question was opened meanwhile.
   const changes: Partial<Record<MemberRole, Promise<unknown>>> = {};
+  // The last deletion. Everybody's reading waits for it, also that of an employee who is chosen meanwhile.
+  let deletion: Promise<unknown> = Promise.resolve();
   // Only the newest reading of each employee counts: the reply to an older one can come later, from before a change.
   const newestReadings: Partial<Record<MemberRole, symbol>> = {};
 
@@ -76,7 +79,7 @@ export function startColumns(
     const { starter } = now;
     const reading = (newestReadings[role] = Symbol());
     const isNewest = () => now.starter === starter && newestReadings[role] === reading;
-    await changes[role];
+    await Promise.all([changes[role], deletion]);
     const employee = asEmployee(role);
     try {
       const [readable, answer] = await Promise.all([employee.readableDocuments(), employee.starterAnswer(starter.id)]);
@@ -96,6 +99,12 @@ export function startColumns(
   function load(role: MemberRole) {
     know(role, { state: "loading" });
     void readAgain(role);
+  }
+
+  /** What was said about a deletion in another tab is over when the visitor does the next thing, which can be about somebody else. */
+  function forgetDeleted() {
+    const roles = Object.keys(now.access) as MemberRole[];
+    for (const role of roles) if (accessOf(now, role).press === "deleted") knowAccess(role, { press: "none" });
   }
 
   /** Whether a document that was not found is deleted for everyone, and not only taken away from this employee in another tab. */
@@ -118,6 +127,7 @@ export function startColumns(
    * screen until the new one is there. When none is saved, `asksLive` decides whether a model is asked. */
   async function change(role: MemberRole, documentIds: string[], isRemoval: boolean, asksLive: boolean) {
     const { starter } = now;
+    forgetDeleted();
     knowAccess(role, { press: isRemoval ? "taking" : "giving" });
     const { removeAccess, restoreAccess } = asEmployee(role);
     const sent = Promise.all(
@@ -128,7 +138,7 @@ export function startColumns(
         ),
       ),
     );
-    changes[role] = sent;
+    changes[role] = Promise.all([changes[role], sent]);
     const errors = await sent;
     onAccessChange([role]);
     if (now.starter !== starter) return;
@@ -149,7 +159,8 @@ export function startColumns(
     // A reply that got lost says nothing about the change. What was read since then does.
     const isDone = documentIds.every((id) => accessOf(now, role).takenAway.includes(id) === isRemoval);
     if (failure && !isDone) {
-      if (column.state === "ready") know(role, column);
+      // An old answer says more than a failure. A column that still loads has none, and nothing else would end its loading.
+      if (column.state === "ready" || now.columns[role]?.state === "loading") know(role, column);
       const isUnchanged = done.length === 0 && (column.state === "ready" || !failure.mayBeDone);
       return knowAccess(role, { press: { stopped: isUnchanged ? `${failure.message} Nothing has changed.` : failure.message } });
     }
@@ -163,7 +174,10 @@ export function startColumns(
     /** Loads those of the two that failed: what stops the one, such as a failed cast, mostly stops both. */
     tryAgain: (pair: Pair) => pair.filter((role) => now.columns[role]?.state === "failed" && !isBusy(now, role)).forEach(load),
     /** Loads those of the two who were not chosen before. */
-    show: (pair: Pair) => pair.filter((role) => !now.columns[role]).forEach(load),
+    show(pair: Pair) {
+      forgetDeleted();
+      pair.filter((role) => !now.columns[role]).forEach(load);
+    },
     /** Puts another starter question in the place of this one, for its own two employees. */
     open(starter: StarterQuestion) {
       // Another object each time, so that a late reply knows that its question was left, also when the same one is opened again.
@@ -192,12 +206,12 @@ export function startColumns(
     },
     /** Deletes the document for every employee, and then reads all columns again. Fails with an `ApiError`. */
     async deleteForAll(role: MemberRole, documentId: string) {
-      const roles = Object.keys(now.columns) as MemberRole[];
+      // Also who has no column yet, but whose access is being changed.
+      const roles = Object.keys({ ...now.columns, ...now.access }) as MemberRole[];
+      forgetDeleted();
       const sent = asEmployee(role).deleteDocument(documentId);
       // What is read meanwhile waits for it, whether it works or not.
-      const settled = sent.catch(() => {});
-      for (const one of roles) changes[one] = settled;
-      await settled;
+      await (deletion = sent.catch(() => {}));
       onAccessChange(roles);
       await Promise.all(roles.map(readAgain));
       await sent.catch((error: ApiError) => {

@@ -439,6 +439,24 @@ test("a question that is opened during a removal is read after it", async () => 
   assert.equal(textOf("finance"), "comparison for finance.");
 });
 
+test("a second removal on another question is read after the first one, too", async () => {
+  const columns = await startLoaded();
+  const arrivals: (() => void)[] = [];
+  reply = (request) =>
+    isChange(request) ? new Promise((resolve) => arrivals.push(() => resolve(usual(request)))) : usual(request);
+  const first = columns.changeOne("finance", "email", true);
+  await settled();
+  columns.open(COMPARISON);
+  const second = columns.changeOne("finance", "page", true);
+  await settled();
+  arrivals[1]!();
+  await settled();
+  arrivals[0]!();
+  await Promise.all([first, second]);
+  await settled();
+  assert.deepEqual([textOf("finance"), accessOf(shown, "finance").takenAway], ["no saved answer", ["page", "email"]]);
+});
+
 test("a document that is taken away where it is opened never asks a model by itself, also when no saved answer fits", async () => {
   const columns = await startLoaded();
   columns.remember({ name: "D2", document_id: "page", title: "Weekly status", source: "confluence" });
@@ -475,6 +493,70 @@ test("a reading that is older than a change does not bring back what is gone", a
     const column = shown.columns.engineer;
     assert.equal(column?.state === "ready" && column.documents, 9);
     assert.deepEqual(accessOf(shown, "engineer").takenAway, change === "take" ? ["email"] : []);
+  }
+});
+
+test("when a change and the reading after it fail while a column loads, one can try again", async () => {
+  const columns = start();
+  const sendOld = hold(({ employee }) => employee === "engineer");
+  columns.show(["finance", "engineer"]);
+  await settled();
+  reply = busy;
+  await columns.changeOne("engineer", "email", true);
+  sendOld();
+  await settled();
+  assert.equal(textOf("engineer"), `failed: ${BUSY}`);
+  assert.deepEqual(accessOf(shown, "engineer"), { takenAway: [], press: { stopped: `${BUSY} Nothing has changed.` } });
+  reply = usual;
+  columns.tryAgain(["finance", "engineer"]);
+  await settled();
+  assert.equal(textOf("engineer"), "recruiter for engineer.");
+});
+
+test("an employee who is chosen during a deletion is read after it", async () => {
+  const columns = await startLoaded();
+  // This one reaches the server late.
+  let arrive = () => {};
+  reply = (request) =>
+    request.method === "DELETE" ? new Promise((resolve) => (arrive = () => resolve(usual(request)))) : usual(request);
+  const pressed = columns.deleteForAll("finance", "email");
+  await settled();
+  columns.show(["finance", "sales"]);
+  await settled();
+  assert.equal(textOf("sales"), "loading");
+  arrive();
+  await pressed;
+  await settled();
+  assert.deepEqual([textOf("finance"), textOf("sales")], ["Not found.", "Not found."]);
+});
+
+test("a deletion counts for an employee in neither column whose access is just being given back", async () => {
+  takenAway = ["sales email"];
+  const columns = await startLoaded();
+  const sendOld = hold(({ employee, path }) => employee === "sales" && path.startsWith("starter-answers"));
+  const givenBack = columns.changeOne("sales", "email", false);
+  await settled();
+  reply = usual;
+  await columns.deleteForAll("finance", "email");
+  sendOld();
+  await givenBack;
+  columns.show(["sales", "engineer"]);
+  await settled();
+  assert.deepEqual([textOf("sales"), accessOf(shown, "sales").press], ["Not found.", "none"]);
+});
+
+test("that a document was deleted already is said until the visitor does something else", async () => {
+  for (const next of ["change", "delete", "choose"]) {
+    [takenAway, deleted, reply] = [[], [], usual];
+    const columns = await startLoaded();
+    deleted = ["email"];
+    reply = (request) => (isChange(request) && request.employee === "finance" ? notFound() : usual(request));
+    await columns.takeAway("finance");
+    assert.equal(accessOf(shown, "finance").press, "deleted");
+    if (next === "change") await columns.changeOne("engineer", "page", true);
+    else if (next === "delete") await columns.deleteForAll("engineer", "page");
+    else columns.show(["sales", "engineer"]);
+    assert.equal(accessOf(shown, "finance").press, "none", next);
   }
 });
 

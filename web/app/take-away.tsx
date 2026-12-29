@@ -38,6 +38,7 @@ export function TakeAway({
     );
   }
   const { role, isGivingBack } = offer;
+  const { press } = accessOf(opened, role);
   const isOff = isBusy(opened, role);
   const idle = isGivingBack ? `Give ${name} access back` : `Take away ${name}’s access`;
   return (
@@ -59,9 +60,8 @@ export function TakeAway({
         {isOff ? "Asking again…" : idle}
       </button>
       <p id="take-away-line" role="status">
-        {lineOf(accessOf(opened, role).press, name) ||
-          deleted ||
-          (isGivingBack ? whatIsGone(opened, role) : whatWouldGo(citationsOf(opened, role)))}
+        {(press !== "deleted" && lineOf(press, name)) ||
+          [deleted, whatIsNext(opened, offer, name, deleted !== false)].filter(Boolean).join(" ")}
       </p>
     </div>
   );
@@ -117,6 +117,13 @@ export function lineOf(press: Press, name: string): string | null {
 }
 
 const nameOf = ({ source, title }: Citation) => `${THE_DOCUMENT[source]} “${title}”`;
+
+/** What the button gives back or takes away. After another line it needs a sentence of its own. */
+function whatIsNext(opened: Opened, { role, isGivingBack }: Offer, name: string, isSentence: boolean): string {
+  if (isGivingBack) return whatIsGone(opened, role);
+  const citations = citationsOf(opened, role);
+  return isSentence ? `Next: ${name}’s access to ${nameOf(citations[0]!)}.` : whatWouldGo(citations);
+}
 
 function whatWouldGo(citations: Citation[]): string {
   const line = `to ${nameOf(citations[0]!)}, and ask again`;

@@ -119,15 +119,25 @@ test("with nothing to take there is no button", () => {
   assert.deepEqual(read([{ ...ready(null), asking: new ApiError("Busy.", 503, true) } as Column]), [null, ""]);
 });
 
-test("when the document was deleted in another tab, the line says so, also without a button", () => {
+test("when the document was deleted in another tab, the line says so and what the button does next, also without a button", () => {
   const deleted = "The document was already deleted for everyone, until your 24 hours are over.";
   assert.deepEqual(read([ready(saved([], true)), lost([], "deleted")]), [
     null,
     `${deleted} No answer here cites a document. Choose another employee or another question.`,
   ]);
-  assert.deepEqual(read([ready(saved([PAGE], true)), lost([], "deleted")]), [TAKE, deleted]);
+  assert.deepEqual(read([ready(saved([PAGE], true)), lost([], "deleted")]), [
+    TAKE,
+    `${deleted} Next: Laura’s access to the Confluence page “Weekly status”.`,
+  ]);
+  assert.deepEqual(read([ready(saved([], true)), lost(["email"], "deleted")]), [
+    GIVE_BACK,
+    `${deleted} Taken away: the email “Intro: Priya”`,
+  ]);
   // Connor's answer still cites something, so the button is about Connor now.
-  assert.deepEqual(read([ready(saved([], true)), lost([], "deleted")], [ready(saved([PAGE]))]), ["Take away Connor’s access", deleted]);
+  assert.deepEqual(read([ready(saved([], true)), lost([], "deleted")], [ready(saved([PAGE]))]), [
+    "Take away Connor’s access",
+    `${deleted} Next: Connor’s access to the Confluence page “Weekly status”.`,
+  ]);
 });
 
 test("when the button goes, what is around it gets the focus, but only from the button", () => {
