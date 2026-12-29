@@ -1098,3 +1098,16 @@ The 25 and 8, the 434 characters now, and the 1,909 of the text before, which on
 uv run python -X utf8 -c "import json; print([sum(bool(a['removed_document_ids']) == after for a in json.load(open('runs/starter-1c092305.json', encoding='utf-8'))) for after in (False, True)])"
 uv run python -X utf8 -c "import json, subprocess; print([len(a['text']) for saved in ('HEAD', '1929fd8') for a in json.loads(subprocess.check_output(['git', 'show', saved + ':runs/starter-1c092305.json'])) if (a['question_id'], a['employee_id'], a['removed_document_ids']) == ('qst_0185', 'connor-obrien', [])])"
 ```
+
+## "Take away access" on the live site (29 Dec, #11)
+
+- **`check_live_site` passed:** all five employees got their saved answers and the number of documents that they may read.
+- **The button on all five starter questions,** at 1440 x 900 (dark) and 360 x 640 (light): on the phone every answer changed after the press as it does in the saved file, for example Project Orion from "Three" to "Two".
+  No model was asked, nothing scrolled sideways and the console was empty.
+- **How fast:** 16 times "open, take away, give back" in a row: taking away took 0.22 to 0.28 s until the new answer stood there, once 0.84 s; giving back 0.21 to 0.28 s. The middle of 169 requests was 155 ms, the slowest 935 ms.
+- **One slow spell, cause not found:** in the first walk on desktop one press was still "Asking again..." after 4 s, and the next question, which waits for it, still "Loading..." some seconds later. Then it went on by itself, and
+  the access was taken away. It did not come back in the 48 steps above.
+- **One own question from the pot:** "Which header value caused the 401 errors in staging?", asked as Avery Johnson and Laura Bennett. Both got "I couldn't find that in what you can read.", as they should: of the five
+  employees only Connor O'Brien may read that chat. 6.3 s and 3.0 s, Rs 0.31 and 14.5 neurons. Of the pot's Rs 50, Rs 3.50 is used.
+
+The scripts and their output are in folder `trial-23/live` outside the repo (`walk.sh`, which can ask the question for real money, and `slow.sh`); the money is from `trial-22/pot.py`.
