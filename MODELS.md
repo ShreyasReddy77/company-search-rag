@@ -224,5 +224,5 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT roun
 the last one number 5842:
 
 ```powershell
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 3) AS rupees, max(id) AS last_call FROM model_calls WHERE provider = 'aicredits'"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 3) AS rupees, max(id) AS last_call FROM model_calls WHERE provider = 'aicredits' AND id <= 5842"
 ```

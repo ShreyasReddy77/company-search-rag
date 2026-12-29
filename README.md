@@ -385,7 +385,7 @@ cd web
 npm test
 ```
 
-One test goes through the built page in the Chrome of this machine, with the real API and the same stand-ins, and checks accessibility
+Two tests go through the built page in the Chrome of this machine, with the real API and the same stand-ins; the first also checks accessibility
 with [axe](https://github.com/dequelabs/axe-core):
 
 ```powershell
