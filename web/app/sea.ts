@@ -159,6 +159,7 @@ export function startSea(parts: Parts): Sea | null {
     gl!.viewport(0, 0, canvas.width, canvas.height);
     prepare(water, screen);
     gl!.uniform1f(water.at("S"), depth);
+    gl!.uniform1i(water.at("N"), 1);
     gl!.uniform4f(water.at("Q"), asked.x, asked.y, asked.width / 2, asked.height / 2);
     gl!.disable(gl!.BLEND);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
