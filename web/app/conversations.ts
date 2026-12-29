@@ -24,6 +24,8 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
   let ids: [string?, string?] = [];
   // Ends when everything that was asked or read so far is there. Never fails.
   let underWay: Promise<unknown> = Promise.resolve();
+  // The last reading alone: a question waits for no other question.
+  let reading: Promise<unknown> = Promise.resolve();
 
   function show(next: Conversations) {
     now = next;
@@ -32,14 +34,14 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
 
   function start(chosen: Pair) {
     ids = [];
-    underWay = Promise.resolve();
+    underWay = reading = Promise.resolve();
     show(whenChosen(chosen));
   }
 
   async function send(question: string, index: ColumnIndex) {
     const askedIn = ids;
     // A reading that began before this question would not have its answer, or an older one to the same words.
-    await underWay;
+    await reading;
     if (askedIn !== ids) return;
     const reply = await asEmployee(now.pair[index])
       .ask(question, askedIn[index])
@@ -92,7 +94,7 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
     /** Reads the answers of these employees again, because their access changed. Waits for a question that is under way. */
     async readAgain(roles: MemberRole[]) {
       const readIn = ids;
-      await (underWay = underWay.then(() => read(roles, readIn)));
+      await (underWay = reading = underWay.then(() => read(roles, readIn)));
     },
   };
 }

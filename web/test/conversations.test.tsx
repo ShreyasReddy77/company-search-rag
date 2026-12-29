@@ -103,6 +103,22 @@ test("ask again asks only the employee who got no answer", async () => {
   assert.deepEqual(replies(), [["Nothing for finance.", "Nothing for engineer."]]);
 });
 
+test("ask again in both columns asks both at once", async () => {
+  const own = start();
+  reply = stopped;
+  await own.ask("Who?");
+  conversationsAsked();
+  const sends: (() => void)[] = [];
+  reply = (request) => new Promise((resolve) => sends.push(() => resolve(answer(request))));
+  const both = [own.askAgain(0), own.askAgain(1)];
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // Neither has its answer yet.
+  assert.deepEqual(conversationsAsked(), ["engineer: new", "finance: new"]);
+  sends.forEach((send) => send());
+  await Promise.all(both);
+  assert.deepEqual(replies().flat().includes("waiting"), false);
+});
+
 test("a question without an answer does not end the conversation", async () => {
   const own = start();
   await own.ask("Who?");
