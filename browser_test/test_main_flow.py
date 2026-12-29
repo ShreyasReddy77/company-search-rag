@@ -145,6 +145,14 @@ def test_open_take_away_access_ask_twice(page: Page, models: FakeModels) -> None
     laura = page.locator("article.employee").first
     expect(laura).to_contain_text("555-0123")
 
+    # With the mouse: the big button stands right under this link.
+    laura.get_by_role("button", name="Confluence: Title of quote_email").click()
+    document = page.get_by_role("dialog", name="Title of quote_email")
+    document.get_by_role("button", name="Delete for everyone").hover()
+    assert accessibility_problems(page) == []
+    document.get_by_role("button", name="Close").click()
+    expect(document).to_be_hidden()
+
     behind = page.get_by_role("button", name="Behind the answer (demo only)")
     behind.click()
     panel = page.get_by_role("dialog", name="Behind the answer")

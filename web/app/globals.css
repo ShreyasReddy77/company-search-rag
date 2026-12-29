@@ -293,6 +293,11 @@ option {
   max-width: 40ch;
 }
 
+/* What the keyboard goes to stops above the big button and its dark water, also when the line under it is long. */
+.answer button {
+  scroll-margin-bottom: 14rem;
+}
+
 .whose {
   display: none;
 }
@@ -328,6 +333,8 @@ option {
   background: linear-gradient(transparent, var(--deepest) 52px);
   content: "";
   inset: -44px auto 0 50%;
+  /* It reaches over the links of the answer. */
+  pointer-events: none;
   position: absolute;
   translate: -50%;
   width: 100vw;
@@ -766,6 +773,7 @@ dialog .action {
 }
 
 dialog .action:hover {
+  background: none;
   border-color: var(--lamp);
 }
 
