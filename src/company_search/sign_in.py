@@ -18,6 +18,7 @@ import psycopg
 from pydantic import BaseModel
 
 from company_search.access_rules import CastRole
+from company_search.database import connect
 from company_search.identity import SignInUnavailableError, origin_of
 
 log = logging.getLogger(__name__)
@@ -29,6 +30,8 @@ ATTEMPT_WINDOW = timedelta(minutes=10)
 # A token lives 15 minutes. One with less left than this is replaced, so nobody is handed one that is about to end.
 MIN_TIME_LEFT = timedelta(minutes=5)
 NEON_AUTH_TIMEOUT_SECONDS = 5
+# For each connection. The free database wakes up in about 2 seconds.
+CONNECT_SECONDS = 5
 # Longer than the two Neon Auth calls of the request we wait for.
 LOCK_TIMEOUT = "12s"
 
@@ -81,13 +84,14 @@ class SignIn:
         self._clock = clock
 
     def cast(self) -> list[CastMember]:
-        with psycopg.connect(self._database_url) as connection:
+        with connect(self._database_url, CONNECT_SECONDS) as connection:
             return read_cast(connection)
 
     def count_attempt(self, ip_address: str) -> None:
         """Raises `TooManyAttemptsError` once this address has used up its attempts."""
-        # Autocommit: each statement is its own transaction, so two requests never wait for each other in a circle.
-        with psycopg.connect(self._database_url, autocommit=True) as connection:
+        with connect(self._database_url, CONNECT_SECONDS) as connection:
+            # Each statement is its own transaction, so two requests never wait for each other in a circle.
+            connection.autocommit = True
             connection.execute(
                 "DELETE FROM sign_in_attempts WHERE ip_hash IN"
                 " (SELECT ip_hash FROM sign_in_attempts WHERE window_ends_at <= now() FOR UPDATE SKIP LOCKED)"
@@ -114,7 +118,7 @@ class SignIn:
         if not hmac.compare_digest(password.encode(), expected.encode()) or role is None:
             raise WrongPasswordError
         try:
-            with psycopg.connect(self._database_url) as connection:
+            with connect(self._database_url, CONNECT_SECONDS) as connection:
                 return self._current_token(connection, role, email, password)
         except psycopg.errors.LockNotAvailable as error:
             raise SignInUnavailableError from error

@@ -229,9 +229,10 @@ def held(database_url: str, lock: LiteralString) -> Iterator[Callable[[], None]]
 
 @contextmanager
 def silent_database(addresses: int) -> Iterator[str]:
-    """Where to find one whose name has so many addresses. Each takes a connection and then says nothing."""
+    """Where to find one whose name has so many addresses. Each takes a connection and then says nothing. Who sets no limit
+    waits 2 seconds for each address, so that a test fails instead of hanging."""
     with socket.create_server(("127.0.0.1", 0)) as silent:
-        yield f"host={','.join(['127.0.0.1'] * addresses)} port={silent.getsockname()[1]} user=x dbname=x"
+        yield f"host={','.join(['127.0.0.1'] * addresses)} port={silent.getsockname()[1]} user=x dbname=x connect_timeout=2"
 
 
 def move_database(monkeypatch: pytest.MonkeyPatch, address: str) -> None:

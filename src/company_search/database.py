@@ -14,6 +14,8 @@ from psycopg.errors import ConnectionTimeout
 from company_search.settings import setting
 
 MIGRATIONS = Path(__file__).parent / "migrations"
+# When the site starts, for each of its two logins. Longer than for a request, because the first one may have to wake the database.
+START_SECONDS = 10
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 

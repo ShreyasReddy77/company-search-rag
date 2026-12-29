@@ -2,6 +2,7 @@
 real Postgres. A stand-in answers for Neon Auth the way the real one did on 22 Dec (docs/RESEARCH.md)."""
 
 import hashlib
+import itertools
 import json
 import runpy
 import threading
@@ -26,15 +27,18 @@ from conftest import (
     KeyServer,
     eventually,
     held,
+    move_database,
     new_visitor,
     send_and_note_the_reply,
+    silent_database,
     site_settings,
 )
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
+from psycopg.errors import ConnectionTimeout
 
-from company_search import api, search, sign_in
+from company_search import api, llm, search, sign_in
 from company_search.access import SignedInEmployee
 from company_search.api import create_app
 from company_search.llm import Gateway
@@ -503,6 +507,54 @@ def test_a_remade_account_does_not_keep_the_old_token(
         run_script(neon, database_url, app_database_url)
     assert client.post("/sign-in/sales").json()["token"] != "old account"
     assert client.post("/sign-in/people").json()["token"] == "old account"
+
+
+# Counting the attempt, reading the cast twice, and taking the token.
+@pytest.mark.parametrize("working_connections", range(4))
+def test_a_database_that_hangs_stops_the_sign_in(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, working_connections: int
+) -> None:
+    monkeypatch.setattr(sign_in, "CONNECT_SECONDS", 1)
+    connect, connections = psycopg.connect, itertools.count()
+    with silent_database(addresses=5) as address, monkeypatch.context() as patch:
+        patch.setattr(
+            psycopg,
+            "connect",
+            lambda real, **more: connect(real if next(connections) < working_connections else address, **more),
+        )
+        started = time.monotonic()
+        reply = client.post("/sign-in/people")
+        took = time.monotonic() - started
+    assert (reply.status_code, reply.headers["Retry-After"]) == (503, "10")
+    assert took < 4
+
+
+def test_a_database_that_hangs_stops_the_list_of_the_cast(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sign_in, "CONNECT_SECONDS", 1)
+    with silent_database(addresses=5) as address, monkeypatch.context() as patch:
+        move_database(patch, address)
+        started = time.monotonic()
+        reply = client.get("/cast")
+        took = time.monotonic() - started
+    assert (reply.status_code, reply.headers["Retry-After"]) == (503, "10")
+    assert took < 4
+
+
+@pytest.mark.parametrize("login", ["the site's", "the gateway's"])
+def test_a_database_that_hangs_stops_the_start(
+    app_database_url: str, auth_origin: str, idle_gateway: Gateway, monkeypatch: pytest.MonkeyPatch, login: str
+) -> None:
+    for module in (api, llm):
+        monkeypatch.setattr(module, "START_SECONDS", 1)
+    with silent_database(addresses=5) as address:
+        started = time.monotonic()
+        with pytest.raises(ConnectionTimeout):
+            if login == "the site's":
+                create_app(address, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
+            else:
+                create_app(app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, Gateway(address, "", "", ""))
+        took = time.monotonic() - started
+    assert took < 4
 
 
 def test_every_reply_has_security_headers(client: TestClient, owner: psycopg.Connection) -> None:

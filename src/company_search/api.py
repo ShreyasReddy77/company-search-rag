@@ -32,7 +32,7 @@ from company_search.conversations import (
     read_conversation,
     read_starter_answer,
 )
-from company_search.database import connect, limit_queries
+from company_search.database import START_SECONDS, connect, limit_queries
 from company_search.identity import SignInUnavailableError, TokenRefusedError, TokenVerifier
 from company_search.llm import (
     SAVING_SECONDS,
@@ -143,7 +143,7 @@ def create_app(
     clock: Callable[[], datetime] = _real_clock,
 ) -> FastAPI:
     """`database_url` must log in as the limited role, and `gateway` as its own; the app refuses to start otherwise."""
-    with psycopg.connect(database_url) as connection:
+    with connect(database_url, START_SECONDS) as connection:
         require_lock_2(connection)
     gateway.require_limited_role()
     tokens = TokenVerifier(auth_base_url)

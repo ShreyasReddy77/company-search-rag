@@ -27,7 +27,7 @@ from psycopg.rows import TupleRow
 from psycopg.types.json import Json
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from company_search.database import connect, limit_queries
+from company_search.database import START_SECONDS, connect, limit_queries
 from company_search.settings import setting
 from company_search.tracing import Tracer
 
@@ -369,7 +369,7 @@ class Gateway:
 
     def require_limited_role(self) -> None:
         """Refuse a database user that can read anything but the call log: this connection has no lock 2."""
-        with psycopg.connect(self._database_url) as connection:
+        with connect(self._database_url, START_SECONDS) as connection:
             readable = connection.execute(
                 "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
                 " AND relname <> 'model_calls' AND has_any_column_privilege(oid, 'SELECT') ORDER BY relname"
