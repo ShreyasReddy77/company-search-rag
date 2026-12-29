@@ -117,7 +117,7 @@ is taller than the screen (tried on the phone only). The links under it are at m
 
 | State | Button | Small line under it (`role="status"`) | The column |
 |---|---|---|---|
-| Before | **Take away Laura's access** | to the email "...", and ask again. With several cited: "It is one of 6 documents behind the answer." | Answer |
+| Before | **Take away Laura's access** | to the email "...", and ask again. With several cited: "It is one of 6 documents that the answer cites." | Answer |
 | Running | Outline only, "Asking again...", `aria-disabled` | Laura's access is taken away. | Old answer; live: "Searching and reading..." |
 | After | **Give Laura access back** | Taken away: the email "..." (after a reload: "1 document") | New answer; one light less, no gold one |
 | Removal failed | Take away Laura's access | The API's sentence. Nothing has changed. | Old answer |

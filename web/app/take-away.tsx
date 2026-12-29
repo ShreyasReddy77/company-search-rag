@@ -1,12 +1,13 @@
-import { THE_DOCUMENT } from "./answer-text";
+import { countOf, THE_DOCUMENT } from "./answer-text";
 import type { CastMember, Citation, MemberRole } from "./api";
 import { accessOf, isBusy, isRunning, type Opened, type Press } from "./columns";
 import type { Pair } from "./conversations";
+import { handFocusTo } from "./reply";
 
 type Offer = { role: MemberRole; isGivingBack: boolean };
 
-/** The one big button. It takes an employee's access to the document behind their answer away, or gives it back, and says under it what
- * that means now. */
+/** The one big button. It takes away an employee's access to the first document that their answer cites, or gives it back, and says
+ * under it what that means now. */
 export function TakeAway({
   cast,
   pair,
@@ -22,15 +23,17 @@ export function TakeAway({
 }) {
   const offer = offerOf(opened, pair);
   const name = offer && firstNameOf(cast, offer.role);
+  const deleted = pair.some((role) => accessOf(opened, role).press === "deleted") && DELETED;
   if (!offer || !name) {
     // Otherwise what stands in the columns says more.
     const isCertain = pair.every((role) => {
       const column = opened.columns[role];
       return column?.state === "ready" && column.asking === "no";
     });
+    const nothing = isCertain && "No answer here cites a document. Choose another employee or another question.";
     return (
       <div className="take">
-        <p role="status">{isCertain && "No answer here cites a document. Choose another employee or another question."}</p>
+        <p role="status">{[deleted, nothing].filter(Boolean).join(" ")}</p>
       </div>
     );
   }
@@ -41,6 +44,7 @@ export function TakeAway({
     <div className="take">
       {/* Always this one element, so that the focus stays on it. Not `disabled`, which would throw the focus out. */}
       <button
+        ref={handFocusOver}
         type="button"
         aria-disabled={isOff}
         aria-describedby="take-away-line"
@@ -55,12 +59,20 @@ export function TakeAway({
         {isOff ? "Asking again…" : idle}
       </button>
       <p id="take-away-line" role="status">
-        {lineOf(accessOf(opened, role).press, name) ??
+        {lineOf(accessOf(opened, role).press, name) ||
+          deleted ||
           (isGivingBack ? whatIsGone(opened, role) : whatWouldGo(citationsOf(opened, role)))}
       </p>
     </div>
   );
 }
+
+const DELETED = "The document was already deleted for everyone, until your 24 hours are over.";
+
+/** When the button goes because nothing is left to take, what is around it gets its focus. */
+const handFocusOver = (button: HTMLButtonElement) => () => {
+  if (document.activeElement === button) handFocusTo(button.parentElement!);
+};
 
 /** Undefined as long as the cast is not there. */
 export const firstNameOf = (cast: CastMember[], role: MemberRole): string | undefined =>
@@ -100,6 +112,7 @@ export function lineOf(press: Press, name: string): string | null {
     taken: `${name}’s access is taken away.`,
     giving: `Giving ${name} access back…`,
     given: `${name} has access again.`,
+    deleted: DELETED,
   }[press];
 }
 
@@ -107,12 +120,12 @@ const nameOf = ({ source, title }: Citation) => `${THE_DOCUMENT[source]} “${ti
 
 function whatWouldGo(citations: Citation[]): string {
   const line = `to ${nameOf(citations[0]!)}, and ask again`;
-  return citations.length > 1 ? `${line}. It is one of ${citations.length} documents behind the answer.` : line;
+  return citations.length > 1 ? `${line}. It is one of ${citations.length} documents that the answer cites.` : line;
 }
 
 function whatIsGone(opened: Opened, role: MemberRole): string {
   const { takenAway } = accessOf(opened, role);
   // After a reload the page has not seen it yet.
   const known = takenAway.length === 1 && opened.cited[takenAway[0]!];
-  return `Taken away: ${known ? nameOf(known) : takenAway.length === 1 ? "1 document" : `${takenAway.length} documents`}`;
+  return `Taken away: ${known ? nameOf(known) : countOf(takenAway.length)}`;
 }

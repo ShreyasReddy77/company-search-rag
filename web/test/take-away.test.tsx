@@ -56,7 +56,7 @@ test("before: the button says whose access goes, and the line says to what", () 
   assert.deepEqual(read([ready(saved([EMAIL]))]), [TAKE, "to the email “Intro: Priya”, and ask again"]);
   assert.deepEqual(read([ready(saved([PAGE, EMAIL]))]), [
     TAKE,
-    "to the Confluence page “Weekly status”, and ask again. It is one of 2 documents behind the answer.",
+    "to the Confluence page “Weekly status”, and ask again. It is one of 2 documents that the answer cites.",
   ]);
   // Asked live, with nothing taken away.
   assert.equal(read([ready(live([EMAIL]))])[0], TAKE);
@@ -117,6 +117,31 @@ test("with nothing to take there is no button", () => {
   assert.deepEqual(read([{ state: "failed", message: "Busy." }]), [null, ""]);
   assert.deepEqual(read([{ ...ready(null), asking: "waiting" } as Column]), [null, ""]);
   assert.deepEqual(read([{ ...ready(null), asking: new ApiError("Busy.", 503, true) } as Column]), [null, ""]);
+});
+
+test("when the document was deleted in another tab, the line says so, also without a button", () => {
+  const deleted = "The document was already deleted for everyone, until your 24 hours are over.";
+  assert.deepEqual(read([ready(saved([], true)), lost([], "deleted")]), [
+    null,
+    `${deleted} No answer here cites a document. Choose another employee or another question.`,
+  ]);
+  assert.deepEqual(read([ready(saved([PAGE], true)), lost([], "deleted")]), [TAKE, deleted]);
+  // Connor's answer still cites something, so the button is about Connor now.
+  assert.deepEqual(read([ready(saved([], true)), lost([], "deleted")], [ready(saved([PAGE]))]), ["Take away Connor’s access", deleted]);
+});
+
+test("when the button goes, what is around it gets the focus, but only from the button", () => {
+  const node = show([ready(saved([EMAIL]))]);
+  const [button] = node.type(node.props).props.children;
+  const focused: string[] = [];
+  const element = { parentElement: { focus: () => focused.push("around"), addEventListener: () => {} } };
+  const page = globalThis as { document?: unknown };
+  for (const activeElement of [element, {}]) {
+    page.document = { activeElement };
+    button.props.ref(element)();
+  }
+  delete page.document;
+  assert.deepEqual(focused, ["around"]);
 });
 
 test("a press acts for the employee on the button, and not while it asks", () => {

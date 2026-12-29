@@ -19,8 +19,8 @@ export type Column =
     };
 export type Columns = Partial<Record<MemberRole, Column>>;
 
-/** How far a press on the big button is, or what stopped the last one. */
-export type Press = "none" | "taking" | "taken" | "giving" | "given" | { stopped: string };
+/** How far a press on the big button is, or what stopped the last one. "deleted": another tab had deleted the document for everyone. */
+export type Press = "none" | "taking" | "taken" | "giving" | "given" | "deleted" | { stopped: string };
 export type Access = {
   /** The IDs of what this visitor took away from this employee and can give back. */
   takenAway: string[];
@@ -36,7 +36,7 @@ export type Opened = {
 };
 
 export const accessOf = ({ access }: Opened, role: MemberRole): Access => access[role] ?? { takenAway: [], press: "none" };
-export const isRunning = (press: Press): boolean => typeof press === "string" && press !== "none";
+export const isRunning = (press: Press): boolean => typeof press === "string" && press !== "none" && press !== "deleted";
 /** One thing at a time for each employee: a change of access waits for an answer that is being written. */
 export function isBusy(opened: Opened, role: MemberRole): boolean {
   const column = opened.columns[role];
@@ -98,6 +98,10 @@ export function startColumns(
     void readAgain(role);
   }
 
+  /** Whether a document that was not found is deleted for everyone, and not only taken away from this employee in another tab. */
+  const isDeleted = (role: MemberRole, documentId: string): boolean =>
+    now.columns[role]?.state === "ready" && !accessOf(now, role).takenAway.includes(documentId);
+
   async function ask(role: MemberRole) {
     const { starter } = now;
     const column = now.columns[role];
@@ -120,17 +124,18 @@ export function startColumns(
       documentIds.map((id) =>
         (isRemoval ? removeAccess(id) : restoreAccess(id)).then(
           () => null,
-          // Not found: gone already, in another tab.
-          (error: ApiError) => (error.status === 404 ? null : error),
+          (error: ApiError) => error,
         ),
       ),
     );
     changes[role] = sent;
-    const failures = await sent;
+    const errors = await sent;
     onAccessChange([role]);
     if (now.starter !== starter) return;
-    const failure = failures.find((one) => one !== null);
-    const done = documentIds.filter((_, place) => failures[place] === null);
+    // Not found: gone already, in another tab.
+    const missing = documentIds.filter((_, place) => errors[place]?.status === 404);
+    const failure = errors.find((error) => error !== null && error.status !== 404);
+    const done = documentIds.filter((id, place) => errors[place] === null || missing.includes(id));
     const others = accessOf(now, role).takenAway.filter((id) => !done.includes(id));
     knowAccess(role, { takenAway: isRemoval ? [...others, ...done] : others });
     if (!failure) knowAccess(role, { press: isRemoval ? "taken" : "given" });
@@ -149,8 +154,9 @@ export function startColumns(
       return knowAccess(role, { press: { stopped: isUnchanged ? `${failure.message} Nothing has changed.` : failure.message } });
     }
     know(role, column);
+    const press = missing.some((id) => isDeleted(role, id)) ? "deleted" : "none";
     if (asksLive && column.state === "ready" && column.answer === null) await ask(role);
-    if (now.starter === starter) knowAccess(role, { press: "none" });
+    if (now.starter === starter) knowAccess(role, { press });
   }
 
   return {
@@ -194,7 +200,9 @@ export function startColumns(
       await settled;
       onAccessChange(roles);
       await Promise.all(roles.map(readAgain));
-      await sent;
+      await sent.catch((error: ApiError) => {
+        if (error.status !== 404 || !isDeleted(role, documentId)) throw error;
+      });
     },
   };
 }

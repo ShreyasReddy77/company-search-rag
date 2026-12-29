@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import type { MemberRole } from "../app/api";
-import { accessOf, type Opened, startColumns, whenOpened } from "../app/columns";
+import { accessOf, isBusy, type Opened, startColumns, whenOpened } from "../app/columns";
 import { TakeAway } from "../app/take-away";
 import { press } from "./press";
 
@@ -20,6 +20,7 @@ let deleted: string[] = [];
 const BUSY = "The database is busy. Please try again.";
 const busy = () => Response.json({ error: BUSY }, { status: 503, headers: { "Retry-After": "10" } });
 const noSavedAnswer = () => Response.json({ error: "There is no saved answer for this now." }, { status: 404 });
+const notFound = () => Response.json({ error: "Document not found." }, { status: 404 });
 const answer = (text: string, cited: string[], extra: object) =>
   Response.json({
     question: "Who?",
@@ -261,15 +262,25 @@ test("what another tab took away already is what was wanted", async () => {
   assert.deepEqual(accessOf(shown, "finance"), { takenAway: ["email"], press: "none" });
 });
 
-test("what another tab deleted can't be given back, and the page shows what is true without an error", async () => {
+test("what another tab deleted can't be given back or taken away, and the page says that it was deleted", async () => {
   takenAway = ["finance email"];
   const columns = await startLoaded();
   deleted = ["email"];
   await columns.giveBack("finance");
-  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: "none" });
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: "deleted" });
   // Deleted for everyone, and then taken from this employee.
   [takenAway, deleted] = [[], []];
   const again = await startLoaded();
+  deleted = ["email"];
+  reply = (request) => (isChange(request) ? notFound() : usual(request));
+  await again.takeAway("finance");
+  assert.equal(textOf("finance"), "Not found.");
+  assert.deepEqual(accessOf(shown, "finance"), { takenAway: [], press: "deleted" });
+  // It is no press that is under way.
+  assert.equal(isBusy(shown, "finance"), false);
+  [reply, deleted] = [usual, []];
+  await again.changeOne("finance", "email", false);
+  // Nobody knows that when nothing can be read.
   deleted = ["email"];
   reply = (request) => (isChange(request) ? usual(request) : busy());
   await again.takeAway("finance");
@@ -493,6 +504,17 @@ test("a deletion counts for both columns, and nobody can give it back", async ()
   assert.deepEqual(requests.slice(0, 2), ["engineer DELETE documents/email", "(access changed: finance,engineer)"]);
   assert.deepEqual([textOf("finance"), textOf("engineer")], ["Not found.", "Not found."]);
   assert.deepEqual(accessOf(shown, "finance").takenAway, []);
+});
+
+test("deleting what another tab deleted already is what was wanted, but not what it only took away", async () => {
+  const columns = await startLoaded();
+  deleted = ["email"];
+  reply = (request) => (request.method === "DELETE" ? notFound() : usual(request));
+  await columns.deleteForAll("finance", "email");
+  assert.deepEqual([textOf("finance"), textOf("engineer")], ["Not found.", "Not found."]);
+  [takenAway, deleted] = [["finance email"], []];
+  await assert.rejects(columns.deleteForAll("finance", "email"), { message: "Document not found." });
+  assert.deepEqual([accessOf(shown, "finance").takenAway, textOf("engineer")], [["email"], "recruiter for engineer."]);
 });
 
 test("a deletion that failed says why, and the columns show what is true", async () => {
