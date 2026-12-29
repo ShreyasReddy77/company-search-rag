@@ -80,6 +80,12 @@ test("a token that is over is replaced once, also when two calls find out togeth
   assert.equal(signIns, 3);
 });
 
+test("no reading waits in the browser's cache for another employee's reading of the same address", async (context) => {
+  const fetched = context.mock.method(globalThis, "fetch");
+  await Promise.all([asEmployee("finance").readableDocuments(), asEmployee("engineer").readableDocuments()]);
+  assert.deepEqual([...new Set(fetched.mock.calls.map((call) => call.arguments[1]?.cache))], ["no-store"]);
+});
+
 test("a call that never gets a reply ends, and can be asked again", async (context) => {
   await asEmployee("finance").readableDocuments();
   const clock = new AbortController();

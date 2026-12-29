@@ -71,7 +71,13 @@ export class ApiError extends Error {
 async function call<Body>(path: string, init?: RequestInit): Promise<Body> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(LONGEST_REPLY_MS) });
+    response = await fetch(`/api${path}`, {
+      ...init,
+      // No reply is kept anyway. Without this Chrome lets the second reading of an address wait for the first, in case it can be,
+      // so one slow reply would hold both columns.
+      cache: "no-store",
+      signal: AbortSignal.timeout(LONGEST_REPLY_MS),
+    });
   } catch {
     throw new ApiError("The site can't be reached.", 0, true, true);
   }
