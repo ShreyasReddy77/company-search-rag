@@ -4,6 +4,8 @@ import { isAnswer, type Reply } from "./conversations";
 
 // As in caps.py.
 const ANSWERS_A_DAY = 10;
+/** Stands above a button that asks a model. */
+export const USES_ONE = `Uses one of your ${ANSWERS_A_DAY} answers for today.`;
 
 /** What one employee got for a question: the answer with its sources, or why there is none and what helps. */
 export function ReplyShown({
@@ -44,7 +46,7 @@ export function ReplyShown({
         )}
         {reply.canAskAgain && onAskAgain && (
           <>
-            <p>Uses one of your {ANSWERS_A_DAY} answers for today.</p>
+            <p>{USES_ONE}</p>
             <Action words="Ask again" onAction={onAskAgain} />
           </>
         )}

@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import type { CastMember, Citation, MemberRole } from "./api";
 import type { Column, Columns } from "./columns";
 import type { Pair } from "./conversations";
-import { Action, Problem, ReplyShown } from "./reply";
+import { Action, Problem, ReplyShown, USES_ONE } from "./reply";
 
 /** What a column is called as long as the cast is not there. */
 export const COLUMN_NAMES = ["First employee", "Second employee"] as const;
@@ -109,6 +109,7 @@ function ColumnAnswer({
     return (
       <>
         <p>There is no saved answer for this now.</p>
+        <p>{USES_ONE}</p>
         <Action words="Ask it live" onAction={onAsk} />
       </>
     );

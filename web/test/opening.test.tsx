@@ -50,7 +50,7 @@ test("every state has its own words", () => {
   assert.equal(read(undefined), "Loading… |");
   assert.equal(read({ state: "loading" }), "Loading… |");
   assert.equal(read({ state: "failed", message: "Sign-in is unavailable." }), "Sign-in is unavailable. | Try again |");
-  assert.equal(read(ready), "There is no saved answer for this now. | Ask it live |");
+  assert.equal(read(ready), "There is no saved answer for this now. | Uses one of your 10 answers for today. | Ask it live |");
   assert.equal(
     read({ ...ready, asking: "waiting" }),
     "Searching and reading. Usually under 10 seconds, stopped after 20. |",
