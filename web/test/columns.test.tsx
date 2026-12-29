@@ -448,6 +448,42 @@ test("a document that is taken away where it is opened never asks a model by its
   assert.deepEqual(takenAway, []);
 });
 
+test("a reading that is older than a change does not bring back what is gone", async () => {
+  for (const change of ["take", "delete"]) {
+    [takenAway, deleted] = [[], []];
+    const columns = start();
+    const sendOld = hold(({ employee, path }) => employee === "engineer" && path.startsWith("starter-answers"));
+    columns.show(["finance", "engineer"]);
+    await settled();
+    assert.deepEqual([textOf("finance"), textOf("engineer")], ["recruiter for finance.", "loading"]);
+    reply = usual;
+    await (change === "take" ? columns.changeOne("engineer", "email", true) : columns.deleteForAll("finance", "email"));
+    sendOld();
+    await settled();
+    assert.equal(textOf("engineer"), "Not found.");
+    const column = shown.columns.engineer;
+    assert.equal(column?.state === "ready" && column.documents, 9);
+    assert.deepEqual(accessOf(shown, "engineer").takenAway, change === "take" ? ["email"] : []);
+  }
+});
+
+test("an employee who is chosen while their access is given back can be changed again", async () => {
+  takenAway = ["sales email"];
+  const columns = await startLoaded();
+  const send = hold(({ employee }) => employee === "sales");
+  const givenBack = columns.changeOne("sales", "email", false);
+  await settled();
+  send();
+  await settled();
+  columns.show(["sales", "engineer"]);
+  await settled();
+  reply = usual;
+  send();
+  await givenBack;
+  await settled();
+  assert.deepEqual([textOf("sales"), accessOf(shown, "sales")], ["recruiter for sales.", { takenAway: [], press: "none" }]);
+});
+
 test("a deletion counts for both columns, and nobody can give it back", async () => {
   takenAway = ["finance email"];
   const columns = await startLoaded();

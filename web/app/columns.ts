@@ -54,6 +54,8 @@ export function startColumns(
   let now = whenOpened(first);
   // The last change of each employee's access, until its replies are there. What is read before that could be out of date.
   const changes: Partial<Record<MemberRole, Promise<unknown>>> = {};
+  // Only the newest reading of each employee counts: the reply to an older one can come later, from before a change.
+  const newestReadings: Partial<Record<MemberRole, symbol>> = {};
 
   function put(next: Partial<Opened>) {
     now = { ...now, ...next };
@@ -69,18 +71,20 @@ export function startColumns(
   const knowAccess = (role: MemberRole, access: Partial<Access>) =>
     put({ access: { ...now.access, [role]: { ...accessOf(now, role), ...access } } });
 
-  /** Null when another question was opened meanwhile. */
+  /** Null when another question was opened meanwhile, or a newer reading of this employee began. */
   async function read(role: MemberRole): Promise<Column | null> {
     const { starter } = now;
+    const reading = (newestReadings[role] = Symbol());
+    const isNewest = () => now.starter === starter && newestReadings[role] === reading;
     await changes[role];
     const employee = asEmployee(role);
     try {
       const [readable, answer] = await Promise.all([employee.readableDocuments(), employee.starterAnswer(starter.id)]);
-      if (now.starter !== starter) return null;
+      if (!isNewest()) return null;
       knowAccess(role, { takenAway: readable.taken_away });
       return { state: "ready", documents: readable.count, answer, asking: "no" };
     } catch (error) {
-      return now.starter === starter ? { state: "failed", message: (error as ApiError).message } : null;
+      return isNewest() ? { state: "failed", message: (error as ApiError).message } : null;
     }
   }
 
@@ -132,7 +136,11 @@ export function startColumns(
     if (!failure) knowAccess(role, { press: isRemoval ? "taken" : "given" });
 
     const column = await read(role);
-    if (!column) return;
+    if (!column) {
+      // The employee was chosen for a column meanwhile, which reads by itself.
+      if (now.starter === starter) knowAccess(role, { press: failure ? { stopped: failure.message } : "none" });
+      return;
+    }
     // A reply that got lost says nothing about the change. What was read since then does.
     const isDone = documentIds.every((id) => accessOf(now, role).takenAway.includes(id) === isRemoval);
     if (failure && !isDone) {
