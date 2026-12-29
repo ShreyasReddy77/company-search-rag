@@ -91,7 +91,7 @@ Nothing costs money every month (C17).
     the point in seconds.
 28. As a visitor, I want one big button that takes away access and runs the same question again, so that I see the change apply at once.
 29. As a visitor, I want to give back access I took away, so that I can compare before and after.
-30. As a visitor, I want small links to the source and to other questions, so that I can look further without losing the main point.
+30. As a visitor, I want small links to the source and the other starter questions in the open, so that I can look further without losing the main point.
 31. As a visitor, I want starter questions that answer instantly, so that the demo works even when a model is down, the daily cap is
     reached or the money for visitors is used up.
 32. As a visitor, I want to type my own question below the first one, so that I know the demo is not canned.
@@ -386,8 +386,9 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 
 - Pages: home, results and method. A document opens in a panel on the home page.
 - **Home, from top to bottom:** one question already answered for two employees side by side; one big button, "take away access", which runs
-  the same question again; small links to see the source and to other questions; the visitor's own question, with the note and the PDF; then
-  the scores. Choosing the two employees, "Behind the answer" and the audit list are there too, but never compete with the button.
+  the same question again; small links to see the source; the other starter questions, openly under "Try one of these" right above the
+  question box; the visitor's own question, with the note and the PDF; then the scores. Choosing the two employees, "Behind the answer" and
+  the audit list are there too, but never compete with the button.
   One small line under the two answers says that Redwood Inference and its people are made up.
 - **Scores:** right, safe and fast, with wrongly blocked answers next to leaks. The section appears once the final run's report exists; no
   placeholder numbers before.

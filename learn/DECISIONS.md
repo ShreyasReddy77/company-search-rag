@@ -230,3 +230,11 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Found while building (25 Dec):** a trial had left a removal in the local database, in the sandbox that every run of the eval shared, and Laura Bennett's answer became "I couldn't find that".
   Every question asked on the laptop now has a new sandbox.
 - **Interview:** "A saved answer is only safe if it remembers which state of the permissions it belongs to, and the database checks that state on every read."
+
+## C24 - Held-back documents are saved beside a starter answer (#11, 28 Dec)
+- **Chosen:** "Behind the answer" also shows what the employee did not get. `make`, on the laptop, runs the same search without access rules and saves the title and source of
+  what each employee may not read, the taken-away document included, beside their starter answer. The live app only reads that row.
+- **Chosen:** no document ID is saved, so nothing can be opened with it. Lock 2 shows the row only to its own employee, in the state it was saved for.
+- **Given up:** held-back documents for a visitor's own question, which would need a live query that goes around both locks.
+- **Limit:** those titles are shown to someone who may not read the documents. It is the one named exception to P2, labelled demo-only, and the list is as old as the last `make`.
+- **Interview:** "To show what was held back I did not give the live app a way around the locks. I worked it out in advance and saved only titles."

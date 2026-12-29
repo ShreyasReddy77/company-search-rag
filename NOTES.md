@@ -1082,6 +1082,8 @@ The scripts are in folder `trial-22` outside the repo; the page's times are the 
   their documents. In the
   new words Laura's no longer names the customer: it reads as if the 24 and 12 GPUs were the company's own.
 - **Cost:** Rs 2.885 and 107.2 neurons, before that Rs 0.93 and 228 neurons for the trial. With the new words of the GPU question the eval's sum is now Rs 133.01 of 134.
+- **The button, the panels and the browser test made no paid call:** the last call to aicredits.in is still number 5842, of 28 Dec, and the sum Rs 133.007 (the command:
+  `MODELS.md`, "Ticket #11").
 
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE id BETWEEN 5791 AND 5826 GROUP BY 1"

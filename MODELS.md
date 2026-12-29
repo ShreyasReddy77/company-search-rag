@@ -176,7 +176,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
   that the prompt-only version got dearer by as much as ours. The grading is counted by its checks this time: about one for each allowed answer, and the
   sealed set has more of those. **That is over its row of Rs 120 in
   `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 125.80 already spent (command below) this passes the cap in code (Rs 134 since #11), so #8 must raise it.
+  also reads 10 passages (the pilot had none). With the Rs 133.01 spent by 28 Dec (command below) this passes the cap in code (Rs 134 since #11), so #8 must raise it.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,735 calls (1,020 answers, 715 checks) = at least 29 minutes. That is for GitHub Actions.
@@ -218,4 +218,11 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT prov
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 2786"
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 3941"
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 5273"
+```
+
+**Ticket #11 (28 Dec 2026):** the saved answers of the starter questions and their trial (`NOTES.md`). **All calls to aicredits.in until then: Rs 133.007** of the cap of 134,
+the last one number 5842:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 3) AS rupees, max(id) AS last_call FROM model_calls WHERE provider = 'aicredits'"
 ```

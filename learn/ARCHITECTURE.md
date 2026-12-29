@@ -1,8 +1,8 @@
 # Architecture
 
 Updated every slice. Built so far (28 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
-document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers and the box for
-own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
+document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
+access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
 version. Asking, with conversations, the caps and the pot, is live too. The rest is planned.
 
 ```mermaid
@@ -28,7 +28,7 @@ flowchart LR
     EVAL --> PO["Prompt-only version<br/>same search, reads everything,<br/>rules only in the prompt"]
     PO --> RR
     MAKE["starter_answers, on the laptop<br/>make, read, load"] --> S
-    MAKE -->|"saved answers of the opening question,<br/>shown only while every used document is readable"| DB
+    MAKE -->|"saved answers of the starter questions, with what<br/>Behind the answer shows (held-back documents too),<br/>shown only while every used document is readable"| DB
     EVAL -->|"one record per answer"| RUNS[("runs/*.jsonl")]
     RUNS -->|"regrade: a new file"| RUNS
     HAND["practice-by-hand.yaml"] --> REP
@@ -38,7 +38,7 @@ flowchart LR
     WHOLE --> ANS["Answer with citations<br/>or refusal"]
     EVID["practice_evidence.yaml<br/>the words behind each fact"] --> MEAS["measure_evidence<br/>is the answer given to the model?"]
     S --> MEAS
-    API -.-> LOG["Audit log"]
+    API -.-> LOG["Audit log<br/>the page lists the visitor's own"]
     RR -.-> LLM["llm.py, the gateway<br/>cache, pacing, both limits,<br/>one clock per answer: stops it at 20 s on the site"]
     ANS -.-> LLM
     LLM <-->|"log, cache, what was used;<br/>on the site with a database user of its own"| DB
