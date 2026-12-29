@@ -1089,3 +1089,10 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT prov
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 2) AS used FROM model_calls WHERE provider = 'aicredits'"
 uv run python -X utf8 -c "import json; print(sorted((len(a['text']), a['question_id'], a['employee_id']) for a in json.load(open('runs/starter-1c092305.json', encoding='utf-8')) if a['text'])[-2:])"
 ```
+
+The 25 and 8, the 434 characters now, and the 1,909 of the text before, which only the older commit has:
+
+```powershell
+uv run python -X utf8 -c "import json; print([sum(bool(a['removed_document_ids']) == after for a in json.load(open('runs/starter-1c092305.json', encoding='utf-8'))) for after in (False, True)])"
+uv run python -X utf8 -c "import json, subprocess; print([len(a['text']) for saved in ('HEAD', '1929fd8') for a in json.loads(subprocess.check_output(['git', 'show', saved + ':runs/starter-1c092305.json'])) if (a['question_id'], a['employee_id'], a['removed_document_ids']) == ('qst_0185', 'connor-obrien', [])])"
+```
