@@ -1112,3 +1112,26 @@ uv run python -X utf8 -c "import json, subprocess; print([len(a['text']) for sav
   employees only Connor O'Brien may read that chat. 6.3 s and 3.0 s, Rs 0.31 and 14.5 neurons. Of the pot's Rs 50, Rs 3.50 is used.
 
 The scripts and their output are in folder `trial-23/live` outside the repo (`walk.sh`, which can ask the question for real money, and `slow.sh`); the money is from `trial-22/pot.py`.
+
+## The slow spell (29 Dec)
+
+- **Seen twice on the live site.** The press of #11 above, and once when the page was opened after quiet minutes: one employee's two readings came after 0.25 s, the other employee's two, asked for 1.6 s later, after 19.5 s (`idle1.open.txt`).
+- **The cause is not proven.** For some hours each reply named the times of its instance's start. 12 rounds, each 24 readings at once after 400 quiet seconds, sent from GitHub's machines: no slow one.
+  The slowest of the 312 requests took 3.22 s, and the 88 that came to a new instance were answered 1.6 to 3.0 s after Vercel had them (`starts2.txt`).
+- **So four things changed that end such a spell, whatever starts it:**
+  - A reading of the page without a reply after 3 s is sent a second time, and the first reply counts. Never a question, a removal or a deletion.
+  - Chrome made two readings of the same address wait for each other, so one slow reply held both columns. Now they don't.
+  - The connections of the start and of a sign-in have a limit of 10 and 5 s. Before, only those of a question had one.
+  - Two quick deletions are both waited for.
+- **Tried on the laptop,** with the first reading of each address held for 19 s by a small server in between: both answers are there after 4.2 s (`hang-after.open.txt`). **Not shown:** that it helps in a real spell, because none has come back.
+- **The saved answers were made again** without a paid call, all from the cache: `llm.py` belongs to the setup, so the file has a new name. `runs/starter-87187442.json` is the same, byte for byte, as `runs/starter-1c092305.json`.
+
+The scripts and their output are in folder `trial-24` outside the repo: `starts.py 400 12` for the rounds, `hang.mjs 3220 3210` for the server in between. The numbers of the rounds:
+
+```bash
+python -c "
+import re
+rows = re.findall(r' (\d+\.\d\d) 200 (NEW|old) ([-\d. ]+) /', open('starts2.txt', encoding='utf-8').read())
+new = [float(times.split()[-1]) for _, kind, times in rows if kind == 'NEW']
+print('slowest', max(float(took) for took, *_ in rows), 'new', len(new), 'answered after', min(new), 'to', max(new))"
+```

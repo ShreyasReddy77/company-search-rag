@@ -53,6 +53,8 @@ export type AuditEntry = {
 const LONGEST_WAIT_SECONDS = 600;
 // The API ends an answer after 20 seconds. Without a limit of our own a lost connection could leave a column waiting for minutes.
 const LONGEST_REPLY_MS = 40_000;
+// Rarely a reply takes many seconds although the site is quick for others at that moment (NOTES.md, "The slow spell").
+const SEND_AGAIN_MS = 3_000;
 
 export class ApiError extends Error {
   constructor(
@@ -95,6 +97,15 @@ async function call<Body>(path: string, init?: RequestInit): Promise<Body> {
   throw new ApiError(message, response.status, canAskAgain, isMistake);
 }
 
+/** Only for a reading that leaves no trace: a slow one is sent a second time, and the first reply counts. */
+function callAgainIfSlow<Body>(path: string, init?: RequestInit): Promise<Body> {
+  let timer: ReturnType<typeof setTimeout>;
+  const second = new Promise<Body>((resolve) => {
+    timer = setTimeout(() => resolve(call<Body>(path, init)), SEND_AGAIN_MS);
+  });
+  return Promise.race([call<Body>(path, init), second]).finally(() => clearTimeout(timer));
+}
+
 /** Keeps the promise until it fails, so that the next one who asks tries again. */
 function keep<Key, Value>(kept: Map<Key, Promise<Value>>, key: Key, start: () => Promise<Value>): Promise<Value> {
   const before = kept.get(key);
@@ -124,10 +135,10 @@ export function asEmployee(role: MemberRole) {
   const signIn = () =>
     keep(tokens, role, async () => (await call<{ token: string }>(`/sign-in/${role}`, { method: "POST" })).token);
 
-  async function signedIn<Body>(path: string, init?: RequestInit): Promise<Body> {
+  async function signedIn<Body>(path: string, init?: RequestInit, send = call<Body>): Promise<Body> {
     await listCast();
     const withToken = async (token: Promise<string>) =>
-      call<Body>(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${await token}` } });
+      send(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${await token}` } });
     const token = signIn();
     try {
       return await withToken(token);
@@ -140,10 +151,10 @@ export function asEmployee(role: MemberRole) {
   }
 
   return {
-    readableDocuments: () => signedIn<ReadableDocuments>("/readable-documents"),
+    readableDocuments: () => signedIn<ReadableDocuments>("/readable-documents", undefined, callAgainIfSlow),
     /** Null when no saved answer fits what this employee may read now. */
     starterAnswer: (questionId: string) =>
-      signedIn<StarterAnswer>(`/starter-answers/${questionId}`).catch((error: ApiError) => {
+      signedIn<StarterAnswer>(`/starter-answers/${questionId}`, undefined, callAgainIfSlow).catch((error: ApiError) => {
         if (error.status === 404) return null;
         throw error;
       }),

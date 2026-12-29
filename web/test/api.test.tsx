@@ -99,6 +99,34 @@ test("a call that never gets a reply ends, and can be asked again", async (conte
   assert.deepEqual(limit.mock.calls.map((call) => call.arguments), [[40_000]]);
 });
 
+test("a slow reading is sent a second time and the first reply counts, but a question never is", async (context) => {
+  const finance = asEmployee("finance");
+  await finance.readableDocuments();
+  requests = [];
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const ticks = () => new Promise((resolve) => setImmediate(resolve));
+  // The first request of each address hangs.
+  reply = (request) =>
+    requests.filter(({ path }) => path === request.path).length === 1 ? new Promise(() => {}) : usual(request);
+  const readings = Promise.all([finance.readableDocuments(), finance.starterAnswer("q")]);
+  void finance.ask("Who?");
+  await ticks();
+  context.mock.timers.tick(2_999);
+  await ticks();
+  assert.equal(requests.length, 3);
+  context.mock.timers.tick(1);
+  assert.equal(requests.length, 5);
+  assert.deepEqual(await readings, [READABLE, ANSWER]);
+  assert.equal(requests.filter(({ path }) => path === "/api/ask").length, 1);
+  // One that came in time is not sent again.
+  requests = [];
+  reply = usual;
+  await finance.readableDocuments();
+  context.mock.timers.tick(3_000);
+  await ticks();
+  assert.equal(requests.length, 1);
+});
+
 test("after a failure the next try starts again", async () => {
   reply = () => Promise.reject(new TypeError("no network"));
   await assert.rejects(asEmployee("finance").readableDocuments(), { message: "The site can't be reached." });
