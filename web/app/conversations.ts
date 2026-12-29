@@ -38,6 +38,9 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
 
   async function send(question: string, index: ColumnIndex) {
     const askedIn = ids;
+    // A reading that began before this question would not have its answer, or an older one to the same words.
+    await underWay;
+    if (askedIn !== ids) return;
     const reply = await asEmployee(now.pair[index])
       .ask(question, askedIn[index])
       .catch((error: ApiError) => error);
@@ -97,14 +100,16 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
 /** The questions with the answers that the server has for this column now. From the last one backwards, because a question that was asked
  * again is there twice, and one that was not answered is not there. */
 function renewed(asked: AskedQuestion[], index: ColumnIndex, saved: Answer[]): AskedQuestion[] {
-  const left = [...saved];
+  let left = saved;
   return asked
     .toReversed()
     .map((one) => {
       const old = one.replies[index];
       if (!isAnswer(old)) return one;
-      let found = left.pop();
-      while (found && found.question !== old.question) found = left.pop();
+      const place = left.findLastIndex(({ question }) => question === old.question);
+      const found = left[place];
+      // One that is not there says nothing about those before it.
+      if (found) left = left.slice(0, place);
       // The same answer is still readable with all that was behind it, which the server does not send again.
       if (!found || (found.outcome === "answered" && found.text === old.text)) return one;
       return withReply(one, index, { ...found, canAskAgain: found.outcome === "not_found" });

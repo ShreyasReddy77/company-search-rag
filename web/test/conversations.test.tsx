@@ -202,6 +202,49 @@ test("an answer read again finds its question, although the server has one twice
   assert.deepEqual(replies().map(([first]) => first), ["Nothing now.", "Stopped.", "Nothing now."]);
 });
 
+test("an answer that the server does not have leaves none of the earlier ones as they were", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("Who?");
+  await own.ask("And why?");
+  keep(["Who?"], [0]);
+  await own.readAgain(["finance", "engineer"]);
+  assert.deepEqual(replies().map(([first]) => first), ["Nothing now.", "Answer 0 for finance."]);
+});
+
+test("a question waits for a reading that is under way, and is not asked when its conversation is over by then", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("Who?");
+  let send = () => {};
+  const read = () => {
+    keep(["Who?"], [0]);
+    const response = conversation("finance 1");
+    conversation = () => new Promise((resolve) => (send = () => resolve(response)));
+    return own.readAgain(["finance"]);
+  };
+  const reading = read();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  conversationsAsked();
+  // The same words again: without waiting, the page could not tell the two answers apart.
+  reply = answered(1);
+  const asking = own.ask("Who?");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([replies().at(-1), asked], [["waiting", "waiting"], []]);
+  send();
+  await Promise.all([reading, asking]);
+  assert.deepEqual(replies().map(([first]) => first), ["Nothing now.", "Answer 1 for finance."]);
+
+  void read();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  conversationsAsked();
+  const left = own.ask("And why?");
+  own.startAnew();
+  send();
+  await left;
+  assert.deepEqual(asked, []);
+});
+
 test("reading again waits for a question that is under way", async () => {
   const own = start();
   let send = () => {};
