@@ -318,7 +318,7 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string, i
   return { made, at: (name) => gl.getUniformLocation(made, name) };
 }
 
-/** Waits until the browser has made the programs, and tells whether it could. The first time that takes Windows 6 to 20 seconds
+/** Waits until the browser has made the programs, and tells whether it could. The first time that takes Windows about 2 seconds
  * (NOTES.md), and any other question about a program would hold the page for as long. */
 async function areMade(gl: WebGL2RenderingContext, programs: Program[]): Promise<boolean> {
   const parallel = gl.getExtension("KHR_parallel_shader_compile");

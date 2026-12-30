@@ -1047,7 +1047,9 @@ Five runs each, one after the other, first the new version and then the one befo
 
 - **The cause was the size of the program, not the download.** On Windows, Chrome has the graphics program rewritten for Direct3D, which writes every loop and function out in full. The ten rocks stood in it ten times.
   Now they are one loop, and the noise is worked out in two groups whose number the program is only told when it runs, so that it can't be written out. The picture is the same.
-- **One picture costs** about 9.2 ms instead of 8.3 at the surface and 6.5 instead of 9.8 in the deep.
+- **One picture costs** 9.5 to 11.1 ms instead of 8.6 to 9.5 at the surface, and 6.8 to 8.5 instead of 9.9 to 11.4 in the deep (six measurements each, 30 Dec: `V=now bash same.sh`, `picture-cost.txt`, lines "S0" and "S1" of 1440).
+  The same run compares the two pictures: of 1440 x 900 pixels at most 3 differ by more than 2 of 255.
+- **On the finished branch, 30 Dec,** the same five runs took 2.8 to 3.5 s (`local-desk-again.txt`); five shortly before, while another browser may have been drawing the water too, 3.7 to 4.8 s (`local-desk-after-fix.txt`).
 - The page can be used while the program is made (4c110c4, #10).
 
 The command, in Git Bash with the page running (folder `trial-24` outside the repo; results in `local-after.txt` and `local-before.txt`). `water moving` is when the water came, `long` lists each stop of over 50 ms as start and length:
@@ -1055,6 +1057,15 @@ The command, in Git Bash with the page running (folder `trial-24` outside the re
 ```bash
 for run in 1 2 3 4 5; do U=http://localhost:3210 W=20000 bash open.sh $run; done
 ```
+
+**The live site before this change,** the same Chrome and laptop, a new profile each time (seconds after opening). "Phone" is only a window of 390 x 844 on the laptop, not a real phone:
+
+| | First text | Both answers | The water moves |
+|---|---|---|---|
+| 1440 x 900, four openings, 29 Dec (`idle1`, `i3`, `i4`, `warm`, each `.open.txt`) | 2.0 to 2.5 | 2.8 to 25.1 | 11.4 to 16.6 |
+| 390 x 844, six openings, 30 Dec (`live-phone-before.txt`, `live-phone-before-2.txt`) | 0.9 to 5.5 | 1.7 to 8.5 | 14.6 to 25.2 |
+
+The first three of the six may have shared the laptop with another browser that drew the water; the last three (14.6 to 21.9 s) had it alone. On the laptop itself the new version needs 2.6 to 3.0 s at 390 x 844 (`local-phone-after.txt`, three openings). The command for a phone: `W=32000 bash open.sh NAME 390 844`.
 
 ## The page Waterline, live (28 Dec, #10)
 
@@ -1118,11 +1129,13 @@ The scripts and their output are in folder `trial-23/live` outside the repo (`wa
 - **Seen twice on the live site.** The press of #11 above, and once when the page was opened after quiet minutes: one employee's two readings came after 0.25 s, the other employee's two, asked for 1.6 s later, after 19.5 s (`idle1.open.txt`).
 - **The cause is not proven.** For some hours each reply named the times of its instance's start. 12 rounds, each 24 readings at once after 400 quiet seconds, sent from GitHub's machines: no slow one.
   The slowest of the 312 requests took 3.22 s, and the 88 that came to a new instance were answered 1.6 to 3.0 s after Vercel had them (`starts2.txt`).
-- **So four things changed that end such a spell, whatever starts it:**
-  - A reading of the page without a reply after 3 s is sent a second time, and the first reply counts. Never a question, a removal or a deletion.
+- **So three things changed that shorten such a spell, whatever starts it:**
+  - A reading of the page without a reply after 3 s is sent a second time, and the first reply counts. When one of the two fails, the other one is waited for (`review/late-after.txt`, I and J).
   - Chrome made two readings of the same address wait for each other, so one slow reply held both columns. Now they don't.
   - The connections of the start and of a sign-in have a limit of 10 and 5 s. Before, only those of a question had one.
-  - Two quick deletions are both waited for.
+- **What can still wait, up to the limit of 40 s:** the first request (`/cast`, which brings the visitor cookie), a sign-in, a question, and a change of access or a deletion. They are sent once.
+  The spell after the press in #11 was such a change: the page stood at "Taking Connor's access away". A second copy, or a shorter limit, could reach the server after the visitor has gone on,
+  and take access away again while the page says that it is back. So the page waits for the true reply, and only the employee concerned waits with it. After a deletion everybody does.
 - **Tried on the laptop,** with the first reading of each address held for 19 s by a small server in between: both answers are there after 4.2 s (`hang-after.open.txt`). **Not shown:** that it helps in a real spell, because none has come back.
 - **The saved answers were made again** without a paid call, all from the cache: `llm.py` belongs to the setup, so the file has a new name. `runs/starter-87187442.json` is the same, byte for byte, as `runs/starter-1c092305.json`.
 

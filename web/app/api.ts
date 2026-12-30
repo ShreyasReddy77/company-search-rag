@@ -97,13 +97,27 @@ async function call<Body>(path: string, init?: RequestInit): Promise<Body> {
   throw new ApiError(message, response.status, canAskAgain, isMistake);
 }
 
-/** Only for a reading that leaves no trace: a slow one is sent a second time, and the first reply counts. */
-function callAgainIfSlow<Body>(path: string, init?: RequestInit): Promise<Body> {
+/** Only for a reading that leaves no trace: a slow one is sent a second time, and the first reply counts. When one of the two fails,
+ * the other one is waited for. */
+async function callAgainIfSlow<Body>(path: string, init?: RequestInit): Promise<Body> {
+  const first = call<Body>(path, init);
   let timer: ReturnType<typeof setTimeout>;
-  const second = new Promise<Body>((resolve) => {
-    timer = setTimeout(() => resolve(call<Body>(path, init)), SEND_AGAIN_MS);
+  const tooLong = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), SEND_AGAIN_MS);
   });
-  return Promise.race([call<Body>(path, init), second]).finally(() => clearTimeout(timer));
+  const inTime = await Promise.race([first, tooLong]).finally(() => clearTimeout(timer));
+  if (inTime !== null) return inTime;
+  // A refusal (4xx), such as that no saved answer fits, is a reply like any other. In an array, because a promise can't give a promise.
+  const replied = (sent: Promise<Body>) =>
+    sent.then(
+      () => [sent],
+      (error: ApiError) => {
+        if (error.status === 0 || error.status >= 500) throw error;
+        return [sent];
+      },
+    );
+  const [reply] = await Promise.any([first, call<Body>(path, init)].map(replied)).catch(() => [first]);
+  return reply!;
 }
 
 /** Keeps the promise until it fails, so that the next one who asks tries again. */

@@ -115,6 +115,7 @@ test("a slow reading is sent a second time and the first reply counts, but a que
   await ticks();
   assert.equal(requests.length, 3);
   context.mock.timers.tick(1);
+  await ticks();
   assert.equal(requests.length, 5);
   assert.deepEqual(await readings, [READABLE, ANSWER]);
   assert.equal(requests.filter(({ path }) => path === "/api/ask").length, 1);
@@ -125,6 +126,39 @@ test("a slow reading is sent a second time and the first reply counts, but a que
   context.mock.timers.tick(3_000);
   await ticks();
   assert.equal(requests.length, 1);
+});
+
+test("when a reading was sent twice, a failure waits for the other one and a refusal does not", async (context) => {
+  const finance = asEmployee("finance");
+  await finance.readableDocuments();
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const ticks = () => new Promise((resolve) => setImmediate(resolve));
+  const busy = () => json({ error: "The database is busy." }, 503, { "Retry-After": "10" });
+  const none = () => json({ error: "There is no saved answer for this now." }, 404);
+  /** Both requests are out before the first reply. `order`: which of the two gets its reply, one after the other. */
+  async function readTwice(order: number[], replies: (() => Response)[]) {
+    const send: (() => void)[] = [];
+    reply = () =>
+      new Promise((resolve) => {
+        const place = send.length;
+        send.push(() => resolve(replies[place]!()));
+      });
+    const reading = finance.starterAnswer("q").catch((error: ApiError) => error.message);
+    await ticks();
+    context.mock.timers.tick(3_000);
+    await ticks();
+    for (const place of order) {
+      send[place]!();
+      await ticks();
+    }
+    return reading;
+  }
+  const answer = () => json(ANSWER);
+  assert.deepEqual(await readTwice([0, 1], [busy, answer]), ANSWER);
+  assert.deepEqual(await readTwice([1, 0], [answer, busy]), ANSWER);
+  assert.equal(await readTwice([1, 0], [busy, busy]), "The database is busy.");
+  // That nothing fits is known: the slower one, from before a change, says nothing more.
+  assert.equal(await readTwice([1, 0], [answer, none]), null);
 });
 
 test("after a failure the next try starts again", async () => {

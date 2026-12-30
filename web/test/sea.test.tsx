@@ -10,6 +10,8 @@ const nothing: object = new Proxy(() => {}, { get: (_, name) => (name === Symbol
 let programs: "in the making" | "made" | "refused";
 let holds: Set<string>;
 let pictures = 0;
+/** How often the loops of the noise run, which the program is only told while it draws. */
+let noiseLoops = 0;
 let scrolls = 0;
 /** A new width empties a canvas, as the HTML specification has it. */
 let isEmpty = true;
@@ -27,6 +29,7 @@ const graphics = new Proxy(
     },
     getAttribLocation: () => (ask("getAttribLocation"), 0),
     getUniformLocation: () => (ask("getUniformLocation"), nothing),
+    uniform1i: (_: object, times: number) => (noiseLoops = times),
     drawArrays: () => (ask("drawArrays"), (isEmpty = false), pictures++),
   } as Record<string, unknown>,
   { get: (known, name) => known[String(name)] ?? nothing },
@@ -214,6 +217,7 @@ test("still pictures are not drawn again when the visitor scrolls", async () => 
   scrollTo(300);
   await watch();
   assert.ok(before > 0);
+  assert.equal(noiseLoops, 1);
   assert.equal(pictures, before);
 });
 
