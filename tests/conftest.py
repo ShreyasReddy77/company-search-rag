@@ -4,16 +4,20 @@ import asyncio
 import json
 import logging
 import os
+import re
 import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from typing import Any, LiteralString
 from uuid import uuid4
 
+import httpx2
 import jwt
 import psycopg
 import pytest
@@ -29,7 +33,8 @@ from company_search.access import SignedInEmployee, identify
 from company_search.answer import ANSWERING_MODEL
 from company_search.api import create_app
 from company_search.database import migrate
-from company_search.llm import Gateway
+from company_search.llm import POT_RUPEES, Gateway
+from company_search.passages import embed_passages, fill_passages
 from company_search.visitor import Visitor
 
 # No test reaches a real provider, not even one that forgets the `models` below.
@@ -77,6 +82,11 @@ PROTECTED_TABLES = [
 TEST_KEY = Ed25519PrivateKey.generate()
 COOKIE_SECRET = "a secret used only by the tests, 32+ bytes"
 SIGN_IN_SECRET = "another secret used only by the tests, 32+ bytes"
+
+
+QUESTION = "How many vacation days are there?"
+# The clock of `site` stands at noon.
+UNTIL_MIDNIGHT = str(12 * 60 * 60)
 
 
 def site_settings(app_database_url: str, gateway_database_url: str, auth_base_url: str) -> dict[str, str]:
@@ -493,3 +503,101 @@ def gateway(owner: psycopg.Connection, database_url: str, models: FakeModels, fa
     """The real gateway, with no calls made yet, pointed at the fake providers."""
     owner.execute("TRUNCATE model_calls")
     return Gateway(database_url, "test-account", "cloudflare key", "aicredits key", fake_time.clock, fake_time.sleep)
+
+
+@pytest.fixture
+def site(
+    owner: psycopg.Connection,
+    gateway: Gateway,
+    app_database_url: str,
+    gateway_database_url: str,
+    auth_origin: str,
+    models: FakeModels,
+    fake_time: FakeTime,
+) -> FastAPI:
+    """The app with its own gateway. Nothing is asked, counted or paid yet, and every readable document is found.
+    Noon of the real day, because Postgres compares the end of a sandbox with its own real clock. Comes before `locks`: with lock 2
+    off the app does not start."""
+    fake_time.now = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
+    fill_passages(owner)
+    embed_passages(owner, gateway)
+    owner.execute("TRUNCATE model_calls, answer_counts")
+    models.asked.clear()
+    gateway.finish_traces()
+    models.traces.clear()
+    models.chat = citing("handbook")
+    login = ("test-account", "cloudflare key", "live key")
+    own = Gateway(gateway_database_url, *login, fake_time.clock, fake_time.sleep, POT_RUPEES)
+    return create_app(
+        app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, own, fake_time.clock
+    )
+
+
+@dataclass
+class Browser:
+    """One visitor, who can sign in as anyone."""
+
+    client: TestClient
+    origin: str
+
+    def request(self, method: str, path: str, employee: str = "engineer", **more: Any) -> httpx2.Response:
+        return self.client.request(method, path, headers=signed_in(self.origin, employee), **more)
+
+    def ask(
+        self, question: str = QUESTION, conversation_id: str | None = None, employee: str = "engineer"
+    ) -> httpx2.Response:
+        return self.request("POST", "/ask", employee, json={"question": question, "conversation_id": conversation_id})
+
+    def answers(self, conversation_id: str, employee: str = "engineer") -> list[dict[str, Any]]:
+        reply = self.request("GET", f"/conversations/{conversation_id}", employee)
+        assert (reply.status_code, reply.json()["conversation_id"]) == (200, conversation_id)
+        questions: list[dict[str, Any]] = reply.json()["questions"]
+        return questions
+
+    def newest_audit_entry(self) -> dict[str, Any]:
+        entry: dict[str, Any] = self.request("GET", "/audit-log").json()[0]
+        return {name: value for name, value in entry.items() if name not in ("at", "request_id")}
+
+
+@pytest.fixture
+def visitor(site: FastAPI, auth_origin: str) -> Browser:
+    return Browser(new_visitor(site), auth_origin)
+
+
+def given_documents(asked: dict[str, Any]) -> list[str]:
+    """In the order of their numbers."""
+    return re.findall(r'<document id="D\d+" title="Title of (\w+)">', blocks_sent(asked)[0])
+
+
+def citing(*documents: str) -> Callable[[dict[str, Any]], str]:
+    """A model that cites these when it is given all of them, and otherwise finds nothing."""
+
+    def write(asked: dict[str, Any]) -> str:
+        given = given_documents(asked)
+        if not {*documents} <= {*given}:
+            return "NOT FOUND"
+        return "25 days " + " ".join(f"[D{given.index(document) + 1}]" for document in documents) + "."
+
+    return write
+
+
+def at_once(send: list[Callable[[], httpx2.Response]], monkeypatch: pytest.MonkeyPatch) -> list[httpx2.Response]:
+    """The replies to requests that are sent at the same moment."""
+    # Waiting for a turn would move the clock of the tests past the 20 seconds.
+    monkeypatch.setattr(llm, "TIME_BETWEEN_CALLS", dict.fromkeys(llm.TIME_BETWEEN_CALLS, timedelta()))
+    start = threading.Barrier(len(send))
+
+    def send_one(one: Callable[[], httpx2.Response]) -> httpx2.Response:
+        start.wait()
+        return one()
+
+    with ThreadPoolExecutor(len(send)) as threads:
+        return list(threads.map(send_one, send))
+
+
+def refusals(replies: list[httpx2.Response]) -> set[tuple[int, str, str]]:
+    return {
+        (reply.status_code, reply.json()["error"], reply.headers["Retry-After"])
+        for reply in replies
+        if reply.status_code != 200
+    }

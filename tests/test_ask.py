@@ -1,16 +1,14 @@
 """Asking through the API: conversations, follow-ups, the caps and the pot, on a real Postgres with fake models."""
 
 import json
-import re
 import runpy
 import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, LiteralString
 
 import httpx2
@@ -18,20 +16,27 @@ import psycopg
 import pytest
 from conftest import (
     COOKIE_SECRET,
+    QUESTION,
     READERS,
     SIGN_IN_SECRET,
+    UNTIL_MIDNIGHT,
+    Browser,
     FakeModels,
     FakeTime,
     add_past_call,
     asking,
+    at_once,
     blocks_sent,
     broken_documents,
+    citing,
     eventually,
     for_the_first,
+    given_documents,
     held,
     message_reply,
     move_database,
     new_visitor,
+    refusals,
     send_and_note_the_reply,
     signed_in,
     silent_database,
@@ -47,14 +52,11 @@ from company_search.api import create_app
 from company_search.llm import POT_RUPEES, Gateway, gateway_from_settings
 from company_search.passages import embed_passages, fill_passages
 
-QUESTION = "How many vacation days are there?"
 FIXED = {"outcome": "not_found", "text": "I couldn't find that in what you can read.", "citations": []}
 NOT_FOUND = (404, {"error": "Conversation not found."})
 POT_IS_EMPTY = {"error": "The money for visitors' own questions is used up. No new questions can be answered."}
 # With these, Finance reads six documents. Only the first four are given whole.
 MORE_FOR_FINANCE = ["budget_page", "invoice_page", "refund_page", "travel_page"]
-# The clock of the tests stands at noon.
-UNTIL_MIDNIGHT = str(12 * 60 * 60)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -72,87 +74,6 @@ def add_document(owner: psycopg.Connection, document: str, reader: str) -> None:
         (document, f"Title of {document}", f"Marker-{document}."),
     )
     owner.execute("INSERT INTO document_readers VALUES (%s, %s)", (document, reader))
-
-
-@pytest.fixture
-def fake_time() -> FakeTime:
-    """Noon of the real day, because Postgres compares the end of a conversation with its own real clock."""
-    fake = FakeTime()
-    fake.now = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
-    return fake
-
-
-@pytest.fixture
-def site(
-    owner: psycopg.Connection,
-    gateway: Gateway,
-    app_database_url: str,
-    gateway_database_url: str,
-    auth_origin: str,
-    models: FakeModels,
-    fake_time: FakeTime,
-) -> FastAPI:
-    """The app with its own gateway. Nothing is asked, counted or paid yet, and every readable document is found.
-    Comes before `locks`: with lock 2 off the app does not start."""
-    embed_passages(owner, gateway)
-    owner.execute("TRUNCATE model_calls, answer_counts")
-    models.asked.clear()
-    gateway.finish_traces()
-    models.traces.clear()
-    models.chat = citing("handbook")
-    login = ("test-account", "cloudflare key", "live key")
-    own = Gateway(gateway_database_url, *login, fake_time.clock, fake_time.sleep, POT_RUPEES)
-    return create_app(
-        app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, own, fake_time.clock
-    )
-
-
-@dataclass
-class Browser:
-    """One visitor, who can sign in as anyone."""
-
-    client: TestClient
-    origin: str
-
-    def request(self, method: str, path: str, employee: str = "engineer", **more: Any) -> httpx2.Response:
-        return self.client.request(method, path, headers=signed_in(self.origin, employee), **more)
-
-    def ask(
-        self, question: str = QUESTION, conversation_id: str | None = None, employee: str = "engineer"
-    ) -> httpx2.Response:
-        return self.request("POST", "/ask", employee, json={"question": question, "conversation_id": conversation_id})
-
-    def answers(self, conversation_id: str, employee: str = "engineer") -> list[dict[str, Any]]:
-        reply = self.request("GET", f"/conversations/{conversation_id}", employee)
-        assert (reply.status_code, reply.json()["conversation_id"]) == (200, conversation_id)
-        questions: list[dict[str, Any]] = reply.json()["questions"]
-        return questions
-
-    def newest_audit_entry(self) -> dict[str, Any]:
-        entry: dict[str, Any] = self.request("GET", "/audit-log").json()[0]
-        return {name: value for name, value in entry.items() if name not in ("at", "request_id")}
-
-
-@pytest.fixture
-def visitor(site: FastAPI, auth_origin: str) -> Browser:
-    return Browser(new_visitor(site), auth_origin)
-
-
-def given_documents(asked: dict[str, Any]) -> list[str]:
-    """In the order of their numbers."""
-    return re.findall(r'<document id="D\d+" title="Title of (\w+)">', blocks_sent(asked)[0])
-
-
-def citing(*documents: str) -> Callable[[dict[str, Any]], str]:
-    """A model that cites these when it is given all of them, and otherwise finds nothing."""
-
-    def write(asked: dict[str, Any]) -> str:
-        given = given_documents(asked)
-        if not {*documents} <= {*given}:
-            return "NOT FOUND"
-        return "25 days " + " ".join(f"[D{given.index(document) + 1}]" for document in documents) + "."
-
-    return write
 
 
 def without_behind(reply: httpx2.Response) -> dict[str, Any]:
@@ -452,24 +373,7 @@ def test_the_next_question_deletes_ended_conversations(
 
 def all_at_once(askers: list[Browser], monkeypatch: pytest.MonkeyPatch) -> list[httpx2.Response]:
     """Each asks another question at the same moment."""
-    # Waiting for a turn would move the clock of the tests past the 20 seconds.
-    monkeypatch.setattr(llm, "TIME_BETWEEN_CALLS", dict.fromkeys(llm.TIME_BETWEEN_CALLS, timedelta()))
-    start = threading.Barrier(len(askers))
-
-    def ask(number: int) -> httpx2.Response:
-        start.wait()
-        return askers[number].ask(f"{QUESTION} {number}")
-
-    with ThreadPoolExecutor(len(askers)) as threads:
-        return list(threads.map(ask, range(len(askers))))
-
-
-def refusals(replies: list[httpx2.Response]) -> set[tuple[int, str, str]]:
-    return {
-        (reply.status_code, reply.json()["error"], reply.headers["Retry-After"])
-        for reply in replies
-        if reply.status_code != 200
-    }
+    return at_once([partial(asker.ask, f"{QUESTION} {number}") for number, asker in enumerate(askers)], monkeypatch)
 
 
 VISITORS_CAP = (
