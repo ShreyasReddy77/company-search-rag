@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { type CastMember, type Citation, listCast, type MemberRole } from "./api";
+import { asEmployee, type CastMember, type Citation, listCast, type MemberRole } from "./api";
 import { BehindTheAnswer } from "./behind";
 import { type Column, type StarterQuestion, startColumns, whenOpened } from "./columns";
 import { type Conversations, isAnswer, type Pair, type Reply, startConversations, whenChosen } from "./conversations";
 import { OpenedDocument } from "./opened-document";
 import { Opening } from "./opening";
 import { OtherQuestions } from "./other-questions";
+import { type Note, OwnNote } from "./own-note";
 import { OwnQuestion } from "./own-question";
 import { Panel } from "./panel";
 import { Recorded } from "./recorded";
@@ -49,6 +50,7 @@ export function Home() {
     ),
   );
   const { starter, columns } = opened;
+  const [notes, setNotes] = useState<Note[]>([]);
   const [over, setOver] = useState<Over | null>(null);
   const close = () => setOver(null);
 
@@ -81,7 +83,21 @@ export function Home() {
 
   function openDocument(role: MemberRole, cited: Citation) {
     opening.remember(cited);
-    setOver({ kind: "document", role, cited, from: document.activeElement?.closest<HTMLElement>("[aria-live]") ?? null });
+    setOver({ kind: "document", role, cited, from: document.activeElement?.closest<HTMLElement>("[aria-live], .own-note") ?? null });
+  }
+
+  async function addNote(text: string, readers: MemberRole[]) {
+    const { id, title } = await asEmployee(pair[0]).addNote(text, readers);
+    // No answer cites it yet, so it has no name like "D1".
+    const cited: Citation = { name: "", document_id: id, title, source: "note" };
+    setNotes((before) => [...before, { cited, readers }]);
+    opening.remember(cited);
+    opening.addDocument(readers);
+  }
+
+  async function deleteForAll(role: MemberRole, documentId: string) {
+    await opening.deleteForAll(role, documentId);
+    setNotes((before) => before.filter(({ cited }) => cited.document_id !== documentId));
   }
 
   function closeDocument(from: HTMLElement | null) {
@@ -248,7 +264,11 @@ export function Home() {
           onReadAgain={() => void own.readAgain(pair)}
           onOpen={openDocument}
           onBehind={(place) => setOver({ kind: "behind", place })}
-        />
+        >
+          {cast && (
+            <OwnNote cast={cast} pair={pair} opened={opened} notes={notes} onAdd={addNote} onOpen={openDocument} />
+          )}
+        </OwnQuestion>
       </main>
       {over?.kind === "document" && (
         <OpenedDocument
@@ -257,7 +277,7 @@ export function Home() {
           cited={over.cited}
           opened={opened}
           onChange={(isRemoval) => void opening.changeOne(over.role, over.cited.document_id, isRemoval)}
-          onDelete={() => opening.deleteForAll(over.role, over.cited.document_id)}
+          onDelete={() => deleteForAll(over.role, over.cited.document_id)}
           onClose={() => closeDocument(over.from)}
         />
       )}

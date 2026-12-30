@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { CastMember, Citation, MemberRole } from "./api";
 import { type AskedQuestion, type ColumnIndex, type Conversations, isAnswer, isWaiting, type Pair } from "./conversations";
 import { COLUMN_NAMES } from "./opening";
@@ -26,12 +26,15 @@ export function OwnQuestion({
   onAsk,
   onStartAnew,
   onReadAgain,
+  children,
   ...actions
 }: Actions & {
   cast: CastMember[];
   conversations: Conversations;
   onAsk: (question: string) => void;
   onReadAgain: () => void;
+  /** Stands above the box. */
+  children?: ReactNode;
 }) {
   const [question, setQuestion] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -73,6 +76,7 @@ export function OwnQuestion({
           It is asked as {names[0]} and as {names[1]}.
         </p>
       )}
+      {children}
       <form className="box" onSubmit={send}>
         <textarea
           ref={box}

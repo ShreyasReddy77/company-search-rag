@@ -563,6 +563,26 @@ option {
   max-width: 66ch;
 }
 
+/* The visitor's own notes. */
+
+.own-note {
+  display: grid;
+  justify-items: center;
+  margin: 10px auto 0;
+  max-width: 46rem;
+  text-align: center;
+}
+
+.own-note p {
+  color: var(--foam-soft);
+  text-wrap: balance;
+}
+
+/* So far apart that the ring of the keyboard touches nothing. */
+.own-note > :is(ul, p:not(:empty)) {
+  margin-top: 12px;
+}
+
 .box {
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   border: 1px solid var(--edge);
@@ -759,6 +779,86 @@ dialog:has(.panel:focus-visible) {
 
 .document-actions p:empty {
   display: none;
+}
+
+.note-form {
+  display: grid;
+  gap: 20px;
+}
+
+.note-form .box {
+  margin-top: 8px;
+}
+
+/* Inside, or it would look out beside the header when the form is scrolled. */
+.note-form .box:has(textarea:focus-visible) {
+  outline-offset: -3px;
+}
+
+/* What the keyboard goes back to stops under the header. */
+.note-form :is(textarea, input) {
+  scroll-margin-top: 8rem;
+}
+
+.note-notice {
+  color: var(--foam-soft);
+  font-size: 0.95rem;
+  margin-top: 10px;
+}
+
+fieldset {
+  border: 0;
+  column-gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  min-width: 0;
+  padding: 0;
+}
+
+fieldset label {
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+legend {
+  padding: 0;
+}
+
+/* The browser's own is grey here. */
+[type="checkbox"] {
+  appearance: none;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  cursor: pointer;
+  display: grid;
+  flex: none;
+  height: 1.25rem;
+  margin: 0.2rem 0 0;
+  place-content: center;
+  width: 1.25rem;
+}
+
+[type="checkbox"]:checked {
+  background: var(--lamp);
+  border-color: var(--lamp);
+}
+
+[type="checkbox"]:checked::after {
+  border: solid var(--deep);
+  border-width: 0 2px 2px 0;
+  content: "";
+  height: 0.7rem;
+  margin-top: -0.2rem;
+  rotate: 45deg;
+  width: 0.38rem;
+}
+
+.note-form .send {
+  /* On a phone the line comes above the button, or it would begin under the end of the form. */
+  flex-wrap: wrap-reverse;
+  padding: 0;
 }
 
 /* Quieter than the one big button of the page. */
