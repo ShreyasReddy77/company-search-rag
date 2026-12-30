@@ -870,6 +870,8 @@ dialog .action {
   font-weight: 400;
   margin-top: 0;
   padding: 8px 18px;
+  /* Or the ring around it is cut off when the browser scrolls to it only as far as it must. */
+  scroll-margin-bottom: 12px;
 }
 
 dialog .action:hover {

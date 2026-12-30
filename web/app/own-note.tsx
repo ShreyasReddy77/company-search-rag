@@ -7,6 +7,8 @@ import { Panel } from "./panel";
 
 // As in visitor_documents.py.
 const LONGEST_NOTE = 2000;
+// As in api.py: more than spaces, control characters and what no font shows, such as a zero-width space.
+const SOMETHING_TO_SEE = /[^\s\p{Cc}\p{DI}]/u;
 
 /** A note that the visitor added. */
 export type Note = { cited: Citation; readers: MemberRole[] };
@@ -104,7 +106,7 @@ export function NoteForm({
   onSave: () => void;
 }) {
   const isSaving = saving === "waiting";
-  const isEmpty = text.trim() === "";
+  const isEmpty = !SOMETHING_TO_SEE.test(text);
   const isOff = isEmpty || readers.length === 0 || isSaving;
 
   function send(event: FormEvent) {
@@ -211,6 +213,11 @@ function statusOf({ cited, readers }: Note, pair: Pair, opened: Opened, nameOf: 
   const mayRead = (role: MemberRole) =>
     readers.includes(role) && !accessOf(opened, role).takenAway.includes(cited.document_id);
   const [left, right] = [nameOf(pair[0]), nameOf(pair[1])];
+  if (pair[0] === pair[1]) {
+    if (mayRead(pair[0])) return `Saved. ${left} may read it. Ask about it.`;
+    const not = `Saved. ${left} may not read it`;
+    return readers.includes(pair[0]) ? `${not} now.` : `${not}. Choose one of its readers at the top.`;
+  }
   if (pair.every(mayRead)) return `Saved. ${left} and ${right} may both read it. Ask both about it.`;
   if (mayRead(pair[0])) return `Saved. ${left} may read it, ${right} may not. Ask both about it.`;
   if (mayRead(pair[1])) return `Saved. ${right} may read it, ${left} may not. Ask both about it.`;

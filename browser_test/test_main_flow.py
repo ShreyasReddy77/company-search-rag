@@ -280,6 +280,38 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     expect(add).to_be_focused()
 
 
+def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, models: FakeModels) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    # The widest letter, and more of them than one line holds.
+    models.chat = lambda _: f"It is {'W' * 40} [D1]."
+    page.get_by_role("textbox").fill("What is it called?")
+    page.keyboard.press("Enter")
+    expect(page.locator(".own")).to_contain_text("W" * 40, timeout=ANSWER_MILLISECONDS)
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+
+
+def test_the_focus_ring_of_the_save_button_is_whole_on_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    page.get_by_role("button", name="Add a note of your own").click()
+    panel = page.get_by_role("dialog", name="Add a note of your own")
+    panel.get_by_label("Your note").fill("The Friday stand-up moves to the Tulip room.")
+    tab_to(page, panel.get_by_role("checkbox").last)
+    # The button stands a little under the end of the form, so that the browser scrolls only as far as it must.
+    room = """(room) => {
+        const form = document.querySelector("dialog"), save = form.querySelector("[type=submit]");
+        if (room !== null) form.scrollTop += save.getBoundingClientRect().bottom - form.getBoundingClientRect().bottom + room;
+        return form.getBoundingClientRect().bottom - save.getBoundingClientRect().bottom;
+    }"""
+    assert page.evaluate(room, -10) < 0
+    page.keyboard.press("Tab")
+    save = panel.get_by_role("button", name="Save the note")
+    expect(save).to_be_focused()
+    ring = save.evaluate(
+        "(button) => parseFloat(getComputedStyle(button).outlineOffset) + parseFloat(getComputedStyle(button).outlineWidth)"
+    )
+    assert page.evaluate(room, None) >= ring > 0
+
+
 def test_keyboard_focus_stays_above_the_big_button(page: Page) -> None:
     # So small that the answers go under the button, as a long one does on a big screen.
     page.set_viewport_size({"width": 360, "height": 480})

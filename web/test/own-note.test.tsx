@@ -76,6 +76,9 @@ test("every cast member can be ticked, by name and job title", () => {
 test("a note without text or without a reader can't be saved, and the line says what is missing", () => {
   assert.deepEqual(buttonOf(form()), ["Save the note", "on", ""]);
   assert.deepEqual(buttonOf(form({ text: " \n" })), ["Save the note", "off", ""]);
+  // Nothing of it can be seen: a zero-width space, a joiner, a control character, an empty Hangul letter.
+  assert.deepEqual(buttonOf(form({ text: "\u200b \u200d\u001c\u3164" })), ["Save the note", "off", ""]);
+  assert.deepEqual(buttonOf(form({ text: "👩‍💻" })), ["Save the note", "on", ""]);
   assert.deepEqual(buttonOf(form({ text: "", readers: [] })), ["Save the note", "off", ""]);
   assert.deepEqual(buttonOf(form({ readers: [] })), ["Save the note", "off", "Choose at least one reader."]);
   assert.deepEqual(buttonOf(form({ text: "x".repeat(1_999) })), ["Save the note", "on", ""]);
@@ -116,6 +119,15 @@ test("the status never says that an employee may read a note that was taken away
     read([noteFor(["engineer", "finance"])], { opened }).at(-1),
     "Saved. Connor O'Brien may read it, Laura Bennett may not. Ask both about it.",
   );
+});
+
+test("an employee who is in both columns is named once", () => {
+  const pair: Pair = ["finance", "finance"];
+  const status = (readers: MemberRole[], opened = OPENED) => read([noteFor(readers)], { pair, opened }).at(-1);
+  assert.equal(status(["finance"]), "Saved. Laura Bennett may read it. Ask about it.");
+  assert.equal(status(["sales"]), "Saved. Laura Bennett may not read it. Choose one of its readers at the top.");
+  const takenAway: Opened = { ...OPENED, access: { finance: { takenAway: ["My note: Tulip"], press: "none" } } };
+  assert.equal(status(["finance"], takenAway), "Saved. Laura Bennett may not read it now.");
 });
 
 test("each note names its readers and opens as one who is in a column, or else as its first", () => {

@@ -30,8 +30,8 @@ export const THE_DOCUMENT: Record<Source, string> = {
 
 export const countOf = (documents: number) => `${documents.toLocaleString("en")} document${documents === 1 ? "" : "s"}`;
 
-// The word before a citation, one or more like [D2] or [D2, D5], or a bare D2 as in "D2 also says", and the punctuation after them.
-const CITED = /(\S{0,30}?)((?: ?\[D\d+(?:[,; ]+D\d+)*\])+|(?<![\w/-])D\d+(?![\w/-]))([.,;:!?)]*)/g;
+// The end of the word before a citation (all of a long word would not fit on a phone), one or more like [D2] or [D2, D5], or a bare D2 as in "D2 also says", and the punctuation after them.
+const CITED = /(\S{0,10}?)((?: ?\[D\d+(?:[,; ]+D\d+)*\])+|(?<![\w/-])D\d+(?![\w/-]))([.,;:!?)]*)/g;
 // The space in "+1 (415)" or "2/23 14:30".
 const SPACE_IN_A_NUMBER = /(?<=[\d)]) (?=[\d(])/g;
 
