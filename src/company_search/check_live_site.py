@@ -61,7 +61,10 @@ def check(site: str) -> list[str]:
             owner.execute("SELECT cast_role, id FROM employees WHERE cast_role IS NOT NULL").fetchall()
         )
         rows = owner.execute(
-            "SELECT employee_id, document_id FROM document_readers WHERE employee_id = ANY(%s)", (list(cast.values()),)
+            # Without the notes: nobody but their own visitor can read them.
+            "SELECT employee_id, document_id FROM document_readers JOIN documents ON documents.id = document_id"
+            " WHERE employee_id = ANY(%s) AND visitor_id IS NULL",
+            (list(cast.values()),),
         ).fetchall()
         saved = owner.execute(
             "SELECT employee_id, question_id, text FROM starter_answers WHERE removed_document_ids = '{}'"
