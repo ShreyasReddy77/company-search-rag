@@ -225,7 +225,8 @@ Nothing costs money every month (C17).
   someone who may and in the other as someone who may not. Taking away access and deleting work on it as on any document.
 - **Private to the visitor, for 24 hours.** No other visitor can read, find or guess it. After that nobody can, and its text and
   passages, and saved model replies made from it, are deleted from our database at the next clean-up.
-- **"Nothing private"** stands next to it, and says that aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours.
+- **"Nothing private"** stands next to it. That aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours, stands
+  in the README, not on the page (his decision, 30 Dec).
 - Its text is treated as untrusted, like any document's: it can't give orders, end itself early in the prompt or bring in links. Limits on
   length and number per visitor are set in the ticket.
 
@@ -295,8 +296,7 @@ Nothing costs money every month (C17).
 - Embeddings: embeddinggemma-2, 768 dimensions, and reranking: bge-reranker-base, both on Cloudflare Workers AI's
   free plan. Answers: Claude Haiku 5.5. Grading: Gemini 3.5 Flash-Lite, never on the live site. Both through aicredits.in,
   prepaid. No bigger model, and no comparison of models.
-- A one-line notice under the question box says: AI answers, aicredits.in keeps questions for 7 days and passes them to the
-  model's maker, no personal or unlawful content, not for decisions about people.
+- A one-line notice under the question box says: AI answers, no personal or unlawful content, not for decisions about people.
 - Allowed since the pilot: real model calls, within the rows below.
 
 ### Money (C17)

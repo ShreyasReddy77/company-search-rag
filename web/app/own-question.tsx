@@ -107,8 +107,8 @@ export function OwnQuestion({
         </div>
       </form>
       <p id="usage-notice" className="usage-notice">
-        Answers are written by AI. aicredits.in keeps questions for 7 days and passes them to the model’s maker. Enter
-        nothing personal or unlawful, and don’t use the answers for decisions about people.
+        Answers are written by AI. Enter nothing personal or unlawful, and don’t use the answers for decisions about
+        people.
       </p>
       {/* Stays when it is empty, because it gets the focus of its button. */}
       {asked.length > 0 && (

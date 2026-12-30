@@ -222,7 +222,7 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     expect(page.locator("dialog")).to_have_count(0)
     page.keyboard.press("Enter")
     expect(field).to_have_value(note)
-    expect(field).to_have_accessible_description(re.compile("Nothing private, please.*7 days"))
+    expect(field).to_have_accessible_description(re.compile("Nothing private, please"))
 
     # At first only the employee on the left is ticked.
     readers = panel.get_by_role("checkbox")

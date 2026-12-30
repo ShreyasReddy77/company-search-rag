@@ -137,8 +137,7 @@ export function NoteForm({
           />
         </div>
         <p id="note-notice" className="note-notice">
-          Nothing private, please. aicredits.in keeps what is sent to the AI model for 7 days. Here the note is gone when
-          your 24 hours are over.
+          Nothing private, please. Here the note is gone when your 24 hours are over.
         </p>
       </div>
       <fieldset>

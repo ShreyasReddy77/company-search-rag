@@ -28,7 +28,6 @@ test("the opening question says that the company and its people are made up", ()
 test("the usage notice stands under the question box", () => {
   assert.ok(html.indexOf("</form>") > 0 && html.indexOf("</form>") < html.indexOf(NOTICE));
   assert.match(NOTICE, /written by AI/);
-  assert.match(NOTICE, /aicredits\.in keeps questions for 7 days and passes them to the model’s maker/);
   assert.match(NOTICE, /nothing personal or unlawful/);
   assert.match(NOTICE, /don’t use the answers for decisions about people/);
 });

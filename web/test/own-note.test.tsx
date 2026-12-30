@@ -48,15 +48,12 @@ const read = (...given: Parameters<typeof list>) =>
     .split("|")
     .slice(0, -1);
 
-test("next to the note stands that nothing private belongs in it, and the 7 days", () => {
+test("next to the note stands that nothing private belongs in it", () => {
   const html = form();
   const [, field, described] = html.match(/<textarea id="(.*?)"[^>]*aria-describedby="(.*?)"/)!;
   assert.match(html, new RegExp(`<label for="${field}">Your note</label>`));
   const [, notice] = html.match(new RegExp(`<p id="${described}"[^>]*>(.*?)</p>`))!;
-  assert.equal(
-    notice,
-    "Nothing private, please. aicredits.in keeps what is sent to the AI model for 7 days. Here the note is gone when your 24 hours are over.",
-  );
+  assert.equal(notice, "Nothing private, please. Here the note is gone when your 24 hours are over.");
   assert.match(html, /<textarea[^>]*maxLength="2000"[^>]*placeholder="For example: The Friday stand-up moves to 3 pm in the Tulip room\."/);
 });
 
