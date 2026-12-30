@@ -172,7 +172,7 @@ No other endpoint changes. `source` can be `"note"` in an opened document, a cit
 |---|---|
 | `visitor_documents.py` (new; the name is SPEC.md's) | `add_note(employee, gateway, request_id, text, readers, now) -> AddedNote`. Hides counting, title, splitting, embedding, saving and the audit entry. In this order: a short transaction with `count_note`; `split_document`; `gateway.embed_passages`, with no transaction open; a second transaction with both clean-ups, `SELECT add_note(...)` (vectors as `%s::text[]::vector[]`) and `audit_log.record(..., "add", [id], "done")`. `except psycopg.IntegrityError`: keep only the name of the error, and raise `RuntimeError` with it after the `except` block. Not inside it `from None`, as this row said before: Starlette logs the first error all the same, and with it the note |
 | `access.py` * | `MAY_READ` gets the line `AND (documents.visitor_id IS NULL OR documents.visitor_id = %(visitor_id)s AND documents.expires_at > now())`. New `reads_a_note(employee) -> bool`: is there a note of this visitor that passes `MAY_READ`? |
-| `search.py` * | In the transaction that reads the 50 passages, after `_read`: `reads_a_note`. If so, `gateway.end_replies(employee.visitor.expires_at)` before the reranker is asked |
+| `search.py` * | In the transaction that reads the 50 passages, after `_read`: `reads_a_note`. If so, `gateway.end_replies(employee.visitor.expires_at)` before the reranker is asked. The same in `api.py`, in the transaction that reads the conversation: a note that is taken away during the search was still in the earlier answers |
 | `llm.py` * | `_OneAnswer.replies_end_at`, `Gateway.end_replies(moment)`, and `_save` writes `reply_ends_at` |
 | `conversations.py` | `SELECT delete_ended_conversations(), delete_ended_notes()`; `ShownSource = Source \| Literal["note"]` for `Citation`, also used by `OpenedDocument` in `api.py`. `benchmark.Source` stays: the dataset has no notes |
 | `caps.py` | The one statement of `count_answer` moves into a function that both use, with the column (`Literal["answers", "notes"]`) and the two limits. It must name its columns now: `(day, visitor_id, answers)` |
@@ -187,7 +187,7 @@ visitor, the reranking and the answer end with the sandbox. Everyone else's repl
 | Saved reply | What of the note is in it | What happens |
 |---|---|---|
 | Embedding of the passages | Never saved (`keep_reply=False`). The row keeps a hash and counts | Nothing |
-| Embedding of the question | The vector of the question, nothing of the note | Stays, as today |
+| Embedding of the question | The vector of the question, nothing of the note | Stays, as today; that of a reader's follow-up ends too |
 | Reranking | Places and scores | `reply_ends_at`, emptied by the clean-up |
 | Answer | The text | Same |
 
@@ -353,7 +353,6 @@ He is also shown the page after step 3; without an objection the work goes on.
 ## What could go wrong
 
 - **A note that repeats a company topic** may stand below ten good passages and not be found. Not seen in six tries.
-- **Exactly at the end of the 24 hours:** a follow-up that is asked in the last two seconds could save a reply without an end, if the note ends between two looks at the database.
 - **The ID of a note** (never its title or text) could be read from `document_readers` by the site's role as one of its readers in another sandbox. No request reads that table alone.
 - **Neon keeps a history for restoring,** so deleted text may exist there for a while. The page promises only that the note is gone "here".
 

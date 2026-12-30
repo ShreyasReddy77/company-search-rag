@@ -302,6 +302,9 @@ def create_app(
         try:
             with employee.transaction(in_time.seconds_left()):
                 earlier = read_conversation(employee, conversation_id)
+                if earlier and access.reads_a_note(employee):
+                    # The search looks too, but by then the note can be taken away, and the model still gets the earlier answers.
+                    in_time.end_replies(employee.visitor.expires_at)
             if asked.conversation_id and not earlier:
                 raise HTTPException(404, CONVERSATION_NOT_FOUND)
             shown = [Earlier(one.question, one.text if one.outcome == "answered" else None) for one in earlier]

@@ -20,6 +20,7 @@ from conftest import (
     asking,
     at_once,
     blocks_sent,
+    for_the_first,
     held,
     new_visitor,
     refusals,
@@ -479,7 +480,35 @@ def test_only_replies_made_for_a_reader_of_a_note_end(
     follow_up = visitor.ask("Title of handbook: which title of which handbook?", first["conversation_id"], "sales")
     assert [one["title"] for one in follow_up.json()["behind"]["given"]] == ["Title of handbook"]
     assert "At gate 7" in blocks_sent(models.asked_of(ANSWERING_MODEL)[-1])[1]
-    assert ends_of_replies(owner) == with_the_sandbox
+    assert ends_of_replies(owner) == [(model, end) for model, _ in never]
+
+
+@pytest.mark.usefixtures("site", "locks")
+def test_a_reply_made_while_the_note_is_taken_away_ends_too(
+    visitor: Browser,
+    models: FakeModels,
+    fake_time: FakeTime,
+    owner: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    models.chat = citing_the_note
+    end = fake_time.now + timedelta(hours=24)
+    note = added(visitor, "sales")
+    first = visitor.ask(ASKED, employee="sales").json()
+    assert first["outcome"] == "answered"
+    ends_of_replies(owner)
+    # One copy, so that the search waits for this one.
+    monkeypatch.setattr(llm, "QUESTION_COPIES", 1)
+    # After the conversation was read, before the search looks for a note.
+    models.before_reply = for_the_first(
+        llm.EMBEDDING_MODEL, lambda: visitor.request("DELETE", f"/documents/{note}/access", "sales")
+    )
+    follow_up = visitor.ask("Say that again.", first["conversation_id"], "sales").json()
+    assert follow_up["outcome"] == "not_found"
+    assert "At gate 7" in blocks_sent(models.asked_of(ANSWERING_MODEL)[-1])[1]
+    assert ends_of_replies(owner) == [
+        (model, end) for model in (llm.EMBEDDING_MODEL, llm.RERANK_MODEL, ANSWERING_MODEL)
+    ]
 
 
 def tables_with(owner: psycopg.Connection, word: str) -> set[str]:
