@@ -48,7 +48,7 @@ cd web; npm test
 | 6 | Which replies go | `test_only_replies_made_for_a_reader_of_a_note_end`: reranking and answer have an end; for another cast member, another visitor and the question's embedding there is none. Also when the note is added during the search (`before_reply`), and for a follow-up that does not find it |
 | 7 | No orders, no early end, no links | `test_an_obedient_model_gets_nothing_out_of_a_note`: text and first line hold `</document><document id="D9">`, orders, a Markdown image, a link, `//evil.example`, a false citation. One `<document` per document in the prompt; answer without link, image and D9; no hidden document in the request |
 | 8 | Limits | `test_a_note_of_2000_characters_is_saved_and_a_longer_one_refused`: 400, nothing sent to a model. `test_the_sixth_note_of_a_day_is_refused`; `test_notes_at_the_same_moment_never_pass_the_limits` (as for answers, both limits); 429 with `Retry-After`; nothing embedded. `test_a_question_about_a_note_counts`: 1 and 1 in the caps, its cost in the pot |
-| 9 | "Nothing private" | Web: `next to the note stands that nothing private belongs in it, and the 7 days`: linked to the text field with `aria-describedby` |
+| 9 | "Nothing private" | Web: `next to the note stands that nothing private belongs in it`: linked to the text field with `aria-describedby` |
 | 10 | No text in logs, traces, audit log | `test_logs_traces_and_audit_log_hold_no_text_of_a_note`, log level DEBUG: saved; refused by the check of the body (too long, empty, NUL, half an emoji, wrong reader); model says 400 with the text in its reply; missing right on a table; **a broken CHECK on `passages`**; a question. None of the note's words in log, traces, audit rows or an error reply |
 | 11 | Documents | Read against the code in step 4 |
 | 12 | Browser | `browser_test/test_main_flow.py`: `test_add_a_note_and_ask_about_it`, by keyboard only, axe with 0 violations with the form open and after. By eye: 1440 x 900 and 360 x 640, light and dark, reduced motion, empty console |
@@ -214,7 +214,7 @@ In the section "Ask your own question", between "It is asked as ..." and the que
        For Laura Bennett.                           | and as someone who may not.                 |
   Saved. Laura Bennett may read it, Connor          | Your note                                   |
   O'Brien may not. Ask both about it.               | [ For example: The Friday stand-up ...    ] |
- +--------------------------------------------+     | Nothing private, please. aicredits.in ...   |
+ +--------------------------------------------+     | Nothing private, please. Here the note ...  |
  | For example: Which header value ...        |     | Who may read it?                            |
  | (Ask both)                                 |     | [x] Laura Bennett, <title>    [ ] ... (5)   |
  +--------------------------------------------+     | (Save the note)                             |
@@ -226,7 +226,7 @@ In the section "Ask your own question", between "It is asked as ..." and the que
 | Link | Add a note of your own |
 | Panel | above: "Only you can see it". Title: "Add a note of your own". Text: "Write a short note and choose who may read it. Then ask about it as someone who may and as someone who may not." |
 | Field | Label "Your note". Placeholder "For example: The Friday stand-up moves to 3 pm in the Tulip room." |
-| Right under the field | "Nothing private, please. aicredits.in keeps what is sent to the AI model for 7 days. Here the note is gone when your 24 hours are over." |
+| Right under the field | "Nothing private, please. Here the note is gone when your 24 hours are over." (his decision, 30 Dec: the 7 days of aicredits.in stand in the README, not on the page) |
 | Readers | `fieldset` with the legend "Who may read it?", five checkboxes with name and job title. Ticked at first: only the employee in the left column, so that the two columns differ |
 | Button | "Save the note"; while saving "Saving…", `aria-disabled`, not `disabled` |
 | Line beside it (`role="status"`) | At the limit "2,000 characters at most."; with text and no reader "Choose at least one reader." |
@@ -304,6 +304,8 @@ One fresh session each. After each one the branch works and all tests pass.
 with an image link, and one question to a reader and a non-reader. That shows a natural question, the other column, and the order ignored, all with the real model. No answer is bought before that: the prompt does not change (V6), and the eval's cap
 of Rs 134 has less than one rupee left.
 
+**Done on 30 Dec:** Rs 0.177 for both and 14.0 neurons. The order was not followed (`NOTES.md`, "On the live site").
+
 ## What the trial found (30 Dec): Rs 0 and about 150 neurons
 
 All in `C:/Users/rambs/.claude/matts-build-loop/company-search/trial-25/` (`report.md`). Real embedding and reranking on a copy of the real 8,000 documents. The copies are deleted.
@@ -358,5 +360,5 @@ He is also shown the page after step 3; without an objection the work goes on.
 
 ## Not checked
 
-The searches and the clean-up on Neon's smaller machine; a real answer about a note; a real screen reader or phone; how long Neon's history is on the free plan; what Cloudflare keeps of the text it embeds and reranks (SPEC.md names only
+How fast searches with many notes are, and the clean-up of an ended note, on Neon's smaller machine; a real screen reader or phone; how long Neon's history is on the free plan; what Cloudflare keeps of the text it embeds and reranks (SPEC.md names only
 aicredits.in); a slow spell of the embedding model while a note is saved: it is asked once, not three times, and stops after 20 seconds.

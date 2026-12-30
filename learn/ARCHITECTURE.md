@@ -1,9 +1,9 @@
 # Architecture
 
-Updated every slice. Built so far (28 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
+Updated every slice. Built so far (30 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
 access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
-version. Asking, with conversations, the caps and the pot, is live too. A visitor's own note was built on 30 Dec (#15). The rest is planned.
+version. Asking, with conversations, the caps and the pot, is live too. So is a visitor's own note, since 30 Dec (#15). The rest is planned.
 
 ```mermaid
 flowchart LR

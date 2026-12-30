@@ -33,7 +33,7 @@ In a browser: `agent-browser` against `next build` + `next start`, never `next d
 | 5 | Own request, own token; one cookie | Web: `each column asks with its own employee's token` (no name or role in the body); `nothing is asked before the first reply has brought the visitor cookie`: `/cast` is held back, 0 other requests are out. API: `test_two_first_requests_after_the_cast_are_one_visitor` |
 | 6 | Citations | Web: `a citation opens its document`, also `[D1, D3]` |
 | 7 | Scores hidden | Web: `there is no place for scores without a report`: the page's HTML has no scores heading and no number |
-| 8 | Usage notice | Web: `the usage notice stands under the question box`: all four parts |
+| 8 | Usage notice | Web: `the usage notice stands under the question box`: all its parts |
 | 9 | All states clear | Web: `every state has its own words`: loading, empty, no reply, stopped, cap, pot. `ask again is offered only when it can help`: `Retry-After` of 10 yes, of 40,000 (cap) no, none (pot) no, no reply at all yes |
 | 10 | Policy blocks outside images | Exists (`default-src 'self'`). In the browser, with a real address: `new Image().src = "https://www.python.org/favicon.ico"` gives a policy error in the console. `check_live_site` checks the header |
 | 11 | Keyboard, reduced motion, sizes, light and dark | Browser list below, screenshots in the trial folder |
@@ -138,7 +138,7 @@ On the phone the two heads stand side by side and the answers below each other. 
 - **Choosing employees:** the name is a normal `<select>`; whoever is in the other column can't be picked. It applies to the opening and to the box, and starts a new conversation for both.
 - **Sources:** `[D1]` becomes a small round 1 in the text, and under the answer stand tool and title. Both open the document. A `[D1]` without a citation stays text.
 - **Own question:** Enter sends, Shift + Enter makes a new line. Each column has its own conversation. "New conversation" empties both. While one column waits, "Ask both" is off.
-- **Usage notice:** "Answers are written by AI. aicredits.in keeps questions for 7 days and passes them to the model's maker. Enter nothing personal or unlawful, and don't use the answers for decisions about people."
+- **Usage notice:** "Answers are written by AI. Enter nothing personal or unlawful, and don't use the answers for decisions about people." (Until 30 Dec it also said how long aicredits.in keeps questions; that stands in the README now.)
 
 | State | On screen |
 |---|---|
