@@ -155,6 +155,8 @@ class _OneAnswer:
     pacing_seconds: float = 0
     steps: dict[Step, float] = field(default_factory=lambda: {"embedding": 0, "reranking": 0, "answer model": 0})
     from_cache: bool = False
+    # When the saved replies must go. None: they stay.
+    replies_end_at: datetime | None = None
 
     def seconds_left(self, moment: datetime, at_least: float = 0) -> float | None:
         """None without a limit. Raises `AnswerStoppedError` when none are left."""
@@ -407,6 +409,11 @@ class Gateway:
         """For what the answer does between two calls. None without a limit. Raises `AnswerStoppedError` when none are left."""
         return self._one_answer.seconds_left(self._clock(), at_least) if self._one_answer else None
 
+    def end_replies(self, moment: datetime) -> None:
+        """From here on, what the models write for this answer can hold text of a visitor's own note, so it is saved only until then."""
+        assert self._one_answer, "Only a gateway from for_one_answer has an answer."
+        self._one_answer.replies_end_at = moment
+
     def time(self) -> AnswerTime:
         """How long the answer has taken until now."""
         one_answer = self._one_answer
@@ -646,7 +653,7 @@ class Gateway:
         with self._database(one_answer, SAVING_SECONDS) as execute:
             execute(
                 "UPDATE model_calls SET cost = %s, input_tokens = %s, output_tokens = %s, latency_seconds = %s,"
-                " finish_reason = %s, reply = %s WHERE id = %s",
+                " finish_reason = %s, reply = %s, reply_ends_at = %s WHERE id = %s",
                 (
                     cost,
                     input_tokens,
@@ -654,6 +661,7 @@ class Gateway:
                     latency_seconds,
                     finish_reason,
                     Json(raw_reply) if call.keep_reply else None,
+                    one_answer.replies_end_at,
                     call_id,
                 ),
             )

@@ -123,8 +123,8 @@ def add_question(
 ) -> SavedQuestion:
     """Save a question with its answer, and return it as it may be shown now: access may have been removed since the search.
     `earlier`: what the model was shown of the conversation."""
-    # Every visitor's ended conversations: this is the only place the tables grow, so no scheduled job is needed.
-    employee.connection.execute("SELECT delete_ended_conversations()")
+    # Every visitor's ended conversations and notes: the tables grow only here and with a new note, so no scheduled job is needed.
+    employee.connection.execute("SELECT delete_ended_conversations(), delete_ended_notes()")
     [(question_id,)] = employee.connection.execute(
         "INSERT INTO conversation_questions (conversation_id, employee_id, visitor_id, question, expires_at)"
         " VALUES (%s, %s, %s, %s, %s) RETURNING id",

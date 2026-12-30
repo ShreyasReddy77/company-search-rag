@@ -3,7 +3,7 @@ a real Postgres with fake models."""
 
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, LiteralString
 
@@ -25,8 +25,9 @@ from conftest import (
     signed_in,
 )
 from fastapi import FastAPI
+from psycopg import sql
 
-from company_search import api, llm
+from company_search import api, llm, search
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
 
 FIRST_LINE = "Gate 7 is where the zebra waits."
@@ -413,3 +414,151 @@ def test_a_question_about_a_note_counts(visitor: Browser, models: FakeModels, ow
     assert owner.execute("SELECT answers, notes FROM answer_counts").fetchall() == [(1, 1), (1, 1)]
     # The pot is counted from here.
     assert owner.execute("SELECT cost FROM model_calls WHERE provider = 'aicredits'").fetchall() == [(0.04,)]
+
+
+def test_a_note_ends_with_its_sandbox(visitor: Browser, models: FakeModels, fake_time: FakeTime) -> None:
+    models.chat = citing_the_note
+    note = added(visitor, "sales")
+    conversation_id = visitor.ask(ASKED, employee="sales").json()["conversation_id"]
+    # The visitor came a moment ago, and the calls since then took some seconds.
+    fake_time.now += timedelta(hours=23, minutes=59)
+    assert visitor.request("GET", f"/documents/{note}", "sales").json()["content"] == TEXT
+    assert [one["outcome"] for one in visitor.answers(conversation_id, "sales")] == ["answered"]
+    fake_time.now += timedelta(minutes=1)
+    assert visitor.request("GET", f"/documents/{note}", "sales").status_code == 404
+    assert visitor.ask("And what does it eat?", conversation_id, "sales").status_code == 404
+    assert visitor.request("GET", f"/conversations/{conversation_id}", "sales").status_code == 404
+    asked_again = visitor.ask(ASKED, employee="sales").json()
+    assert (asked_again["outcome"], note in json.dumps(asked_again)) == ("not_found", False)
+
+
+def ends_of_replies(owner: psycopg.Connection) -> list[tuple[str, datetime | None]]:
+    """For each model call since the last look: the model, and when its saved reply must go."""
+    rows = owner.execute("SELECT model, reply_ends_at FROM model_calls WHERE reply IS NOT NULL ORDER BY id").fetchall()
+    # Or the next question would be answered from the cache.
+    owner.execute("TRUNCATE model_calls")
+    return [(model, ends_at) for model, ends_at in rows]
+
+
+@pytest.mark.usefixtures("site", "locks")
+def test_only_replies_made_for_a_reader_of_a_note_end(
+    site: FastAPI,
+    visitor: Browser,
+    models: FakeModels,
+    fake_time: FakeTime,
+    owner: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    models.chat = citing_the_note
+    end = fake_time.now + timedelta(hours=24)
+    never = [(llm.EMBEDDING_MODEL, None), (llm.RERANK_MODEL, None), (ANSWERING_MODEL, None)]
+    with_the_sandbox = [(llm.EMBEDDING_MODEL, None), (llm.RERANK_MODEL, end), (ANSWERING_MODEL, end)]
+    # One copy, so that the search waits for this one.
+    monkeypatch.setattr(llm, "QUESTION_COPIES", 1)
+    question_comes_first = iter([True])
+
+    def add_the_note_meanwhile(_: str) -> None:
+        if next(question_comes_first, False):
+            # The words make it the last one by meaning, for the follow-up below.
+            added(visitor, "sales", text=f"{TEXT} It has no time off.")
+
+    # The search has begun without the note.
+    models.before_reply = add_the_note_meanwhile
+    first = visitor.ask(ASKED, employee="sales").json()
+    assert first["outcome"] == "answered"
+    assert ends_of_replies(owner) == with_the_sandbox
+
+    stranger = Browser(new_visitor(site), visitor.origin)
+    for browser, employee in ((visitor, "people"), (stranger, "sales")):
+        assert browser.ask(ASKED, employee=employee).json()["outcome"] == "not_found"
+        assert ends_of_replies(owner) == never
+
+    # A follow-up that does not find the note can still repeat what the earlier answer said of it.
+    monkeypatch.setattr(search, "RERANKED", 1)
+    follow_up = visitor.ask("Title of handbook: which title of which handbook?", first["conversation_id"], "sales")
+    assert [one["title"] for one in follow_up.json()["behind"]["given"]] == ["Title of handbook"]
+    assert "At gate 7" in blocks_sent(models.asked_of(ANSWERING_MODEL)[-1])[1]
+    assert ends_of_replies(owner) == with_the_sandbox
+
+
+def tables_with(owner: psycopg.Connection, word: str) -> set[str]:
+    """Every table that holds this word in any column, the word lists and the saved replies included."""
+    tables = owner.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+    return {
+        table
+        for (table,) in tables
+        if owner.execute(
+            sql.SQL("SELECT 1 FROM {} AS one WHERE one::text ILIKE %s LIMIT 1").format(sql.Identifier(table)),
+            (f"%{word}%",),
+        ).fetchone()
+    }
+
+
+def end_sandbox(owner: psycopg.Connection, note: str, ago: timedelta) -> None:
+    """As if the 24 hours of this note's visitor had been over for so long, by the database's clock."""
+    [(end,)] = owner.execute("SELECT expires_at FROM documents WHERE id = %s", (note,)).fetchall()
+    for table, column in (
+        ("documents", "expires_at"),
+        ("conversation_questions", "expires_at"),
+        ("model_calls", "reply_ends_at"),
+    ):
+        owner.execute(
+            sql.SQL("UPDATE {} SET {column} = now() - %s WHERE {column} = %s").format(
+                sql.Identifier(table), column=sql.Identifier(column)
+            ),
+            (ago, end),
+        )
+
+
+@pytest.mark.parametrize("next_request", ["note", "question"])
+def test_the_next_note_or_question_deletes_ended_notes(
+    site: FastAPI,
+    auth_origin: str,
+    models: FakeModels,
+    fake_time: FakeTime,
+    owner: psycopg.Connection,
+    next_request: str,
+) -> None:
+    owner.execute("DELETE FROM documents WHERE source = 'note'")
+    owner.execute("DELETE FROM conversation_questions")
+
+    def new_browser() -> Browser:
+        # Each sandbox gets an end of its own.
+        fake_time.now += timedelta(minutes=1)
+        return Browser(new_visitor(site), auth_origin)
+
+    def add_and_ask(animal: str) -> str:
+        browser = new_browser()
+        models.chat = lambda asked: citing_the_note(asked).replace("zebra", animal)
+        note = added(browser, "sales", text=TEXT.replace("zebra", animal))
+        assert browser.ask(f"Where does the {animal} wait?", employee="sales").json()["outcome"] == "answered"
+        return note
+
+    everywhere = {"documents", "passages", "model_calls", "conversation_questions", "conversation_answers"}
+    ended, just_ended, going_on = add_and_ask("zebra"), add_and_ask("giraffe"), add_and_ask("walrus")
+    models.chat = lambda _: "A reply without a note."
+    new_browser().ask()
+    end_sandbox(owner, ended, timedelta(minutes=6))
+    # By the database's clock, which may be ahead of ours.
+    end_sandbox(owner, just_ended, timedelta(minutes=4))
+    assert [tables_with(owner, animal) for animal in ("zebra", "giraffe", "walrus")] == [everywhere] * 3
+    assert tables_with(owner, "A reply without a note") == {"model_calls"}
+    calls = "SELECT id, request_hash, model, cost, input_tokens, output_tokens FROM model_calls ORDER BY id"
+    before = owner.execute(calls).fetchall()
+
+    models.chat = lambda _: "NOT FOUND"
+    if next_request == "note":
+        added(new_browser(), "sales", text="Something else.")
+    else:
+        assert new_browser().ask("Something else?").status_code == 200
+
+    assert tables_with(owner, "zebra") == set()
+    assert owner.execute("SELECT 1 FROM document_readers WHERE document_id = %s", (ended,)).fetchall() == []
+    assert [tables_with(owner, animal) for animal in ("giraffe", "walrus")] == [everywhere] * 2
+    assert tables_with(owner, "A reply without a note") == {"model_calls"}
+    kept = owner.execute(
+        "SELECT document_id FROM document_readers WHERE document_id = ANY (%s)", ([just_ended, going_on],)
+    )
+    assert {document for (document,) in kept} == {just_ended, going_on}
+    # The limits and the pot are counted from these rows.
+    assert owner.execute(calls).fetchall()[: len(before)] == before

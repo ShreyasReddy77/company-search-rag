@@ -41,6 +41,8 @@ def add_note(
     refused = None
     try:
         with employee.transaction(gateway.seconds_left()):
+            # Here too, or a visitor who only adds notes would leave the ended ones of all others.
+            employee.connection.execute("SELECT delete_ended_conversations(), delete_ended_notes()")
             employee.connection.execute(
                 "SELECT add_note(%s, %s, %s, %s, %s, %s, %s::text[]::vector[])",
                 (
