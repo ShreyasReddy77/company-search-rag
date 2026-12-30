@@ -1,4 +1,5 @@
-"""The audit log: one entry for every document opened, removed, restored or deleted, for every refusal, and for every question."""
+"""The audit log: one entry for every document opened, removed, restored or deleted, for every refusal, for every question, and for
+every note that was added."""
 
 from datetime import datetime
 from typing import Literal
@@ -10,7 +11,7 @@ from company_search.access import SignedInEmployee
 
 LISTED_ENTRIES = 100
 
-Action = Literal["open", "remove", "restore", "delete", "ask"]
+Action = Literal["open", "remove", "restore", "delete", "ask", "add"]
 # not_found: a hidden document and a missing one alike, and a question without a readable answer.
 # no_answer: a question that was refused, stopped or failed. Someone else's conversation and a missing one alike.
 AuditOutcome = Literal["done", "not_found", "no_answer"]

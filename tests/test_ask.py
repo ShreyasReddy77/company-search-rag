@@ -840,6 +840,8 @@ def test_the_gateways_role_can_only_use_the_call_log(owner: psycopg.Connection, 
             # The limits count from it.
             "UPDATE model_calls SET started_at = 'epoch'",
             "SELECT delete_ended_conversations()",
+            "SELECT delete_ended_notes()",
+            "SELECT add_note('n', '', '', '{sales}', now(), '{}', '{}')",
         ):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 connection.execute(refused)
@@ -863,11 +865,12 @@ def test_no_transaction_is_open_while_a_model_is_called(
     models.before_reply = lambda model: were_closed.append((model, eventually(none_is_open)))
     conversation_id = visitor.ask().json()["conversation_id"]
     visitor.ask("And why?", conversation_id)
+    visitor.request("POST", "/notes", json={"text": "A note.", "readers": ["sales"]})
     expected = {
-        (llm.EMBEDDING_MODEL, True): 6, (llm.RERANK_MODEL, True): 2, (ANSWERING_MODEL, True): 2, ("langfuse", True): 6,
+        (llm.EMBEDDING_MODEL, True): 7, (llm.RERANK_MODEL, True): 2, (ANSWERING_MODEL, True): 2, ("langfuse", True): 7,
     }  # fmt: skip
     # A copy of the embedding that nobody waited for may still be looking.
-    assert eventually(lambda: len(were_closed) == 16)
+    assert eventually(lambda: len(were_closed) == 18)
     assert Counter(were_closed) == expected
 
 

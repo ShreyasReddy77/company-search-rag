@@ -11,13 +11,16 @@ from company_search.access import SignedInEmployee
 from company_search.answer import FIXED_REPLY, Answer
 from company_search.benchmark import Source
 
+# The dataset has no notes, so the benchmark's own list stays without them.
+ShownSource = Source | Literal["note"]
+
 
 class Citation(BaseModel):
     # As it stands in the text, without the brackets.
     name: str
     document_id: str
     title: str
-    source: Source
+    source: ShownSource
 
 
 class AnsweredQuestion(BaseModel):

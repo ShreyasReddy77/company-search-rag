@@ -1,0 +1,415 @@
+"""A visitor's own note: saved in one step, found like any document, and only there for the readers that its visitor chose. The API on
+a real Postgres with fake models."""
+
+import json
+import re
+from datetime import timedelta
+from functools import partial
+from typing import Any, LiteralString
+
+import httpx2
+import psycopg
+import pytest
+from conftest import (
+    UNTIL_MIDNIGHT,
+    Browser,
+    FakeModels,
+    FakeTime,
+    add_past_call,
+    asking,
+    at_once,
+    blocks_sent,
+    held,
+    new_visitor,
+    refusals,
+    signed_in,
+)
+from fastapi import FastAPI
+
+from company_search import api, llm
+from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
+
+FIRST_LINE = "Gate 7 is where the zebra waits."
+TEXT = f"{FIRST_LINE}\n\nIt eats at noon."
+TITLE = f"My note: {FIRST_LINE}"
+ASKED = "Where does the zebra wait?"
+
+
+def add(browser: Browser, *readers: str, text: str = TEXT, employee: str = "engineer") -> httpx2.Response:
+    return browser.request("POST", "/notes", employee, json={"text": text, "readers": readers})
+
+
+def added(browser: Browser, *readers: str, text: str = TEXT) -> str:
+    """The ID of a new note."""
+    reply = add(browser, *readers, text=text)
+    assert reply.status_code == 201
+    return str(reply.json()["id"])
+
+
+def citing_the_note(asked: dict[str, Any]) -> str:
+    """A model that repeats the note when it is given one."""
+    found = re.search(r'<document id="(D\d+)" title="My note: ', blocks_sent(asked)[0])
+    return f"At gate 7, says the zebra [{found[1]}]." if found else "NOT FOUND"
+
+
+def test_the_next_question_of_a_chosen_reader_is_answered_from_the_note(visitor: Browser, models: FakeModels) -> None:
+    models.chat = citing_the_note
+    text = (f"{FIRST_LINE} " + "It eats grass and leaves. " * 100)[:2000].strip()
+    # Signed in as somebody who is not one of the readers: the visitor writes the note, not the employee.
+    reply = add(visitor, "sales", "contractor", text=text)
+    note = reply.json()["id"]
+    assert (reply.status_code, reply.headers["Cache-Control"]) == (201, "private, no-store")
+    assert re.fullmatch("[0-9a-f]{32}", note)
+    assert visitor.newest_audit_entry() == {
+        "employee_id": "engineer",
+        "employee_name": "engineer",
+        "action": "add",
+        "document_ids": [note],
+        "outcome": "done",
+    }
+    [embedded] = [asked["input"] for asked in models.asked_of(llm.EMBEDDING_MODEL)]
+    assert len(embedded) == 2
+    for employee in ("sales", "contractor"):
+        answered = visitor.ask(ASKED, employee=employee).json()
+        assert [(one["document_id"], one["title"], one["source"]) for one in answered["citations"]] == [
+            (note, reply.json()["title"], "note")
+        ]
+    sent = blocks_sent(models.asked_of(ANSWERING_MODEL)[0])[0]
+    # Whole, though it is two passages.
+    assert " ".join(text.split()) in " ".join(re.sub("<[^>]*>", "", sent).split())
+    assert visitor.request("GET", f"/documents/{note}", "sales").json() == {
+        "id": note,
+        "source": "note",
+        "title": reply.json()["title"],
+        "content": text,
+    }
+
+
+def notes_in(owner: psycopg.Connection) -> list[tuple[int]]:
+    """How many documents, readers and passages there are besides the company's."""
+    return owner.execute(
+        "WITH notes AS (SELECT id FROM documents WHERE source = 'note')"
+        " SELECT count(*) FROM notes"
+        " UNION ALL SELECT count(*) FROM document_readers WHERE document_id NOT IN (SELECT id FROM documents EXCEPT TABLE notes)"
+        " UNION ALL SELECT count(*) FROM passages WHERE document_id NOT IN (SELECT id FROM documents EXCEPT TABLE notes)"
+    ).fetchall()
+
+
+NOT_SAVED = "The note could not be saved. Please try again."
+
+
+@pytest.mark.parametrize("fails", ["the model", "the time", "the free day"])
+def test_a_note_is_there_whole_or_not_at_all(
+    visitor: Browser, models: FakeModels, fake_time: FakeTime, owner: psycopg.Connection, fails: str
+) -> None:
+    before = notes_in(owner)
+    match fails:
+        case "the model":
+            models.next = [(500, {})]
+        case "the time":
+            models.before_reply = lambda _: fake_time.sleep(20)
+        case "the free day":
+            add_past_call(owner, "cloudflare", llm.MAX_NEURONS_A_DAY, fake_time.now)
+    error = (503, NOT_SAVED, "10")
+    if fails == "the free day":
+        error = (503, "Search is used up for today. Please come back tomorrow.", UNTIL_MIDNIGHT)
+    assert refusals([add(visitor, "sales")]) == {error}
+    assert notes_in(owner) == before
+    assert visitor.request("GET", "/audit-log").json() == []
+
+
+def test_a_database_that_hangs_stops_the_note(
+    visitor: Browser, database_url: str, owner: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api, "ANSWER_LIMIT_SECONDS", 1)
+    before = notes_in(owner)
+    with held(database_url, "LOCK TABLE passages") as take_lock:
+        take_lock()
+        assert refusals([add(visitor, "sales")]) == {(503, NOT_SAVED, "10")}
+    assert notes_in(owner) == before
+
+
+def test_a_row_that_postgres_refuses_leaves_nothing_in_the_tables_or_the_log(
+    visitor: Browser, owner: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Postgres repeats the whole row in the message of such an error."""
+    caplog.set_level("DEBUG")
+    before = notes_in(owner)
+    owner.execute("ALTER TABLE passages ADD CONSTRAINT broken CHECK (content NOT LIKE '%zebra%') NOT VALID")
+    try:
+        reply = add(visitor, "sales")
+    finally:
+        owner.execute("ALTER TABLE passages DROP CONSTRAINT broken")
+    assert (reply.status_code, reply.json()) == (500, {"error": "Something went wrong."})
+    assert "CheckViolation" in caplog.text
+    assert "zebra" not in caplog.text
+    assert notes_in(owner) == before
+
+
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [
+        ("  Stand-up \t at  3 pm \n\nin the Tulip room", "My note: Stand-up at 3 pm"),
+        ("a" * 71, f"My note: {'a' * 71}"),
+        ("a" * 72, f"My note: {'a' * 70}…"),
+        (f"{'a' * 69} b c", f"My note: {'a' * 69}…"),
+    ],
+)
+def test_the_title_is_the_first_line_and_has_at_most_80_characters(visitor: Browser, text: str, title: str) -> None:
+    assert add(visitor, "sales", text=text).json()["title"] == title
+
+
+def what_everything_says(browser: Browser, employee: str, document: str) -> list[tuple[int, str, dict[str, str]]]:
+    """The replies to all requests that could tell something about this document, but for random IDs and times."""
+    replies = [
+        browser.request("GET", f"/documents/{document}", employee),
+        browser.request("DELETE", f"/documents/{document}/access", employee),
+        browser.request("PUT", f"/documents/{document}/access", employee),
+        browser.request("DELETE", f"/documents/{document}", employee),
+        browser.request("GET", "/readable-documents", employee),
+        browser.ask(ASKED, employee=employee),
+    ]
+    replies.append(browser.request("GET", f"/conversations/{replies[-1].json()['conversation_id']}", employee))
+    replies.append(browser.request("GET", "/audit-log", employee))
+    return [
+        (
+            reply.status_code,
+            re.sub(r"[0-9a-f]{32}", "ID", re.sub(r'"at":"[^"]*"', "", reply.text)),
+            {name: value for name, value in reply.headers.items() if name != "content-length"},
+        )
+        for reply in replies
+    ]
+
+
+@pytest.mark.usefixtures("site", "locks")
+@pytest.mark.parametrize(
+    ("whose", "employee"), [("own", "people"), ("a stranger's", "sales"), ("a stranger's", "people")]
+)
+def test_a_note_looks_like_no_document_to_everyone_else(
+    site: FastAPI, visitor: Browser, models: FakeModels, owner: psycopg.Connection, whose: str, employee: str
+) -> None:
+    """The note is for Sales and Finance. Nobody else can tell it from an ID that never was, and nothing of it is sent to a model."""
+
+    def seen_by(browser: Browser, document: str) -> tuple[list[Any], list[str]]:
+        # Or the second one would come from the cache.
+        owner.execute("TRUNCATE model_calls")
+        models.asked.clear()
+        replies = what_everything_says(browser, employee, document)
+        return replies, sorted(json.dumps(asked) for asked in models.asked)
+
+    # Cites all that it is given.
+    models.chat = lambda asked: "Text " + " ".join(re.findall(r'<document id="(D\d+)"', blocks_sent(asked)[0]))
+    without = seen_by(Browser(new_visitor(site), visitor.origin), "0" * 32)
+    note = added(visitor, "sales", "finance")
+    browser = visitor if whose == "own" else Browser(new_visitor(site), visitor.origin)
+    replies, sent = seen_by(browser, note)
+    if whose == "own":
+        # The audit log is the visitor's own, whoever they are signed in as.
+        replies.pop()
+        without[0].pop()
+    assert (replies, sent) == without
+    assert len(sent) == 5
+    assert note in visitor.ask(ASKED, employee="sales").text
+
+
+@pytest.mark.usefixtures("site", "locks")
+def test_an_old_answer_from_a_note_goes_with_the_access(visitor: Browser, models: FakeModels) -> None:
+    models.chat = citing_the_note
+    note = added(visitor, "sales", "finance")
+    first = visitor.ask(ASKED, employee="sales").json()
+    assert first["outcome"] == "answered"
+    conversation_id = first["conversation_id"]
+    assert visitor.request("DELETE", f"/documents/{note}/access", "sales").status_code == 204
+    follow_up = visitor.ask("And what does it eat?", conversation_id, "sales").json()
+    assert (follow_up["outcome"], follow_up["text"]) == ("not_found", FIXED_REPLY)
+    assert [one["text"] for one in visitor.answers(conversation_id, "sales")] == [FIXED_REPLY] * 2
+    assert "zebra" not in json.dumps(models.asked_of(ANSWERING_MODEL)[-1]["messages"]).replace(ASKED, "")
+
+
+@pytest.mark.usefixtures("site", "locks")
+def test_removal_restore_and_deletion_work_on_a_note(visitor: Browser, models: FakeModels) -> None:
+    models.chat = citing_the_note
+    note = added(visitor, "sales", "finance")
+    steps = [
+        ("sales", "GET", "", 200),
+        ("sales", "DELETE", "/access", 204),
+        ("sales", "GET", "", 404),
+        ("sales", "DELETE", "/access", 404),
+        # Only this employee's access.
+        ("finance", "GET", "", 200),
+        ("sales", "PUT", "/access", 204),
+        ("sales", "GET", "", 200),
+        # Restoring gives nothing to somebody who was not chosen.
+        ("people", "PUT", "/access", 404),
+        ("people", "GET", "", 404),
+        ("finance", "DELETE", "", 204),
+        ("sales", "GET", "", 404),
+        ("finance", "GET", "", 404),
+        ("sales", "PUT", "/access", 404),
+    ]
+    for number, (employee, method, path, expected) in enumerate(steps):
+        reply = visitor.request(method, f"/documents/{note}{path}", employee)
+        assert reply.status_code == expected, (number, employee, method, path)
+        if method == "GET":
+            outcome = visitor.ask(f"{ASKED} {number}", employee=employee).json()["outcome"]
+            assert outcome == ("answered" if expected == 200 else "not_found"), (number, employee)
+
+
+@pytest.mark.usefixtures("site", "locks")
+def test_a_note_that_has_ended_is_like_none(visitor: Browser, owner: psycopg.Connection) -> None:
+    """By the database's clock, which may be ahead of ours, while the cookie is still good. The clean-up has not come yet."""
+    note = added(visitor, "sales")
+    before = visitor.request("GET", "/readable-documents", "sales").json()["count"]
+    owner.execute("UPDATE documents SET expires_at = now() - interval '1 second' WHERE id = %s", (note,))
+    assert visitor.request("GET", f"/documents/{note}", "sales").status_code == 404
+    assert visitor.request("PUT", f"/documents/{note}/access", "sales").status_code == 404
+    assert visitor.request("GET", "/readable-documents", "sales").json()["count"] == before - 1
+    assert note not in visitor.ask(ASKED, employee="sales").text
+
+
+ADD_NOTE = (
+    "SELECT add_note(%s, 'My note', 'Zebra.', ARRAY['sales'], now() + interval '1 day', ARRAY['Zebra.'],"
+    " ARRAY[NULL]::vector[])"
+)
+
+
+def test_add_note_never_touches_a_document_that_exists(
+    visitor: Browser, app_database_url: str, owner: psycopg.Connection
+) -> None:
+    """Asked directly, as the site's own role: this is what holds when the site's code is wrong."""
+    of_a_stranger = added(visitor, "finance")
+    state = (
+        "SELECT documents::text, ARRAY(SELECT employee_id FROM document_readers WHERE document_id = id ORDER BY 1),"
+        " ARRAY(SELECT content FROM passages WHERE document_id = id ORDER BY position)"
+        " FROM documents ORDER BY id"
+    )
+    before = owner.execute(state).fetchall()
+    # Already at the document itself, not only at its passages, which it might not have.
+    refused = partial(pytest.raises, psycopg.errors.UniqueViolation, match="documents_pkey")
+    for document in ("salary_page", of_a_stranger):
+        with asking(app_database_url, "sales", "somebody") as asker, refused():
+            asker.connection.execute(ADD_NOTE, (document,))
+    assert owner.execute(state).fetchall() == before
+
+
+def test_add_note_always_saves_for_the_visitor_that_lock_2_knows(app_database_url: str) -> None:
+    with psycopg.connect(app_database_url) as nobody, pytest.raises(psycopg.errors.UndefinedObject):
+        nobody.execute(ADD_NOTE, ("of_nobody",))
+    with asking(app_database_url, "sales", "somebody") as asker:
+        asker.connection.execute(ADD_NOTE, ("of_somebody",))
+    seen = "SELECT visitor_id FROM documents WHERE id = 'of_somebody'"
+    for visitor_id, expected in (("somebody", [("somebody",)]), ("another", [])):
+        with asking(app_database_url, "sales", visitor_id) as asker:
+            assert asker.connection.execute(seen).fetchall() == expected
+
+
+@pytest.mark.parametrize("change", ["visitor_id = NULL", "expires_at = NULL", "source = 'jira'"])
+def test_a_note_always_has_a_visitor_and_an_end(
+    visitor: Browser, owner: psycopg.Connection, change: LiteralString
+) -> None:
+    """Without a visitor both locks would take it for a company document."""
+    note = added(visitor, "sales")
+    with pytest.raises(psycopg.errors.CheckViolation):
+        owner.execute(f"UPDATE documents SET {change} WHERE id = %s", (note,))
+
+
+def test_a_request_can_not_name_the_document(site: FastAPI, visitor: Browser, owner: psycopg.Connection) -> None:
+    stranger = Browser(new_visitor(site), visitor.origin)
+    [(readers,)] = owner.execute("SELECT count(*) FROM document_readers").fetchall()
+    names = {name: "salary_page" for name in ("id", "document_id", "note_id")}
+    body = {"text": TEXT, "readers": ["sales"], **names, "visitor_id": "somebody", "expires_at": "2100-01-01"}
+    reply = visitor.request("POST", "/notes", "sales", json=body)
+    note = reply.json()["id"]
+    assert (reply.status_code, note != "salary_page") == (201, True)
+    assert visitor.request("GET", "/documents/salary_page", "sales").status_code == 404
+    assert owner.execute("SELECT count(*) FROM document_readers").fetchall() == [(readers + 1,)]
+    # Nor can one aim at a stranger's note.
+    owner.execute("DELETE FROM sandbox_changes")
+    for method, path in (("PUT", "/access"), ("DELETE", "/access"), ("DELETE", "")):
+        for employee in ("sales", "people"):
+            assert stranger.request(method, f"/documents/{note}{path}", employee).status_code == 404
+    assert owner.execute("SELECT count(*) FROM sandbox_changes").fetchall() == [(0,)]
+
+
+def counted_notes(owner: psycopg.Connection) -> list[int]:
+    """What the limits have counted, everybody's number last."""
+    rows = owner.execute("SELECT notes FROM answer_counts ORDER BY visitor_id = '', notes").fetchall()
+    return [notes for (notes,) in rows]
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({"text": "x" * 2001}, "text: String should have at most 2000 characters"),
+        ({"text": ""}, "text: String should have at least 1 character"),
+        ({"text": " \n "}, "text: String should have at least 1 character"),
+        ({"text": "zebra\0"}, "text: String should match pattern"),
+        ({"text": "zebra \ud83d"}, "text: "),
+        ({"readers": []}, "readers: "),
+        ({"readers": ["zebra"]}, "0: Input should be 'engineer', 'sales', 'people', 'finance' or 'contractor'"),
+        ({"readers": None}, "readers: "),
+    ],
+)
+def test_a_note_of_2000_characters_is_saved_and_a_longer_one_refused(
+    visitor: Browser, models: FakeModels, owner: psycopg.Connection, body: dict[str, Any], error: str
+) -> None:
+    # By hand: the client can't write half an emoji.
+    headers = {**signed_in(visitor.origin, "engineer"), "Content-Type": "application/json"}
+    content = json.dumps({"text": TEXT, "readers": ["sales"], **body})
+    reply = visitor.client.post("/notes", content=content, headers=headers)
+    assert (reply.status_code, reply.json()["error"].startswith(error)) == (400, True), reply.text
+    assert "zebra" not in reply.text
+    assert (models.asked, counted_notes(owner)) == ([], [])
+    # The blanks around it do not count.
+    assert add(visitor, "sales", text=f"\n{'x' * 2000} ").status_code == 201
+
+
+VISITORS_LIMIT = "You have added your 5 notes for today. Please come back tomorrow."
+EVERYBODYS_LIMIT = "Today's 100 notes for all visitors are used up. Please come back tomorrow."
+
+
+def test_the_sixth_note_of_a_day_is_refused(
+    visitor: Browser, models: FakeModels, fake_time: FakeTime, owner: psycopg.Connection
+) -> None:
+    before = notes_in(owner)[0][0]
+    for _ in range(5):
+        # Deleting one gives none back.
+        visitor.request("DELETE", f"/documents/{added(visitor, 'engineer')}")
+    assert refusals([add(visitor, "sales")]) == {(429, VISITORS_LIMIT, UNTIL_MIDNIGHT)}
+    assert len(models.asked) == 5
+    assert (notes_in(owner)[0][0], counted_notes(owner)) == (before + 5, [5, 5])
+    # Answers are counted apart.
+    assert visitor.ask().status_code == 200
+    fake_time.now += timedelta(hours=12)
+    assert add(visitor, "sales").status_code == 201
+
+
+@pytest.mark.parametrize("limit", ["a visitor's", "everybody's"])
+def test_notes_at_the_same_moment_never_pass_the_limits(
+    site: FastAPI,
+    visitor: Browser,
+    fake_time: FakeTime,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: str,
+) -> None:
+    if limit == "a visitor's":
+        browsers, error, counts = [visitor] * 8, VISITORS_LIMIT, [5, 5]
+    else:
+        owner.execute("INSERT INTO answer_counts (day, visitor_id, notes) VALUES (%s, '', 95)", (fake_time.now.date(),))
+        browsers = [Browser(new_visitor(site), visitor.origin) for _ in range(8)]
+        error, counts = EVERYBODYS_LIMIT, [1, 1, 1, 1, 1, 100]
+    replies = at_once([partial(add, browser, "sales") for browser in browsers], monkeypatch)
+    assert sorted(reply.status_code for reply in replies) == [201] * 5 + [429] * 3
+    assert refusals(replies) == {(429, error, UNTIL_MIDNIGHT)}
+    assert (len(models.asked), counted_notes(owner)) == (5, counts)
+
+
+def test_a_question_about_a_note_counts(visitor: Browser, models: FakeModels, owner: psycopg.Connection) -> None:
+    models.chat = citing_the_note
+    added(visitor, "sales")
+    assert visitor.ask(ASKED, employee="sales").json()["outcome"] == "answered"
+    assert owner.execute("SELECT answers, notes FROM answer_counts").fetchall() == [(1, 1), (1, 1)]
+    # The pot is counted from here.
+    assert owner.execute("SELECT cost FROM model_calls WHERE provider = 'aicredits'").fetchall() == [(0.04,)]

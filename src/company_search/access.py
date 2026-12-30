@@ -15,6 +15,7 @@ from company_search.visitor import Visitor
 # The query must be given `SignedInEmployee.may_read_values`; without them psycopg refuses to run it.
 MAY_READ = """(
     EXISTS (SELECT 1 FROM document_readers WHERE document_id = documents.id AND employee_id = %(employee_id)s)
+    AND (documents.visitor_id IS NULL OR documents.visitor_id = %(visitor_id)s AND documents.expires_at > now())
     AND NOT EXISTS (
         SELECT 1 FROM sandbox_changes
         WHERE document_id = documents.id AND visitor_id = %(visitor_id)s

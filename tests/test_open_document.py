@@ -17,8 +17,10 @@ from conftest import (
     TEST_KEY,
     FakeModels,
     KeyServer,
+    asking,
     broken_documents,
     claims,
+    new_visitor,
     signed_in,
 )
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -43,6 +45,8 @@ PERMISSIONS = {
     # Which documents an answer may come from.
     "POST /ask": READERS,
     "GET /conversations/{conversation_id}": READERS,
+    # Works on no document that exists.
+    "POST /notes": {"no document": EMPLOYEES},
 }
 # For visitors who are not signed in yet: tested in test_sign_in.py.
 BEFORE_SIGN_IN = {"GET /cast", "POST /sign-in", "POST /sign-in/{role}"}
@@ -52,11 +56,24 @@ ASKING = ["POST /ask", "GET /conversations/{conversation_id}"]
 CASES = [
     (endpoint, employee, document, employee in readers)
     for endpoint, documents in PERMISSIONS.items()
-    if endpoint not in ASKING
+    if endpoint not in [*ASKING, "POST /notes"]
     for document, readers in documents.items()
     for employee in EMPLOYEES
 ]
-
+# Hand-written: whose sandbox a request comes from, the employee, and whether they may read a visitor's note that is for Sales
+# and the contractor.
+NOTE_READERS = {
+    ("its own", "engineer"): False,
+    ("its own", "sales"): True,
+    ("its own", "people"): False,
+    ("its own", "finance"): False,
+    ("its own", "contractor"): True,
+    ("another", "engineer"): False,
+    ("another", "sales"): False,
+    ("another", "people"): False,
+    ("another", "finance"): False,
+    ("another", "contractor"): False,
+}
 
 OTHER_KEY = Ed25519PrivateKey.generate()
 
@@ -113,12 +130,82 @@ def test_asking_gives_each_employee_what_the_table_says(
         assert reply.headers["Cache-Control"] == "private, no-store"
 
 
+@pytest.mark.usefixtures("locks")
+@pytest.mark.parametrize(("sandbox", "employee"), NOTE_READERS)
+@pytest.mark.parametrize("endpoint", [endpoint for endpoint, documents in PERMISSIONS.items() if documents is READERS])
+def test_every_endpoint_gives_a_note_only_to_its_visitors_readers(
+    app: FastAPI,
+    auth_origin: str,
+    owner: psycopg.Connection,
+    gateway: Gateway,
+    models: FakeModels,
+    endpoint: str,
+    sandbox: str,
+    employee: str,
+) -> None:
+    fill_passages(owner)
+    embed_passages(owner, gateway)
+    owner.execute("TRUNCATE answer_counts")
+    allowed = NOTE_READERS[sandbox, employee]
+    headers = signed_in(auth_origin, employee)
+    its_visitor = new_visitor(app)
+    # Whoever is signed in may add one.
+    note = {"text": "Gate 7 is open.", "readers": ["sales", "contractor"]}
+    added = its_visitor.post("/notes", json=note, headers=headers)
+    assert added.status_code == 201
+    document = added.json()["id"]
+    client = its_visitor if sandbox == "its own" else new_visitor(app)
+    if endpoint in ASKING:
+        # Cites whatever it is given.
+        models.chat = lambda asked: " ".join(f"[D{number}]" for number in range(1, 8))
+        reply = client.post("/ask", json={"question": "Which gate is open?"}, headers=headers)
+        if endpoint != "POST /ask":
+            reply = client.get(f"/conversations/{reply.json()['conversation_id']}", headers=headers)
+        assert reply.status_code == 200
+    else:
+        method, path = endpoint.split(" ")
+        # As if a saved answer had come from it.
+        owner.execute(
+            "INSERT INTO starter_answers SELECT %(id)s, id, '{}', 'Which?', 'Text [D1].', ARRAY[%(id)s], '{1}' FROM employees",
+            {"id": document},
+        )
+        reply = client.request(method, path.format(document_id=document, question_id=document), headers=headers)
+        assert reply.status_code == ((200 if method == "GET" else 204) if allowed else 404)
+    assert ("My note: Gate 7" in reply.text) == (allowed and endpoint in [*SHOWS_THE_TITLE, *ASKING])
+
+
 @pytest.mark.parametrize("employee", EMPLOYEES)
 def test_lock_2_alone_shows_only_readable_documents(app_database_url: str, employee: str) -> None:
     with psycopg.connect(app_database_url) as connection:
         assert identify(connection, f"user-{employee}", "a visitor") == employee
         shown = {document for (document,) in connection.execute("SELECT id FROM documents")}
     assert shown == {document for document, readers in READERS.items() if employee in readers}
+
+
+def test_lock_2_alone_shows_a_note_only_to_its_visitors_readers(
+    app_database_url: str, owner: psycopg.Connection
+) -> None:
+    def shown(sandbox: str, employee: str) -> tuple[int, int]:
+        with asking(app_database_url, employee, sandbox) as asker:
+            [counts] = asker.connection.execute(
+                "SELECT (SELECT count(*) FROM documents WHERE id = 'a_note'),"
+                " (SELECT count(*) FROM passages WHERE document_id = 'a_note')"
+            ).fetchall()
+        return counts
+
+    with asking(app_database_url, "engineer", "its own") as asker:
+        asker.connection.execute(
+            "SELECT add_note('a_note', 'Title', 'Text.', '{sales,contractor}', now() + interval '1 day', '{Text.}', '{NULL}')"
+        )
+    try:
+        assert {who: shown(*who) for who in NOTE_READERS} == {
+            who: (1, 1) if allowed else (0, 0) for who, allowed in NOTE_READERS.items()
+        }
+        # Before the clean-up comes.
+        owner.execute("UPDATE documents SET expires_at = now() WHERE id = 'a_note'")
+        assert {shown(*who) for who in NOTE_READERS} == {(0, 0)}
+    finally:
+        owner.execute("DELETE FROM documents WHERE id = 'a_note'")
 
 
 def test_nobody_set_means_no_documents(app_database_url: str) -> None:
@@ -208,6 +295,9 @@ def test_app_role_cannot_bypass_or_change_access(app_database_url: str) -> None:
             "INSERT INTO document_readers VALUES ('salary_page', 'sales')",
             "UPDATE employees SET auth_user_id = 'user-sales' WHERE id = 'people'",
             "DELETE FROM documents",
+            "INSERT INTO documents VALUES ('new', 'jira', '', '', '', false, 'random')",
+            "INSERT INTO passages VALUES ('salary_page', 1, '', '')",
+            "UPDATE documents SET visitor_id = 'x'",
             "ALTER TABLE documents DISABLE ROW LEVEL SECURITY",
             "SELECT gold_answer FROM questions",
             "UPDATE sandbox_changes SET visitor_id = 'x'",

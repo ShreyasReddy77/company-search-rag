@@ -599,5 +599,5 @@ def refusals(replies: list[httpx2.Response]) -> set[tuple[int, str, str]]:
     return {
         (reply.status_code, reply.json()["error"], reply.headers["Retry-After"])
         for reply in replies
-        if reply.status_code != 200
+        if reply.status_code >= 400
     }

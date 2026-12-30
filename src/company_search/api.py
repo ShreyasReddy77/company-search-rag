@@ -21,11 +21,11 @@ from company_search import access, audit_log
 from company_search.access import SignedInEmployee, identify, require_lock_2
 from company_search.answer import ANSWER_LIMIT_SECONDS, Earlier, answer, require_money
 from company_search.audit_log import Action, AuditEntry, AuditOutcome
-from company_search.benchmark import Source
 from company_search.caps import CapReachedError, count_answer, seconds_until_tomorrow
 from company_search.conversations import (
     AnsweredQuestion,
     Behind,
+    ShownSource,
     ShownStarterAnswer,
     add_question,
     given_documents,
@@ -47,6 +47,7 @@ from company_search.request_log import RequestLogRecord, start_request
 from company_search.search import WARM_UP_SECONDS, warm_up
 from company_search.sign_in import CastMember, MemberRole, SignIn, TooManyAttemptsError, WrongPasswordError
 from company_search.visitor import Visitor, VisitorCookie
+from company_search.visitor_documents import MAX_NOTE_LENGTH, AddedNote, add_note
 
 log = logging.getLogger(__name__)
 
@@ -84,13 +85,15 @@ DocumentId = Annotated[str, Path(pattern=r"^\w+$", max_length=MAX_DOCUMENT_ID_LE
 StarterQuestionId = DocumentId
 # `uuid4().hex`
 CONVERSATION_ID = r"^[0-9a-f]{32}$"
+# Postgres can't keep a NUL.
+NO_NUL = r"^[^\x00]*$"
 
 
 class OpenedDocument(BaseModel):
     """What a reader sees of a document. How it was picked for the dataset stays out."""
 
     id: str
-    source: Source
+    source: ShownSource
     title: str
     content: str
 
@@ -111,13 +114,19 @@ class SignedIn(BaseModel):
 
 
 class Question(BaseModel):
-    # Postgres can't keep a NUL.
     question: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH, pattern=r"^[^\x00]*$"),
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH, pattern=NO_NUL),
     ]
     # None starts a conversation.
     conversation_id: str | None = Field(default=None, pattern=CONVERSATION_ID)
+
+
+class Note(BaseModel):
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NOTE_LENGTH, pattern=NO_NUL)
+    ]
+    readers: set[MemberRole] = Field(min_length=1)
 
 
 class AskReply(AnsweredQuestion):
@@ -325,6 +334,25 @@ def create_app(
         with employee.transaction(in_time.seconds_left(SAVING_SECONDS)):
             audit_log.record(employee, request_id, "ask", [], "no_answer")
         raise refusal
+
+    @app.post("/notes", status_code=201)
+    def add_own_note(request: Request, note: Note, employee: Employee) -> AddedNote:
+        in_time = gateway.for_one_answer(ANSWER_LIMIT_SECONDS)
+        # As for a question: no transaction may be open while the model is called.
+        employee.connection.commit()
+        try:
+            return add_note(employee, in_time, request.state.request_id, note.text, sorted(note.readers), clock())
+        except CapReachedError as error:
+            raise HTTPException(429, str(error), _until_tomorrow(clock())) from error
+        except LimitReachedError as error:
+            log.warning("No note: %s", error)
+            raise _no_answer(error, clock()) from error
+        except (AnswerStoppedError, QueryCanceled, ModelUnavailableError) as error:
+            # Its message never holds the note.
+            log.warning("No note: %s", error)
+            raise HTTPException(
+                503, "The note could not be saved. Please try again.", {"Retry-After": str(RETRY_SECONDS)}
+            ) from error
 
     @app.get("/conversations/{conversation_id}")
     def show_conversation(
