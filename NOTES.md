@@ -1058,14 +1058,18 @@ The command, in Git Bash with the page running (folder `trial-24` outside the re
 for run in 1 2 3 4 5; do U=http://localhost:3210 W=20000 bash open.sh $run; done
 ```
 
-**The live site before this change,** the same Chrome and laptop, a new profile each time (seconds after opening). "Phone" is only a window of 390 x 844 on the laptop, not a real phone:
+**The live site before and after this change** (live since 30 Dec), the same Chrome and laptop, a new profile each time (seconds after opening). "Phone" is only a window of 390 x 844 on the laptop, not a real phone:
 
 | | First text | Both answers | The water moves |
 |---|---|---|---|
-| 1440 x 900, four openings, 29 Dec (`idle1`, `i3`, `i4`, `warm`, each `.open.txt`) | 2.0 to 2.5 | 2.8 to 25.1 | 11.4 to 16.6 |
-| 390 x 844, six openings, 30 Dec (`live-phone-before.txt`, `live-phone-before-2.txt`) | 0.9 to 5.5 | 1.7 to 8.5 | 14.6 to 25.2 |
+| **Before:** 1440 x 900, four openings, 29 Dec (`idle1`, `i3`, `i4`, `warm`, each `.open.txt`) | 2.0 to 2.5 | 2.8 to 25.1 | 11.4 to 16.6 |
+| **Before:** 390 x 844, six openings, 30 Dec (`live-phone-before.txt`, `live-phone-before-2.txt`) | 0.9 to 5.5 | 1.7 to 8.5 | 14.6 to 25.2 |
+| **Now:** 1440 x 900, four openings, 30 Dec (`live-desk-after.txt`) | 0.6 to 2.1 | 1.4 to 3.6 | 3.2 to 5.2 |
+| **Now:** 390 x 844, four openings, 30 Dec (`live-phone-after.txt`) | 0.7 to 0.8 | 1.3 to 1.4 | 2.2 to 3.1 |
 
-The first three of the six may have shared the laptop with another browser that drew the water; the last three (14.6 to 21.9 s) had it alone. On the laptop itself the new version needs 2.6 to 3.0 s at 390 x 844 (`local-phone-after.txt`, three openings). The command for a phone: `W=32000 bash open.sh NAME 390 844`.
+First text and answers depend on whether the site was asleep, which this change does not touch; the openings "now" came one after the other, so only the first could find it asleep.
+
+The first three of the six may have shared the laptop with another browser that drew the water; the last three (14.6 to 21.9 s) had it alone. On the laptop's own server the new version needs 2.6 to 3.0 s at 390 x 844 (`local-phone-after.txt`, three openings). The command for a phone: `W=32000 bash open.sh NAME 390 844`.
 
 ## The page Waterline, live (28 Dec, #10)
 
