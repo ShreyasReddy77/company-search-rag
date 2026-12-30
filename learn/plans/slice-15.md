@@ -286,9 +286,9 @@ One fresh session each. After each one the branch works and all tests pass.
 | **1. A note can be saved, and only its readers get it** | Migration, `access.py`, `caps.py`, `visitor_documents.py`, endpoint, `ShownSource`, `check_live_site.py`; glossary: **Note** and **Sandbox** (L2) | 1, 2, 3, 4, 5, 8 | `test_notes.py` and the table green in all lock cases |
 | **2. Nothing is left of it, and nothing gets out** | `end_replies`, clean-up in both places, tests of links, logs and traces; starter file; `same.py` | 6, 7, 10 | New starter file, same bytes |
 | **3. The page** | Files above, web tests, browser test | 9, 12 | Seen at both sizes, light and dark, by keyboard; screenshots **shown to him**. The approved look stays: one quiet line and the panel that exists |
-| **4. Documents, review, ship** | `CODING_STANDARDS.md`: new P11, "A sandbox only takes away. The one thing it adds is the visitor's own note, through `add_note` in Postgres; the site's role never writes a document, passage or reader itself." `GLOSSARY.md`: Document, Reader, Access, Lock 2, Neuron's use. `ARCHITECTURE.md`: the note's way in and the clean-up. README "The sandbox", `MODELS.md` (100 notes a day, 0.08 neurons each), `NOTES.md`, decision **C25**. Then Neon and the live check | 11, all | #15 closed |
+| **4. Documents, review, ship** | `CODING_STANDARDS.md`: new P11, "A sandbox only takes away. The one thing it adds is the visitor's own note, through `add_note` in Postgres; the site's role never writes a document, passage or reader itself." `GLOSSARY.md`: Document, Reader, Access, Lock 2, Neuron's use. `ARCHITECTURE.md`: the note's way in and the clean-up. README "The sandbox", `MODELS.md` (100 notes a day, 0.08 neurons each), `NOTES.md`, decision **C26**. Then Neon and the live check | 11, all | #15 closed |
 
-**C25:** a note is a document with a visitor and an end; Postgres adds it in one function. Given up: tables of its own for notes (every query and both locks twice), and the right for the site's role to add readers.
+**C26:** a note is a document with a visitor and an end; Postgres adds it in one function. Given up: tables of its own for notes (every query and both locks twice), and the right for the site's role to add readers.
 
 ### Neon, before the merge
 

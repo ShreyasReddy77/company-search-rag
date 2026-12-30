@@ -238,3 +238,11 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** held-back documents for a visitor's own question, which would need a live query that goes around both locks.
 - **Limit:** those titles are shown to someone who may not read the documents. It is the one named exception to P2, labelled demo-only, and the list is as old as the last `make`.
 - **Interview:** "To show what was held back I did not give the live app a way around the locks. I worked it out in advance and saved only titles."
+
+## C25 - No PDF upload, and one review before the freeze (30 Dec)
+- **Chosen:** the PDF upload is dropped; a visitor can type a note (C16). The note proves the same rules: own text, chosen readers, nobody else sees it. Few visitors would upload a file, and
+  after its text is taken out a PDF is the same as a note. Replaces the PDF in C16 and "nothing cut" in C17.
+- **Chosen:** the security review and the last review of the whole project are one, and it runs before the setup is frozen. A fix after the final run could mean paying for that run again.
+- **Given up:** a familiar feature, and showing that text can be read out of a file.
+- **Limit:** changes made after that review (attack fixes, the results page) get only their own ticket's review.
+- **Interview:** "I left PDF upload out on purpose. It adds a step to pull text out, not a new access rule."

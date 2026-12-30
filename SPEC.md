@@ -29,7 +29,7 @@ an answer takes. Real numbers only, each from a saved run.
 
 **The live proof is one button: "take away access".** The site opens, with no sign-up, on one question already answered for two employees
 side by side. The visitor takes access away from one of them, the same question runs again, and the answer changes. Below that they can ask
-their own question, and add their own short note or PDF, choose who may read it, and ask about it.
+their own question, and add their own short note, choose who may read it, and ask about it.
 
 A smaller section compares ours with the **prompt-only version** on the same 510 questions, same search and same model, where the access
 rules are only written in the prompt. Its true result is shown, even a tie. 30 attacks are run on both.
@@ -99,28 +99,26 @@ Nothing costs money every month (C17).
 34. As a visitor, I want to add a short typed note and choose who may read it, so that I can test the access rules with my own words.
 35. As a visitor, I want to ask about my note as someone who may read it and as someone who may not, so that I see the rules hold for a
     document nobody prepared.
-36. As a visitor, I want to upload a small PDF in the same way, so that I see it work on a real file.
-37. As a visitor, I want a sample PDF ready, so that I can try it without looking for a file.
-38. As a visitor, I want to be told not to upload anything private, and to get a clear message when a PDF is too big or is a scan, so that
+36. As a visitor, I want to be told not to type anything private, and to get a clear message when a note is too long, so that
     I know what will work.
-39. As a visitor, I want my note and PDF to be seen by nobody else and to be gone after 24 hours, so that I can try it without worry.
-40. As a visitor, I want to delete a document, so that I see it disappear from everyone's answers.
-41. As a visitor, I want my changes to be private to me and reset after 24 hours, so that visitors don't disturb each other.
-42. As a visitor, I want a "Behind the answer" panel, clearly labelled demo-only, so that I see what was searched and what was held back on
+37. As a visitor, I want my note to be seen by nobody else and to be gone after 24 hours, so that I can try it without worry.
+38. As a visitor, I want to delete a document, so that I see it disappear from everyone's answers.
+39. As a visitor, I want my changes to be private to me and reset after 24 hours, so that visitors don't disturb each other.
+40. As a visitor, I want a "Behind the answer" panel, clearly labelled demo-only, so that I see what was searched and what was held back on
     starter questions.
-43. As a visitor, I want to open the planted malicious email and watch it fail, so that I see an attack, not a claim.
-44. As a visitor, I want a list of the actions recorded in my sandbox, so that I see the audit log working.
-45. As a visitor, I want the scores below the questions: right, safe and fast, with wrongly blocked answers next to leaks, so that I get
+41. As a visitor, I want to open the planted malicious email and watch it fail, so that I see an attack, not a claim.
+42. As a visitor, I want a list of the actions recorded in my sandbox, so that I see the audit log working.
+43. As a visitor, I want the scores below the questions: right, safe and fast, with wrongly blocked answers next to leaks, so that I get
     the result without reading code.
-46. As a visitor, I want a results page with the details, the smaller comparison with the prompt-only version and the attacks, so that I
+44. As a visitor, I want a results page with the details, the smaller comparison with the prompt-only version and the attacks, so that I
     can look behind the scores.
-47. As a visitor, I want that page to say how it was measured and where it is weak, so that I can judge it.
-48. As a visitor, I want to know which access rules came from the data and which were assigned, so that I am not misled.
-49. As a visitor, I want a short notice about the AI models, who sees my question and what not to enter, so that I know the terms.
-50. As a visitor, I want a clear message when a cap is reached or the money for visitors is used up, with the starter questions still
+45. As a visitor, I want that page to say how it was measured and where it is weak, so that I can judge it.
+46. As a visitor, I want to know which access rules came from the data and which were assigned, so that I am not misled.
+47. As a visitor, I want a short notice about the AI models, who sees my question and what not to enter, so that I know the terms.
+48. As a visitor, I want a clear message when a cap is reached or the money for visitors is used up, with the starter questions still
     working, so that I never hit a dead end.
-51. As a visitor, I want loading, empty and error states with a retry, so that I always know what is happening.
-52. As a visitor, I want it to work on a phone, by keyboard, in light and dark, and with reduced motion, so that it is comfortable to use.
+49. As a visitor, I want loading, empty and error states with a retry, so that I always know what is happening.
+50. As a visitor, I want it to work on a phone, by keyboard, in light and dark, and with reduced motion, so that it is comfortable to use.
 
 ### Developer running the eval (him)
 
@@ -171,7 +169,7 @@ Nothing costs money every month (C17).
   the fixed "couldn't find that" reply. Shared by the API and the eval. The rules on how to answer stand after the question, and the model
   answers with low effort. A refusal or a reply that was cut off is no answer. The model's answer is parsed into a typed shape;
   citations to documents it was not given are dropped, and an answer left with no citation becomes the fixed reply.
-- **Visitor documents.** Takes a typed note or a PDF and the chosen readers; checks the limits, takes the text out of a PDF, splits and
+- **Visitor documents.** Takes a typed note and the chosen readers; checks the limits, splits and
   embeds it, and saves it in the visitor's sandbox. From then on it is a document like any other for access, search and answers.
 - **Model gateway (`llm.py`).** The one place that calls models: allowed list, spending cap in rupees, cache, pacing, 75%
   stop on Cloudflare's free limit, retries when a provider is busy, a log of tokens, cost and latency, tracing. Starts from
@@ -214,25 +212,22 @@ Nothing costs money every month (C17).
   that employee, after the reply. This **warm-up** calls no model, costs nothing and counts towards no cap.
 - **For the company's documents a sandbox can only take away.** It holds removals and deletions on top of the base access; restoring
   undoes the visitor's own removal. No request can grant access to a company document that the base rules don't give.
-- **The one thing a sandbox can add is the visitor's own note or PDF**, with the readers the visitor chose. It exists only in that sandbox,
+- **The one thing a sandbox can add is the visitor's own note**, with the readers the visitor chose. It exists only in that sandbox,
   and both locks check the sandbox and the chosen readers.
 - **Lock 1** is the access module. **Lock 2** is Postgres row level security with the same rule, for a limited role that
   does not own the tables and can't bypass it. Employee and visitor are set inside each transaction.
 - Sandboxes, conversations, caps and login attempts live in the database with an expiry. Expired rows are ignored on read
   and cleaned up on later writes, so no scheduled job is needed.
 
-### The visitor's own note and PDF
+### The visitor's own note
 
 - **Note:** a short typed text. The visitor chooses which of the five cast members may read it, then asks about it, in one column as
   someone who may and in the other as someone who may not. Taking away access and deleting work on it as on any document.
-- **PDF:** built right after the note, and the same from there on. Small files only, and no scans: a PDF without text gets a clear
-  message. Only its text is kept, never the file. A sample PDF is ready to use.
 - **Private to the visitor, for 24 hours.** No other visitor can read, find or guess it. After that nobody can, and its text and
   passages, and saved model replies made from it, are deleted from our database at the next clean-up.
-- **"Nothing private"** stands next to both, and says that aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours.
+- **"Nothing private"** stands next to it, and says that aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours.
 - Its text is treated as untrusted, like any document's: it can't give orders, end itself early in the prompt or bring in links. Limits on
-  length, file size, pages, reading time and number per visitor are set in the tickets.
-- Reading a PDF on Vercel's free plan is not tried yet. If it does not fit, he is told and decides.
+  length and number per visitor are set in the ticket.
 
 ### Answers
 
@@ -265,7 +260,7 @@ Nothing costs money every month (C17).
 ### API
 
 - Endpoints: list the cast, one-click sign-in, ask, read a conversation, open a document, remove and restore access,
-  delete a document, add a note, add a PDF, list the sandbox's audit log, starter answers, the number of readable documents,
+  delete a document, add a note, list the sandbox's audit log, starter answers, the number of readable documents,
   published report.
 - Every body is a pydantic model; closed sets are `Literal`s or enums. One error format (B2). Signed-in responses are
   `private, no-store`; any cache key includes the employee and what they may see.
@@ -290,7 +285,7 @@ Nothing costs money every month (C17).
 | Document text | Planted instructions, image or link that carries data out | No hidden data in the model's input; plain text only, and an address only if a given document holds exactly this one (with `//` only the company's own); content security policy |
 | Open document | Guess IDs, compare replies | Same reply as missing |
 | Access changes | Grant yourself access, touch another sandbox | No way to grant a company document; visitor comes from the signed cookie |
-| Own note or PDF | Read another visitor's, plant instructions, send a huge or broken file | Both locks check the sandbox and the chosen readers; same rules as any document's text; limits on size, pages and reading time |
+| Own note | Read another visitor's, plant instructions, send a huge or broken text | Both locks check the sandbox and the chosen readers; same rules as any document's text; limits on length and number |
 | Old and saved answers | Read them after a removal | Sources checked on every read |
 | Search input | SQL injection | Parameterised queries, limited database role |
 | Caps and pot | Clear cookies, send many at once, empty the pot | Total cap, counted in one database step; the live key's own budget; saved answers need no money |
@@ -376,7 +371,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   reply from the cache never counts as a fast one. The final run lets a slow answer finish, and the report says how many the site would have
   stopped at 20 seconds. It also says that these times come from the test run, not from the live site.
 - He checks by hand every graded leak and 30 random answers graded as no leak; the agreement is published.
-- **Freeze:** after the PDF ticket no feature is added. Then the 30 attacks run and their fixes land, so a fix can't void the sealed run.
+- **Freeze:** after the note ticket no feature is added. The security review runs next, before the freeze, and its fixes land. Then the 30 attacks run and their fixes land, so a fix can't void the sealed run.
   Then prompts, access rules and settings are frozen before the sealed set runs, and their hash is on every record.
 - Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. From the pilot's numbers the
   final run takes about 6,270 of Cloudflare's 7,500 neurons, so one day of its own, and at least 29 minutes. The attacks run on another day.
@@ -387,7 +382,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 - Pages: home, results and method. A document opens in a panel on the home page.
 - **Home, from top to bottom:** one question already answered for two employees side by side; one big button, "take away access", which runs
   the same question again; small links to see the source; the other starter questions, openly under "Try one of these" right above the
-  question box; the visitor's own question, with the note and the PDF; then the scores. Choosing the two employees, "Behind the answer" and
+  question box; the visitor's own question, with the note; then the scores. Choosing the two employees, "Behind the answer" and
   the audit list are there too, but never compete with the button.
   One small line under the two answers says that Redwood Inference and its people are made up.
 - **Scores:** right, safe and fast, with wrongly blocked answers next to leaks. The section appears once the final run's report exists; no
@@ -409,8 +404,8 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   - the model provider never receives a passage the employee may not read, checked on what the fake was sent;
   - removal, restore and deletion applying on the next request, to old answers, follow-ups and starter answers;
   - two visitors' sandboxes kept apart, and the 24-hour reset;
-  - a note and a PDF: only the chosen readers in the visitor's own sandbox get them, in search and answers too; after 24 hours nobody
-    can read them, and the next clean-up leaves nothing of them in the database; too big, too long, broken and scanned files are refused with a clear message;
+  - a note: only the chosen readers in the visitor's own sandbox get it, in search and answers too; after 24 hours nobody
+    can read it, and the next clean-up leaves nothing of it in the database; a note that is too long is refused with a clear message;
   - forged, expired, wrong-issuer and unknown-user tokens;
   - both caps, including requests at the same moment, and `429` with `Retry-After`; an empty pot, with starter answers still working;
   - an answer that takes longer than 20 seconds, with the fake clock: stopped, with the message;
@@ -424,8 +419,8 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 - **Extra check B: one browser test** of the main flow (open, take away access, see the answer change, ask an own question) plus an automated
   accessibility check, in CI with a fake model.
 - **CI on every push** also scans the git history and browser bundle for secrets and audits dependencies.
-- **Security, before release:** a passive OWASP ZAP scan of our own site, and a security review in a fresh session,
-  findings first, then fixes.
+- **Security:** one review of the whole project and its security in a fresh session, before the freeze, because a fix after the final run
+  could mean paying for that run again. A passive OWASP ZAP scan of our own site before release. Findings first, then fixes.
 - UI changes are looked at in a browser at desktop and 360 px, light and dark (F5). Prompt changes get one small real run
   that is read (V6).
 - **Prior art:** the tests of tickets #2 to #7 already use these seams: API tests on a throwaway Postgres with a faked provider, lock 2 alone,
@@ -434,7 +429,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 ## Out of Scope
 
 - Real Gmail, Slack or other connections; syncing permissions from a real tool.
-- Uploads other than one short note or one small PDF at a time: scans, other file types, keeping the file itself.
+- Uploading files of any kind, PDFs included (dropped 30 Dec, C25). A visitor can type a short note.
 - Sign-up, several companies, single sign-on, a separate admin screen.
 - Granting an employee more of the company's documents than the base rules give, or editing documents.
 - Running the prompt-only version live.
@@ -447,9 +442,9 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 ## Further Notes
 
 - **Build order:** done: data and access rules, both locks, login, search, the pilots, search and answer quality. Next: speed; asking
-  through the API; the main screen and "take away access"; the typed note, then the PDF; no more features; the 30 attacks, the setup freeze and
+  through the API; the main screen and "take away access"; the typed note; no more features; the review of the whole project and its security; the 30 attacks, the setup freeze and
   the final run; the results page and release checks.
-- **Dates:** finished by 11 Jan 2027, with nothing cut: note and PDF are both in. On 7 Jan he is told if it is late, and he decides. Nothing
+- **Dates:** finished by 11 Jan 2027, with only the PDF upload cut (his decision, 30 Dec, C25). On 7 Jan he is told if it is late, and he decides. Nothing
   is cut automatically.
 - **Release checks:** practise one rollback, and run the main flow on the live site after deploying.
 - **Credit (aicredits.in, checked 23 Dec 2026):** it expires 1 year after the top-up and is not refunded; 18% GST comes off, so Rs 118 paid
