@@ -2,11 +2,13 @@
 and Neon Auth are stand-ins, the same ones as in `tests`."""
 
 import json
+import re
 import socket
 import subprocess
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.request import urlopen
 
 import psycopg
@@ -14,7 +16,7 @@ import pytest
 import uvicorn
 from conftest import FakeModels, eventually
 from fastapi import FastAPI
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Locator, Page, expect, sync_playwright
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
@@ -180,6 +182,102 @@ def test_open_take_away_access_ask_twice(page: Page, models: FakeModels) -> None
         expect(asked.get_by_role("article")).to_contain_text(["A stand-in answer"] * 2, timeout=ANSWER_MILLISECONDS)
 
     assert accessibility_problems(page) == []
+
+
+def tab_to(page: Page, wanted: Locator, key: str = "Tab") -> None:
+    """Goes on with this key until the element has the focus, as a visitor without a mouse does."""
+    for _ in range(60):
+        page.keyboard.press(key)
+        if wanted.evaluate("(element) => element === document.activeElement"):
+            return
+    raise AssertionError(f"{key} never came to {wanted}")
+
+
+def answer_from_the_note(body: dict[str, Any]) -> str:
+    """What a model does that finds the answer only in the visitor's note."""
+    found = re.search(r'<document id="(D\d+)" title="My note: ', body["messages"][0]["content"][0]["text"])
+    return f"In the Tulip room [{found[1]}]." if found else "NOT FOUND"
+
+
+def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
+    models.chat = answer_from_the_note
+    note, question = "The Friday stand-up moves to the Tulip room.", "Where is the Friday stand-up?"
+    not_found = "I couldn't find that in what you can read."
+    finance = page.locator("article.employee").first
+    expect(finance).to_contain_text("may read 2 documents")
+    own = page.get_by_role("region", name="Ask your own question")
+    add = own.get_by_role("button", name="Add a note of your own")
+    listed = own.get_by_role("list", name="Your notes").get_by_role("button", name=f"Added by you: My note: {note}")
+
+    # Closed without saving, the text is still there.
+    tab_to(page, add)
+    page.keyboard.press("Enter")
+    panel = page.get_by_role("dialog", name="Add a note of your own")
+    field = panel.get_by_label("Your note")
+    tab_to(page, field)
+    page.keyboard.type(note)
+    page.keyboard.press("Escape")
+    expect(add).to_be_focused()
+    # Until it is off the page, and not only hidden, the page takes no second press. That is a matter of milliseconds.
+    expect(page.locator("dialog")).to_have_count(0)
+    page.keyboard.press("Enter")
+    expect(field).to_have_value(note)
+    expect(field).to_have_accessible_description(re.compile("Nothing private, please.*7 days"))
+
+    # At first only the employee on the left is ticked.
+    readers = panel.get_by_role("checkbox")
+    assert [readers.nth(place).is_checked() for place in range(5)].count(True) == 1
+    laura = panel.get_by_role("checkbox", name="finance")
+    expect(laura).to_be_checked()
+    tab_to(page, laura)
+    page.keyboard.press("Space")
+    expect(panel.get_by_role("status")).to_have_text("Choose at least one reader.")
+    page.keyboard.press("Space")
+    assert accessibility_problems(page) == []
+
+    tab_to(page, panel.get_by_role("button", name="Save the note"))
+    page.keyboard.press("Enter")
+    expect(panel).to_be_hidden()
+    expect(add).to_be_focused()
+    expect(listed).to_be_visible()
+    expect(own).to_contain_text("Saved. finance may read it, engineer may not. Ask both about it.")
+    expect(finance).to_contain_text("may read 3 documents")
+
+    tab_to(page, own.get_by_role("textbox"))
+    page.keyboard.type(question)
+    page.keyboard.press("Enter")
+    asked = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name=question))
+    replies = asked.get_by_role("article").locator(".reply")
+    expect(replies.first).to_contain_text("In the Tulip room", timeout=ANSWER_MILLISECONDS)
+    expect(replies.first).to_contain_text(f"Added by you: My note: {note}")
+    expect(replies.last).to_have_text(not_found, timeout=ANSWER_MILLISECONDS)
+    assert accessibility_problems(page) == []
+
+    # Taken away, given back and deleted, in the note itself.
+    tab_to(page, listed, "Shift+Tab")
+    page.keyboard.press("Enter")
+    document = page.get_by_role("dialog", name=f"My note: {note}")
+    tab_to(page, document.get_by_role("button", name="Take away finance’s access"))
+    page.keyboard.press("Enter")
+    expect(document).to_contain_text("finance can’t read this document now.")
+    expect(own).to_contain_text("Saved. Neither finance nor engineer may read it now.")
+    expect(replies.first).to_contain_text(not_found)
+    expect(document.get_by_role("button", name="Give finance access back")).to_be_enabled()
+    page.keyboard.press("Enter")
+    tab_to(page, document.get_by_role("button", name="Delete for everyone"))
+    expect(own).to_contain_text("Saved. finance may read it, engineer may not.")
+    expect(replies.first).to_contain_text("In the Tulip room")
+    page.keyboard.press("Enter")
+    tab_to(page, document.get_by_role("button", name="Yes, delete it"))
+    page.keyboard.press("Enter")
+    expect(document).to_contain_text("Deleted for everyone")
+    page.keyboard.press("Escape")
+    expect(document).to_be_hidden()
+    expect(listed).to_be_hidden()
+    expect(replies.first).to_contain_text(not_found)
+    # Its button is gone, so the keyboard goes on from the part of the page where it was.
+    page.keyboard.press("Tab")
+    expect(add).to_be_focused()
 
 
 def test_keyboard_focus_stays_above_the_big_button(page: Page) -> None:
