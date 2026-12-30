@@ -1153,3 +1153,68 @@ rows = re.findall(r' (\d+\.\d\d) 200 (NEW|old) ([-\d. ]+) /', open('starts2.txt'
 new = [float(times.split()[-1]) for _, kind, times in rows if kind == 'NEW']
 print('slowest', max(float(took) for took, *_ in rows), 'new', len(new), 'answered after', min(new), 'to', max(new))"
 ```
+
+## A visitor's own note (30 Dec, #15): the trial and the build
+
+A visitor types a short note, picks its readers among the five cast members and asks about it. How it works: `README.md`, "The sandbox"; why: C26. Raw files are in folder `trial-25` outside
+the repo (`report.md` lists them), those of the finished code in `step1` to `step3`. **On this laptop only: nothing ran on Neon or on the live site, and no answer was bought.** The answers
+in all walks and tests came from a fake model that repeats the note; embedding and reranking in the trial and the walks were real.
+
+**The trial, with draft code on a copy of the 8,000 documents** (the first four points ran with an earlier form of the access rule, which finds the same documents, only slower):
+
+- **Adding a note** of 2,000 characters took 0.72 to 1.86 s, middle 1.13 (6 tries); over all notes 0.39 to 3.51 s (`find-1.txt` to `find-3.txt`). With the finished code, one sentence took
+  0.65 s (`step1/real-run.txt`).
+- **Found by the next question:** six notes, six natural questions. Five times the note was document 1 of the model's input, once document 2, always whole (`find-1.txt`, `find-3.txt`).
+- **"What does my note say?" found nothing at first.** With "My note: " at the start of the title it is document 2 of 10; with "Note: " it is still not found (`find-2.txt`).
+- **Right after a question about something else** it stands lower: document 7 of 8, and with 2,000 characters document 6 of 10, with only a part of its text (`find-1.txt`, `find-2.txt`).
+- **Nobody else's search gets slower:** the engineer's search by words took 206 to 261 ms against 209 to 269 before, by meaning 134 to 168 against 127 to 181 (six runs each, `ab3.txt`). Two
+  other ways to write the rule took 310 and 320 ms by words against 234, so they were dropped (`ab2.txt`). Without `ANALYZE documents` after the migration, one run took 317 ms (`ab3.txt`).
+- **Deleting 100 ended notes** took 2.1 s, and 0.02 s with an index on the readers' document (`index.txt`).
+
+**With the finished code:**
+
+- **Only its readers get it** (`step1/real-run.txt`, on a copy of the real data): the engineer, a chosen reader, got the note as document 1 of 8. For Sales, not chosen, and for the engineer
+  of another visitor it was not among the finds, and opening it gave 404. Sales got the same reply as for an ID that does not exist.
+- **Nothing is left after 24 hours** (`step2/real-run.txt`): a word that only the note had stood in five columns of the database (title, text, passage, two old answers, two saved replies).
+  Instead of waiting, the ends were moved back in the copy. One minute after the end not even its reader could open it; after the next question of another visitor the word was in none of the
+  91 columns looked at, and the rows with the costs were still there.
+- **Another visitor's notes change no search:** with 100 of them in the tables, 0 of 125 searches differ from those without, by words and by meaning (`step2/same.txt`). With both locks off
+  43 and 25 differ, so the comparison does see notes.
+- **The setup is now `bc6cb383`,** because `access.py`, `search.py` and `llm.py` belong to it. The starter answers were made again without a model call and are the same file, byte for byte,
+  as `87187442` (`step2/starter.txt`), so the live site needs no new ones. This prints nothing:
+
+```powershell
+git diff --no-index runs/starter-87187442.json runs/starter-bc6cb383.json
+```
+
+- **The page** was walked through at 1440 x 900 and 360 x 640, light and dark, and with the keyboard alone at both sizes: nothing scrolled sideways, no button or box of the note was under 24
+  px, the console was empty (`step3/walk-*.txt`, `step3/keys-*.txt`).
+- **Tests:** 1,533 in Python (57 of them in `tests/test_notes.py`), 148 for the page, 3 in the browser, all passed (`step3/suite-*.txt`, `web-checks.txt`, `browser-test.txt`). Lines that the
+  tests guard were broken one at a time. Eight of these changes were not noticed in the first round (`step1/guards.txt`, `step2/guards.txt`); now each one makes a test fail (`guards-2.txt`,
+  `guards-3.txt`).
+- **Cost:** Rs 0. The newest call in the local database is still number 5842 and the sum Rs 133.007 (the command: `MODELS.md`, "Ticket #11"). About 250 neurons on copies: about 150 for the
+  trial (`report.md`), then 21, 35 and 42 (`step1/real-run.txt`, `step2/real-run.txt`, `step3/model-calls.txt`).
+
+**What did not work:**
+
+- **A leak, found in the trial and closed: the text of a note in our own log.** When Postgres refuses a row because it breaks a rule of the table, its error text holds the whole row
+  (`draft-tests.txt`, `clean.txt`). `add_note` in `visitor_documents.py` now keeps only the error's name. `raise ... from None` was not enough, because the web framework logs the first error
+  all the same; so the new error is raised after the `except` block. A test breaks such a rule on purpose.
+- **Postgres' own server log can still hold such a row.** The local one holds those of the tests, as this shows. On the site it needs a mistake in our own code, because what a visitor types
+  is checked before:
+
+```powershell
+docker logs company-search-db 2>&1 | Select-String "Failing row contains" | Select-Object -Last 1
+```
+
+- **A saved reply without an end:** when the note was taken away while a follow-up was being searched, the model still got the earlier answer, and its reply with the note's text would have
+  stayed for good (`step2/race.txt`). Now the conversation is looked at too (037ebff). The test fails without that line (`step2/after-gap/broken.txt`).
+- **The first walk through the page saved no note:** the script that starts the local app sent the embedding to the dead address of the tests (`step3/failed-save`). The fault was in the
+  script, not in the app.
+- **A slow spell of the embedding also slows down saving a note:** for two notes, sent 2 s apart, it took 9.0 and 14.8 s, for the other 21 of step 3 0.2 to 3.1 s (`step3/model-calls.txt`).
+  It is asked once, not three times as for a question, and after 20 s the visitor is told that the note could not be saved.
+- **One run of `tests/test_notes.py` failed, cause not found:** 5 failed and 8 errors, while other test suites ran on the same local Postgres. Its output was not kept. The next three runs of the
+  same code passed, 57 of 57 each.
+
+**Not checked:** a real answer about a note, and whether the real model ignores orders in one; the migration, the searches and the clean-up on Neon; what Neon's own log and its history for
+restoring keep of a note, and for how long; what Cloudflare keeps of the text it embeds and reranks; a real phone and a real screen reader.

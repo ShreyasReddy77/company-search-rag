@@ -2,8 +2,8 @@
 
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
-question sets, an API to open a document, to remove, restore or delete it in a private sandbox and to ask questions, and the first screen
-of the page, called Waterline, with a box for your own question. A pilot of 50 questions ran, and its rule says stop; ten
+question sets, an API to open a document, to remove, restore or delete it in a private sandbox, to add a note of your own there and to ask questions, and the
+first screen of the page, called Waterline, with a box for your own question. A pilot of 50 questions ran, and its rule says stop; ten
 attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
 
 ## The data
@@ -144,8 +144,9 @@ uv run python -m company_search.database
 The employee comes only from a signed sign-in token. Who may read a document is then checked twice, on every request:
 
 1. **In our query** ([`access.py`](src/company_search/access.py)): one condition, used by everything that reads documents.
-2. **By Postgres** ([`0003_sandbox.sql`](src/company_search/migrations/0003_sandbox.sql) has the newest version): row level
-   security, for a role that can't change documents or who reads them. The app refuses to start as a user that skips it.
+2. **By Postgres** ([`0009_notes.sql`](src/company_search/migrations/0009_notes.sql) has the newest version): row level
+   security, for a role that can't change documents or who reads them; it can only add a visitor's own note ("The sandbox").
+   The app refuses to start as a user that skips it.
 
 A document you may not read gets the same reply as one that does not exist. Both locks use the same list of readers, so the
 second catches a query that forgot the check, not a mistake in the list, and not someone who can run their own SQL.
@@ -189,6 +190,8 @@ uv run --env-file .env python -m company_search.starter_answers load
 
 - **Your own question** goes to both employees, each with their own token and in a conversation of their own ([`conversations.ts`](web/app/conversations.ts)). A
   follow-up goes on in both. Choosing another employee starts new conversations for both.
+- **Add a note of your own** ([`own-note.tsx`](web/app/own-note.tsx)) stands above that box. You type a short text, tick who may read it, and ask both about it. After a reload the page no longer
+  lists your notes, but questions still find them.
 - **A saved answer is shown only while** every document it used is readable for the employee and the one taken away is not. The query checks it, and
   Postgres checks it again.
 - **The water** is drawn with WebGL 2, without a package. With reduced motion there are two still pictures, without WebGL 2 plain colours.
@@ -216,15 +219,29 @@ Then open http://localhost:3000. It uses the same database and the same pot as t
 ## The sandbox
 
 A visitor can take a document away from the employee they are signed in as, give it back, or delete it for every employee.
-Both locks apply it on the next request, only for that visitor.
+They can also add a short note and choose who of the five cast members may read it. Both locks apply all this on the next
+request, only for that visitor.
 
 - **The visitor** is a random ID in a signed cookie. It picks the sandbox, never the employee.
-- **A sandbox can only take away.** It is a list of what is gone, so a grant can't be written down. A deletion can't be
-  undone.
-- **It ends 24 hours after the first visit**, with the cookie: a change made late in the day lasts less than 24 hours. The
-  rows are deleted by the next visitor who changes something.
-- **The audit log** keeps every open and change, refusals included, and nothing removes old entries. A visitor sees the
-  newest 100 of their own. A hidden document and a missing one both show as `not_found`.
+- **From the company's documents a sandbox can only take away.** It is a list of what is gone, so a grant can't be written
+  down. A deletion can't be undone.
+- **The one thing it can add is the visitor's own note**, at most 2,000 characters
+  ([`visitor_documents.py`](src/company_search/visitor_documents.py)). It is a document like any other for search, answers,
+  opening, taking away and deleting. For a cast member who was not chosen, and for every other visitor, it is like a
+  document that does not exist.
+- **The site's database user can't write a document, a passage or a reader.** It can only call `add_note` in Postgres, which
+  saves a whole new note, always for the visitor that lock 2 knows. An ID that exists stops it, so no request can add a
+  reader to a company document.
+- **At most 5 notes for one visitor and 100 for all**, per day in UTC, counted before the note is embedded
+  ([`caps.py`](src/company_search/caps.py)). One that could not be saved counts too, and deleting one gives none back.
+- **It ends 24 hours after the first visit**, with the cookie: a change or a note made late in the day lasts less than 24
+  hours. The changes are deleted by the next visitor who changes something.
+- **An ended note can't be read by anyone.** The next note or question of any visitor, from 5 minutes later on, deletes its text,
+  its passages and the saved model replies that could hold it. Until then they are still in the database. aicredits.in keeps
+  what it is sent for 7 days, so the page says "Nothing private, please."
+- **The audit log** keeps every open, every change and every added note, and nothing removes old entries. Refusals are in it
+  too, but not those of a note. Of a note it holds the ID, never the text. A visitor sees the newest 100 entries of their
+  own. A hidden document and a missing one both show as `not_found`.
 
 ## Search
 
@@ -385,7 +402,7 @@ cd web
 npm test
 ```
 
-Two tests go through the built page in the Chrome of this machine, with the real API and the same stand-ins; the first also checks accessibility
+Three tests go through the built page in the Chrome of this machine, with the real API and the same stand-ins; the first two also check accessibility
 with [axe](https://github.com/dequelabs/axe-core):
 
 ```powershell

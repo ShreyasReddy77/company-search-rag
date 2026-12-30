@@ -3,7 +3,7 @@
 Updated every slice. Built so far (28 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
 access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
-version. Asking, with conversations, the caps and the pot, is live too. The rest is planned.
+version. Asking, with conversations, the caps and the pot, is live too. A visitor's own note was built on 30 Dec (#15). The rest is planned.
 
 ```mermaid
 flowchart LR
@@ -14,6 +14,12 @@ flowchart LR
     ACC --> S["Hybrid search<br/>filters inside the query"]
     API -->|"a question"| CAPS["Pot and daily caps<br/>looked at and counted<br/>before the first model call"]
     CAPS --> S
+    API -->|"a note of the visitor's own:<br/>text and readers"| NOTE["Own note<br/>counted against its daily caps,<br/>then split and embedded"]
+    NOTE -.->|"its passages as vectors"| LLM
+    NOTE -->|"add_note in Postgres: document, readers<br/>and passages, all or nothing,<br/>only for this visitor, until the sandbox ends"| DB
+    NOTE --> CLEAN["Clean-up, with each note or question<br/>deletes ended conversations and notes, and<br/>the saved model replies that could hold a note"]
+    CONV --> CLEAN
+    CLEAN --> DB
     API -.->|"after a sign-in: warm-up,<br/>both searches, no model"| S
     CONV["Conversation<br/>every used document checked again,<br/>on saving and on each read"] <--> DB
     CONV -->|"earlier questions, and answers<br/>that are still readable"| ANS

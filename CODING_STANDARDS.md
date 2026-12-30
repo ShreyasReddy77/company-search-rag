@@ -124,3 +124,6 @@ and D5; mypy strict for R1 and D4; pytest for V1-V3. Python defaults: ruff line-
 - **P9.** `llm.py` refuses any model not on its allowed list, any call that could pass the spending cap in rupees, and any
   call past 75% of a free daily limit.
 - **P10.** Laptop runs stop at about 10 minutes; anything longer runs in GitHub Actions, resuming from the cache.
+- **P11.** A sandbox only takes away. The one thing it adds is the visitor's own note, through `add_note` in Postgres; the
+  site's role never writes a document, passage or reader itself. When Postgres refuses a row, its error text holds the whole
+  row: our own log gets only the error's name. Postgres' own server log can still hold the row.

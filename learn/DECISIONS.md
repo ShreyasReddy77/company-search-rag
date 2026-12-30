@@ -65,7 +65,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** a private copy of the reader list per visitor (up to 214,123 rows each, and it could grant access), and 24
   hours per change: a late change lasts less.
 - **Limit:** nothing removes old audit entries, and nothing limits how many changes a visitor makes.
-- **Interview:** "A sandbox can't grant access, because there is no way to write a grant down."
+- **Since C26:** a sandbox can add the visitor's own note, which does come with readers, and for a note both locks do look at the clock.
+- **Interview:** "A sandbox can't grant access to a company document, because there is no way to write such a grant down."
 
 ## C9 - Reuse each employee's sign-in token (#5)
 - **Chosen:** our server checks the password itself and hands out the cast member's current 15-minute token until about 5
@@ -246,3 +247,14 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** a familiar feature, and showing that text can be read out of a file.
 - **Limit:** changes made after that review (attack fixes, the results page) get only their own ticket's review.
 - **Interview:** "I left PDF upload out on purpose. It adds a step to pull text out, not a new access rule."
+
+## C26 - A note is a document with a visitor and an end (#15, 30 Dec)
+- **Chosen:** a note is a row in `documents`, and its readers are rows in `document_readers`, as for every document. Both locks got one line more: only for its own visitor, and only until
+  its end. Search, answers, opening, taking away and deleting need no access rule of their own for it.
+- **Chosen:** Postgres adds it in one function, `add_note`: a whole new note or nothing, always for the visitor that lock 2 knows. An ID that exists stops it. So no request can add a reader to a
+  company document, also when our own code is wrong.
+- **Chosen:** as soon as an employee may read a note of this visitor, the saved replies of the reranker and the answering model for them end with the sandbox, also when the search did not find the
+  note, because a follow-up can repeat it from an earlier answer. The clean-up empties those replies; the rows with the costs stay.
+- **Given up:** tables of its own for notes (every query and both locks twice), and the right for the site's role to add readers.
+- **Limit:** nobody can read an ended note, but its text stays in the database until the next note or question. And when Postgres refuses a row, its own server log can hold the note; ours can't.
+- **Interview:** "A visitor can add a document, but the site still has no right to add a reader. One function in the database can, and only for a new note."

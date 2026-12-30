@@ -183,6 +183,8 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
 - **Live cap (#9): 50 answers a day stays.** That is about Rs 7.1 (50 x 0.142) and 361 neurons (50 x 7.21) a day. The visitors' pot of
   Rs 50 (C17) lasts about 7 full days (50 / 7.1).
   Rupees run out first, not neurons.
+- **Notes (#15): at most 100 a day,** 5 for one visitor. Saving one takes only embeddings, no rupees. One of 2,000 characters, the longest, took 0.080 neurons (`find-2.txt` in folder `trial-25`
+  outside the repo, last block), so 100 are about 8 of our 7,500. Before the call it is counted at 0.11, about 11 for 100. A question about a note costs what every question costs.
 - One answer of the pilot took 90.5 seconds, so #9 needs a time limit and a message for a slow answer.
 - **Real limits met:** none. No chat call was refused at one a second. One rerank of 151 got no usable reply and was asked again:
 
