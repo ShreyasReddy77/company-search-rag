@@ -1189,7 +1189,7 @@ git diff --no-index runs/starter-87187442.json runs/starter-bc6cb383.json
 
 - **The page** was walked through at 1440 x 900 and 360 x 640, light and dark, and with the keyboard alone at both sizes: nothing scrolled sideways, no button or box of the note was under 24
   px, the console was empty (`step3/walk-*.txt`, `step3/keys-*.txt`).
-- **Tests:** 1,533 in Python (57 of them in `tests/test_notes.py`), 148 for the page, 3 in the browser, all passed (`step3/suite-*.txt`, `web-checks.txt`, `browser-test.txt`). Lines that the
+- **Tests:** 1,552 in Python (76 of them in `tests/test_notes.py`), 149 for the page, 5 in the browser, all passed after the review's fixes (`fixes/suite-*.txt`, `web-checks.txt`, `browser-test.txt`). Lines that the
   tests guard were broken one at a time. Eight of these changes were not noticed in the first round (`step1/guards.txt`, `step2/guards.txt`); now each one makes a test fail (`guards-2.txt`,
   `guards-3.txt`).
 - **Cost:** Rs 0. The newest call in the local database is still number 5842 and the sum Rs 133.007 (the command: `MODELS.md`, "Ticket #11"). About 250 neurons on copies: about 150 for the
@@ -1209,6 +1209,9 @@ docker logs company-search-db 2>&1 | Select-String "Failing row contains" | Sele
 
 - **A saved reply without an end:** when the note was taken away while a follow-up was being searched, the model still got the earlier answer, and its reply with the note's text would have
   stayed for good (`step2/race.txt`). Now the conversation is looked at too (037ebff). The test fails without that line (`step2/after-gap/broken.txt`).
+- **The same gap once more, a few milliseconds long, found by the review:** the note's text was read by one query, and the next one asked whether there is a note. A removal between the two left
+  a reply without an end (5 of 180 tries in one reviewer's test; not measured on Neon). Now both queries see the database as it was at the start of their transaction (`_steady_reads` in
+  `api.py`), so no order of events can part them. A test forces the removal in between, in both places.
 - **The first walk through the page saved no note:** the script that starts the local app sent the embedding to the dead address of the tests (`step3/failed-save`). The fault was in the
   script, not in the app.
 - **A slow spell of the embedding also slows down saving a note:** for two notes, sent 2 s apart, it took 9.0 and 14.8 s, for the other 21 of step 3 0.2 to 3.1 s (`step3/model-calls.txt`).

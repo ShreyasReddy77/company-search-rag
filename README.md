@@ -402,7 +402,7 @@ cd web
 npm test
 ```
 
-Three tests go through the built page in the Chrome of this machine, with the real API and the same stand-ins; the first two also check accessibility
+Five tests go through the built page in the Chrome of this machine, with the real API and the same stand-ins; the first two also check accessibility
 with [axe](https://github.com/dequelabs/axe-core):
 
 ```powershell
