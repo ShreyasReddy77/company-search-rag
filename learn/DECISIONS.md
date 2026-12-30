@@ -256,5 +256,5 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Chosen:** as soon as an employee may read a note of this visitor, the saved replies of the reranker and the answering model for them end with the sandbox, also when the search did not find the
   note, because a follow-up can repeat it from an earlier answer. The clean-up empties those replies; the rows with the costs stay.
 - **Given up:** tables of its own for notes (every query and both locks twice), and the right for the site's role to add readers.
-- **Limit:** nobody can read an ended note, but its text stays in the database until the next note or question. And when Postgres refuses a row, its own server log can hold the note; ours can't.
+- **Limit:** nobody can read an ended note, but its text stays in the database until the next saved note or answered question. And when Postgres refuses a row, its own server log can hold the note; ours can't.
 - **Interview:** "A visitor can add a document, but the site still has no right to add a reader. One function in the database can, and only for a new note."

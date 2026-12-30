@@ -236,7 +236,7 @@ request, only for that visitor.
   ([`caps.py`](src/company_search/caps.py)). One that could not be saved counts too, and deleting one gives none back.
 - **It ends 24 hours after the first visit**, with the cookie: a change or a note made late in the day lasts less than 24
   hours. The changes are deleted by the next visitor who changes something.
-- **An ended note can't be read by anyone.** The next note or question of any visitor, from 5 minutes later on, deletes its text,
+- **An ended note can't be read by anyone.** The next saved note or answered question of any visitor, from 5 minutes later on, deletes its text,
   its passages and the saved model replies that could hold it. Until then they are still in the database. aicredits.in keeps
   what it is sent for 7 days, so the page says "Nothing private, please."
 - **The audit log** keeps every open, every change and every added note, and nothing removes old entries. Refusals are in it
