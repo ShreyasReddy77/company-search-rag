@@ -1,5 +1,5 @@
-"""The audit log: one entry for every document opened, removed, restored or deleted, for every refusal, for every question, and for
-every note that was added."""
+"""The audit log: one entry for every document that was opened, removed, restored or deleted, also when it was not found, for every
+question, also when it got no answer, and for every note that was added. A note that was refused has none."""
 
 from datetime import datetime
 from typing import Literal

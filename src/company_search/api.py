@@ -89,6 +89,8 @@ StarterQuestionId = DocumentId
 CONVERSATION_ID = r"^[0-9a-f]{32}$"
 # Postgres can't keep a NUL.
 NO_NUL = r"^[^\x00]*$"
+# And more than spaces, control characters and what no font shows, such as a zero-width space. As in own-note.tsx.
+SOMETHING_TO_SEE = r"^[^\x00]*[^\s\p{Cc}\p{DI}][^\x00]*$"
 
 
 class OpenedDocument(BaseModel):
@@ -126,7 +128,8 @@ class Question(BaseModel):
 
 class Note(BaseModel):
     text: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NOTE_LENGTH, pattern=NO_NUL)
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NOTE_LENGTH, pattern=SOMETHING_TO_SEE),
     ]
     readers: set[MemberRole] = Field(min_length=1)
 
@@ -455,4 +458,11 @@ def _database_failed(error: psycopg.OperationalError) -> HTTPException:
 
 
 def _invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
-    return _error(400, "; ".join(f"{problem['loc'][-1]}: {problem['msg']}" for problem in error.errors()))
+    # The name of the field. After it can come a place in a list, which alone tells nobody what was wrong.
+    return _error(
+        400,
+        "; ".join(
+            f"{[part for part in problem['loc'] if isinstance(part, str)][-1]}: {problem['msg']}"
+            for problem in error.errors()
+        ),
+    )
