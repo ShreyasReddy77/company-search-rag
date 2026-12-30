@@ -107,17 +107,14 @@ async function callAgainIfSlow<Body>(path: string, init?: RequestInit): Promise<
   });
   const inTime = await Promise.race([first, tooLong]).finally(() => clearTimeout(timer));
   if (inTime !== null) return inTime;
-  // A refusal (4xx), such as that no saved answer fits, is a reply like any other. In an array, because a promise can't give a promise.
-  const replied = (sent: Promise<Body>) =>
-    sent.then(
-      () => [sent],
-      (error: ApiError) => {
-        if (error.status === 0 || error.status >= 500) throw error;
-        return [sent];
-      },
-    );
-  const [reply] = await Promise.any([first, call<Body>(path, init)].map(replied)).catch(() => [first]);
-  return reply!;
+  const second = call<Body>(path, init);
+  // A refusal (4xx), such as that no saved answer fits, is a reply like any other.
+  const orIfItFails = (sent: Promise<Body>, other: Promise<Body>) =>
+    sent.catch((error: ApiError) => {
+      if (error.status === 0 || error.status >= 500) return other;
+      throw error;
+    });
+  return Promise.race([orIfItFails(first, second), orIfItFails(second, first)]);
 }
 
 /** Keeps the promise until it fails, so that the next one who asks tries again. */

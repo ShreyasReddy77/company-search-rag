@@ -135,8 +135,9 @@ test("when a reading was sent twice, a failure waits for the other one and a ref
   const ticks = () => new Promise((resolve) => setImmediate(resolve));
   const busy = () => json({ error: "The database is busy." }, 503, { "Retry-After": "10" });
   const none = () => json({ error: "There is no saved answer for this now." }, 404);
+  const lost = () => Promise.reject(new TypeError("no network"));
   /** Both requests are out before the first reply. `order`: which of the two gets its reply, one after the other. */
-  async function readTwice(order: number[], replies: (() => Response)[]) {
+  async function readTwice(order: number[], replies: (() => Response | Promise<Response>)[]) {
     const send: (() => void)[] = [];
     reply = () =>
       new Promise((resolve) => {
@@ -156,6 +157,7 @@ test("when a reading was sent twice, a failure waits for the other one and a ref
   const answer = () => json(ANSWER);
   assert.deepEqual(await readTwice([0, 1], [busy, answer]), ANSWER);
   assert.deepEqual(await readTwice([1, 0], [answer, busy]), ANSWER);
+  assert.deepEqual(await readTwice([1, 0], [answer, lost]), ANSWER);
   assert.equal(await readTwice([1, 0], [busy, busy]), "The database is busy.");
   // That nothing fits is known: the slower one, from before a change, says nothing more.
   assert.equal(await readTwice([1, 0], [answer, none]), null);

@@ -1047,7 +1047,7 @@ Five runs each, one after the other, first the new version and then the one befo
 
 - **The cause was the size of the program, not the download.** On Windows, Chrome has the graphics program rewritten for Direct3D, which writes every loop and function out in full. The ten rocks stood in it ten times.
   Now they are one loop, and the noise is worked out in two groups whose number the program is only told when it runs, so that it can't be written out. The picture is the same.
-- **One picture costs** 9.5 to 11.1 ms instead of 8.6 to 9.5 at the surface, and 6.8 to 8.5 instead of 9.9 to 11.4 in the deep (six measurements each, 30 Dec: `V=now bash same.sh`, `picture-cost.txt`, lines "S0" and "S1" of 1440).
+- **One picture costs** 9.5 to 11.1 ms instead of 8.6 to 9.5 at the surface, and 6.8 to 8.5 instead of 9.9 to 11.4 in the deep (30 Dec, three runs of `V=now bash same.sh` with two measurements each, `picture-cost.txt`, lines "S0" and "S1" of 1440).
   The same run compares the two pictures: of 1440 x 900 pixels at most 3 differ by more than 2 of 255.
 - **On the finished branch, 30 Dec,** the same five runs took 2.8 to 3.5 s (`local-desk-again.txt`); five shortly before, while another browser may have been drawing the water too, 3.7 to 4.8 s (`local-desk-after-fix.txt`).
 - The page can be used while the program is made (4c110c4, #10).
@@ -1133,9 +1133,10 @@ The scripts and their output are in folder `trial-23/live` outside the repo (`wa
   - A reading of the page without a reply after 3 s is sent a second time, and the first reply counts. When one of the two fails, the other one is waited for (`review/late-after.txt`, I and J).
   - Chrome made two readings of the same address wait for each other, so one slow reply held both columns. Now they don't.
   - The connections of the start and of a sign-in have a limit of 10 and 5 s. Before, only those of a question had one.
-- **What can still wait, up to the limit of 40 s:** the first request (`/cast`, which brings the visitor cookie), a sign-in, a question, and a change of access or a deletion. They are sent once.
-  The spell after the press in #11 was such a change: the page stood at "Taking Connor's access away". A second copy, or a shorter limit, could reach the server after the visitor has gone on,
-  and take access away again while the page says that it is back. So the page waits for the true reply, and only the employee concerned waits with it. After a deletion everybody does.
+- **What can still wait, up to the limit of 40 s:** everything that is sent once: the first request (`/cast`, which brings the visitor cookie), a sign-in, a question, a change of access, a deletion, an opened document,
+  a conversation and the audit log. A reading whose two copies both hang waits about 43 s.
+  In the spell of #11 the page stood at "Taking Connor's access away", and the other employee's column was slow at the same time.
+  A late second copy of a change of access could take the access away again after the visitor has given it back, while the page says that it is back. So the page waits for the true reply.
 - **Tried on the laptop,** with the first reading of each address held for 19 s by a small server in between: both answers are there after 4.2 s (`hang-after.open.txt`). **Not shown:** that it helps in a real spell, because none has come back.
 - **The saved answers were made again** without a paid call, all from the cache: `llm.py` belongs to the setup, so the file has a new name. `runs/starter-87187442.json` is the same, byte for byte, as `runs/starter-1c092305.json`.
 
