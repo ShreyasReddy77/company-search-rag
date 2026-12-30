@@ -11,6 +11,7 @@ const CAST: CastMember[] = [
   { role: "engineer", name: "Connor O'Brien", title: "Release Engineering Lead" },
 ];
 const EMAIL: Citation = { name: "D2", document_id: "email", title: "Intro: Priya", source: "gmail" };
+const NOTE: Citation = { name: "D1", document_id: "note", title: "My note: Tulip", source: "note" };
 const PAGE: Citation = { name: "D1", document_id: "page", title: "Weekly status", source: "confluence" };
 
 const live = (citations: Citation[]) =>
@@ -53,6 +54,7 @@ const TAKE = "Take away Laura’s access";
 const GIVE_BACK = "Give Laura access back";
 
 test("before: the button says whose access goes, and the line says to what", () => {
+  assert.deepEqual(read([ready(saved([NOTE]))]), [TAKE, "to the note “My note: Tulip”, and ask again"]);
   assert.deepEqual(read([ready(saved([EMAIL]))]), [TAKE, "to the email “Intro: Priya”, and ask again"]);
   assert.deepEqual(read([ready(saved([PAGE, EMAIL]))]), [
     TAKE,

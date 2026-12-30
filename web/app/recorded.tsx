@@ -15,6 +15,7 @@ const ACTIONS: Record<AuditEntry["action"], string> = {
   restore: "Access given back",
   delete: "Deleted for everyone",
   ask: "Asked a question",
+  add: "Added a note",
 };
 const OUTCOMES: Record<AuditEntry["outcome"], string> = { done: "Done", not_found: "Not found", no_answer: "No answer" };
 

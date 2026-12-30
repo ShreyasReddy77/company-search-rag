@@ -23,7 +23,10 @@ const entry = (employee_name: string, action: AuditEntry["action"], document_ids
 });
 const OPENED: Opened = {
   ...whenOpened({ id: "q", question: "Who?", opens_with: ["finance", "engineer"] }),
-  cited: { email: { name: "D1", document_id: "email", title: "Intro: Priya", source: "gmail" } },
+  cited: {
+    email: { name: "D1", document_id: "email", title: "Intro: Priya", source: "gmail" },
+    note: { name: "", document_id: "note", title: "My note: Tulip", source: "note" },
+  },
 };
 const gave: string[] = [];
 const show = (recorded: RecordedNow | ApiError | null, opened = OPENED, gaveBackTo: "sales" | null = null) => (
@@ -52,6 +55,7 @@ test("the audit list names the employee, the action and the document", () => {
     entry("Laura Bennett", "remove", ["email"]),
     entry("Laura Bennett", "open", ["page"], "not_found"),
     entry("Laura Bennett", "delete", ["email"]),
+    entry("Laura Bennett", "add", ["note"]),
   ];
   assert.deepEqual(read({ entries, takenAway: [] }).slice(2), [
     "Everything done, newest first",
@@ -66,6 +70,8 @@ test("the audit list names the employee, the action and the document", () => {
     "Opened: document page. Not found.",
     "Laura Bennett",
     "Deleted for everyone: Email, “Intro: Priya”. Done.",
+    "Laura Bennett",
+    "Added a note: Added by you, “My note: Tulip”. Done.",
   ]);
   assert.match(renderToStaticMarkup(show({ entries, takenAway: [] })), /<time dateTime="2026-12-28T10:00:00Z">\w{3},? \d\d:\d\d<\/time>/);
 });

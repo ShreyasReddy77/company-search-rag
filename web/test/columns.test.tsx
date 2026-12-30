@@ -109,6 +109,12 @@ function textOf(role: MemberRole): string | null {
   return column.answer?.text ?? "no saved answer";
 }
 
+/** How many documents the page says this employee may read. */
+function documentsOf(role: MemberRole): number | null {
+  const column = shown.columns[role];
+  return column?.state === "ready" ? column.documents : null;
+}
+
 test("another choice while the page loads loads only the employee who is new", async () => {
   const columns = start();
   const send = hold();
@@ -627,4 +633,26 @@ test("a deletion that failed says why, and the columns show what is true", async
   };
   await assert.rejects(columns.deleteForAll("finance", "email"), { mayBeDone: true });
   assert.equal(textOf("finance"), "Not found.");
+});
+
+test("a note is one document more for each of its readers who is loaded, and nothing is read again", async () => {
+  const columns = await startLoaded();
+  await columns.askLive("finance");
+  requests = [];
+  columns.addDocument(["finance", "sales"]);
+  assert.deepEqual([documentsOf("finance"), documentsOf("engineer"), documentsOf("sales")], [11, 10, null]);
+  assert.equal(textOf("finance"), "Live for finance.");
+  await settled();
+  assert.deepEqual(requests, []);
+});
+
+test("a note that is added while an answer is being written still counts after it", async () => {
+  const columns = await startLoaded();
+  const send = hold(({ path }) => path === "ask");
+  const asked = columns.askLive("finance");
+  await settled();
+  columns.addDocument(["finance"]);
+  send();
+  await asked;
+  assert.deepEqual([textOf("finance"), documentsOf("finance")], ["Live for finance.", 11]);
 });

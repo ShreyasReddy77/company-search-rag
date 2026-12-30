@@ -119,8 +119,10 @@ export function startColumns(
     const reply = await asEmployee(role)
       .ask(starter.question)
       .catch((error: ApiError) => error);
-    if (now.starter !== starter) return;
-    know(role, reply instanceof ApiError ? { ...column, asking: reply } : { ...column, answer: reply, asking: "no" });
+    // A note can have been added meanwhile.
+    const latest = now.columns[role];
+    if (now.starter !== starter || latest?.state !== "ready") return;
+    know(role, reply instanceof ApiError ? { ...latest, asking: reply } : { ...latest, answer: reply, asking: "no" });
   }
 
   /** Takes the documents away from the employee or gives them back, and then asks the same question again. The old answer stays on the
@@ -189,6 +191,14 @@ export function startColumns(
     },
     /** Keeps the title of a document, for when it is taken away. */
     remember: (cited: Citation) => put({ cited: { ...now.cited, [cited.document_id]: cited } }),
+    /** Counts a note that was added for these employees. Reading again instead would throw away an answer that was asked live.
+     * shortcut: a column that is read at that very moment can be one off until its next reading, read it again if anyone notices. */
+    addDocument(roles: MemberRole[]) {
+      for (const role of roles) {
+        const column = now.columns[role];
+        if (column?.state === "ready") know(role, { ...column, documents: column.documents + 1 });
+      }
+    },
     /** Takes away the first document that the employee's answer cites. This and `giveBack` belong to the big button, whose press is the
      * visitor's own act, so they may use one of their answers. */
     async takeAway(role: MemberRole) {

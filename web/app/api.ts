@@ -11,7 +11,9 @@ export type Source =
   | "hubspot"
   | "jira"
   | "linear"
-  | "slack";
+  | "slack"
+  // A visitor's own.
+  | "note";
 export type Citation = { name: string; document_id: string; title: string; source: Source };
 /** What the demo-only panel "Behind the answer" shows. */
 export type Behind = {
@@ -43,7 +45,7 @@ export type AuditEntry = {
   request_id: string;
   employee_id: string;
   employee_name: string;
-  action: "open" | "remove" | "restore" | "delete" | "ask";
+  action: "open" | "remove" | "restore" | "delete" | "ask" | "add";
   document_ids: string[];
   outcome: "done" | "not_found" | "no_answer";
 };
@@ -175,6 +177,14 @@ export function asEmployee(role: MemberRole) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, conversation_id: conversationId }),
+      }),
+    /** The visitor's own document, for these readers only. The employee need not be one of them. Never sent again by itself: it would be
+     * a second note. */
+    addNote: (text: string, readers: MemberRole[]) =>
+      signedIn<{ id: string; title: string }>("/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, readers }),
       }),
     openDocument: (documentId: string) => signedIn<OpenedDocument>(pathOf(documentId)),
     removeAccess: (documentId: string) => signedIn<void>(`${pathOf(documentId)}/access`, { method: "DELETE" }),

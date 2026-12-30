@@ -11,6 +11,7 @@ export const SOURCE_NAMES: Record<Source, string> = {
   jira: "Jira",
   linear: "Linear",
   slack: "Chat",
+  note: "Added by you",
 };
 
 /** One of its documents, in the middle of a sentence. */
@@ -24,6 +25,7 @@ export const THE_DOCUMENT: Record<Source, string> = {
   jira: "the Jira ticket",
   linear: "the Linear ticket",
   slack: "the chat",
+  note: "the note",
 };
 
 export const countOf = (documents: number) => `${documents.toLocaleString("en")} document${documents === 1 ? "" : "s"}`;

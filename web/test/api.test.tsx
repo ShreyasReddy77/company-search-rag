@@ -204,6 +204,27 @@ test("a document is deleted, a conversation read and the audit log listed with t
   );
 });
 
+test("a note is sent once, with the token of the employee who is signed in and the readers in the body", async (context) => {
+  const added = { id: "12ab", title: "My note: Tulip" };
+  const finance = asEmployee("finance");
+  await finance.readableDocuments();
+  requests = [];
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const ticks = () => new Promise((resolve) => setImmediate(resolve));
+  let send = () => {};
+  reply = () => new Promise((resolve) => (send = () => resolve(json(added, 201))));
+  const adding = finance.addNote("Tulip", ["engineer", "sales"]);
+  await ticks();
+  // A slow reading is sent again by now. A second note would count, and be there twice.
+  context.mock.timers.tick(3_000);
+  await ticks();
+  send();
+  assert.deepEqual(await adding, added);
+  assert.deepEqual(requests, [
+    { path: "/api/notes", method: "POST", token: "Bearer finance 1", body: '{"text":"Tulip","readers":["engineer","sales"]}' },
+  ]);
+});
+
 test("no saved answer is no failure", async () => {
   reply = (request) =>
     request.path === "/api/starter-answers/q" ? json({ error: "There is no saved answer for this now." }, 404) : usual(request);
