@@ -155,6 +155,25 @@ def accessibility_problems(page: Page) -> list[str]:
     return [f"{rule['id']}: {node['html']}" for rule in found["violations"] for node in rule["nodes"]]
 
 
+def test_the_pages_own_policy_lets_nothing_from_outside_in(page_address: str) -> None:
+    def policy() -> str:
+        with urlopen(page_address) as reply:
+            return str(reply.headers["Content-Security-Policy"])
+
+    codes, rules = set(), set()
+    for sent in (policy(), policy()):
+        codes.update(re.findall("'nonce-([^']+)'", sent))
+        rules.add(re.sub("'nonce-[^']+'", "'nonce-CODE'", sent))
+    assert rules == {
+        (
+            "default-src 'self'; script-src 'self' 'nonce-CODE' 'strict-dynamic'; style-src 'self' 'nonce-CODE';"
+            " object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        )
+    }
+    # A new one for each view: a code that is known in advance would let a planted script run.
+    assert len(codes) == 2
+
+
 def test_open_take_away_access_ask_twice(page: Page, models: FakeModels) -> None:
     laura = page.locator("article.employee").first
     expect(laura).to_contain_text("555-0123")
