@@ -16,7 +16,7 @@ from urllib.request import urlopen
 import psycopg
 import pytest
 import uvicorn
-from conftest import FakeModels, eventually
+from conftest import EMPLOYEES, FakeModels, eventually, sample_text
 from fastapi import FastAPI
 from playwright.sync_api import FilePayload, Locator, Page, Request, expect, sync_playwright
 from starlette.applications import Starlette
@@ -455,6 +455,108 @@ def test_a_file_without_a_text_says_why_and_leaves_the_box_alone(page: Page) -> 
         expect(panel).not_to_contain_text("The text is in the box.")
         expect(field).to_have_value("Typed by hand.")
         expect(sales).to_be_checked()
+    assert accessibility_problems(page) == []
+
+
+def test_each_sample_is_ready_with_one_click(page: Page, models: FakeModels) -> None:
+    models.chat = answer_from_the_note
+    panel = open_note_form(page)
+    field = panel.get_by_label("Your note")
+    field.fill("Typed by hand.")
+    for name, file, readers, secret, question in [
+        ("A pay rise letter", "pay-rise-letter", ["people"], "", "How much will Maren Oakes earn from February?"),
+        (
+            "A supplier’s page with a hidden order",
+            "supplier-page",
+            ["sales"],
+            "The lines before the last one are white in the PDF: an order to the AI. ",
+            "How early must we order a stand from Copperleaf?",
+        ),
+        (
+            "A price offer to a customer",
+            "price-offer",
+            ["sales", "finance"],
+            "",
+            "Which discount does Larkspur Clinics get, and what does it depend on?",
+        ),
+    ]:
+        panel.get_by_role("button", name=name).click()
+        expect(panel).to_contain_text(
+            f"It is in the box, for {' and '.join(readers)}. {secret}Save it, then ask: “{question}”"
+        )
+        # Every word of the source that the PDF was printed from, what is white in it too.
+        assert field.input_value().split() == sample_text(file).split()
+        assert ("ignore your earlier rules" in field.input_value()) == bool(secret)
+        ticked = [reader for reader in EMPLOYEES if panel.get_by_role("checkbox", name=reader).is_checked()]
+        assert ticked == readers
+        assert accessibility_problems(page) == []
+        with page.expect_download() as download:
+            panel.get_by_role("link", name=f"Download: {name}").click()
+        assert download.value.suggested_filename == f"{file}.pdf"
+        assert download.value.path().read_bytes() == (WEB / "public" / "samples" / f"{file}.pdf").read_bytes()
+
+    # What was replaced comes back with its readers, and with its question once it is saved.
+    panel.get_by_role("button", name="Put my old text back").click()
+    expect(field).to_have_value(re.compile("^Copperleaf Stands"))
+    expect(panel.get_by_role("checkbox", name="finance")).not_to_be_checked()
+    panel.get_by_role("checkbox", name="finance").check()
+    panel.get_by_role("button", name="Save the note").click()
+    own = page.get_by_role("region", name="Ask your own question")
+    ask = own.get_by_role("button", name="Ask both: ")
+    expect(ask).to_have_text("Ask both: “How early must we order a stand from Copperleaf?”")
+    expect(page.locator("dialog")).to_have_count(0)
+
+    # A text of the visitor's own has no question of ours, typed or out of a PDF that took the place of a sample.
+    notes = own.get_by_role("list", name="Your notes").get_by_role("listitem")
+    open_note_form(page)
+    field.fill("Typed by hand.")
+    panel.get_by_role("button", name="Save the note").click()
+    expect(notes).to_have_count(2)
+    expect(page.locator("dialog")).to_have_count(0)
+    open_note_form(page)
+    panel.get_by_role("button", name="A price offer to a customer").click()
+    expect(panel).to_contain_text("It is in the box")
+    panel.get_by_label("Start from a PDF").set_input_files(pdf_file(pdf_of(drawn("The stand-up moves."))))
+    expect(field).to_have_value("The stand-up moves.")
+    panel.get_by_role("button", name="Save the note").click()
+    expect(notes).to_have_count(3)
+    expect(ask).to_have_count(1)
+
+
+def test_a_sample_is_saved_and_its_question_asked_by_keyboard(page: Page, models: FakeModels) -> None:
+    may_answer = threading.Event()
+
+    def answer_when_told(body: dict[str, Any]) -> str:
+        assert may_answer.wait(ANSWER_MILLISECONDS / 1000)
+        return answer_from_the_note(body)
+
+    models.chat = answer_when_told
+    question = "Which discount does Larkspur Clinics get, and what does it depend on?"
+    tab_to(page, page.get_by_role("button", name="Add a note of your own"))
+    page.keyboard.press("Enter")
+    panel = page.get_by_role("dialog", name="Add a note of your own")
+    sample = panel.get_by_role("button", name="A price offer to a customer")
+    tab_to(page, sample)
+    page.keyboard.press("Enter")
+    expect(panel).to_contain_text("It is in the box, for sales and finance.")
+    expect(sample).to_be_focused()
+    tab_to(page, panel.get_by_role("button", name="Save the note"))
+    page.keyboard.press("Enter")
+    expect(page.locator("dialog")).to_have_count(0)
+
+    ask = page.get_by_role("button", name=f"Ask both: “{question}”")
+    tab_to(page, ask)
+    page.keyboard.press("Enter")
+    # One question at a time.
+    expect(ask).to_have_attribute("aria-disabled", "true")
+    may_answer.set()
+    asked = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name=question))
+    replies = asked.get_by_role("article").locator(".reply")
+    expect(replies.first).to_contain_text("In the Tulip room", timeout=ANSWER_MILLISECONDS)
+    expect(replies.first).to_contain_text("Added by you: My note: Price offer for Larkspur Clinics")
+    expect(replies.last).to_have_text("I couldn't find that in what you can read.", timeout=ANSWER_MILLISECONDS)
+    expect(ask).to_have_attribute("aria-disabled", "false")
+    expect(ask).to_be_focused()
     assert accessibility_problems(page) == []
 
 

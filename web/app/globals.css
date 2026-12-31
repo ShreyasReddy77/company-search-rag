@@ -800,7 +800,7 @@ dialog:has(.panel:focus-visible) {
 }
 
 /* What the keyboard goes back to stops under the header. */
-.note-form :is(textarea, input) {
+.note-form :is(textarea, input, .link) {
   scroll-margin-top: 8rem;
 }
 
@@ -821,6 +821,33 @@ dialog:has(.panel:focus-visible) {
 
 [type="file"][aria-disabled="true"] {
   color: var(--foam-soft);
+}
+
+.samples {
+  list-style: none;
+  padding: 0;
+}
+
+.from-pdf .note-notice {
+  margin-bottom: 14px;
+}
+
+.samples li {
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+}
+
+/* A long name goes on in the next line on a phone. */
+.samples button {
+  text-align: start;
+  white-space: normal;
+}
+
+:is(.samples, .sources) button[aria-disabled="true"] {
+  color: var(--foam-soft);
+  cursor: default;
+  text-decoration: none;
 }
 
 .note-notice {

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError, type CastMember, type MemberRole } from "../app/api";
 import { type Opened, whenOpened } from "../app/columns";
 import type { Pair } from "../app/conversations";
-import type { Reading } from "../app/from-pdf";
+import { loadSample, type Reading } from "../app/from-pdf";
 import { type Note, NoteForm, NoteList } from "../app/own-note";
 import { PdfError } from "../app/pdf";
 import { press } from "./press";
@@ -34,6 +34,7 @@ const form = ({
       onReaders={() => {}}
       onSave={() => {}}
       onPdf={() => {}}
+      onSample={() => {}}
     />,
   ).replaceAll("&#x27;", "'");
 /** The words on the button that saves, whether it is off, and the line beside it. */
@@ -47,17 +48,20 @@ function uploadOf(html: string) {
   return [off === "true" ? "off" : "on", html.match(/role="(?:status|alert)">([^<]+)<\/p>/)?.[1] ?? ""];
 }
 
-const noteFor = (readers: MemberRole[], title = "My note: Tulip"): Note => ({
+const noteFor = (readers: MemberRole[], title = "My note: Tulip", question?: string): Note => ({
   cited: { name: "", document_id: title, title, source: "note" },
   readers,
+  question,
 });
 const did: string[] = [];
-const list = (notes: Note[], { pair = PAIR, opened = OPENED } = {}) => (
+const list = (notes: Note[], { pair = PAIR, opened = OPENED, isAsking = false } = {}) => (
   <NoteList
     cast={CAST}
     pair={pair}
     opened={opened}
     notes={notes}
+    isAsking={isAsking}
+    onAsk={(question) => did.push(`asked: ${question}`)}
     onOpen={(role, cited) => did.push(`${cited.title} as ${role}`)}
   />
 );
@@ -98,6 +102,39 @@ test("while a PDF is read or a note is saved, nothing can be picked, changed or 
   const read = form({ reading: { message: "Only the first 20 pages were read." } });
   assert.deepEqual(uploadOf(read), ["on", "Only the first 20 pages were read."]);
   assert.match(form({ reading: new PdfError("This file is not a PDF.") }), /role="alert">This file is not a PDF\.<\/p>/);
+});
+
+test("each of our three samples can be picked by its name and downloaded, but not picked while a PDF is read", () => {
+  const samplesOf = (html: string) =>
+    [
+      ...html.matchAll(
+        /<li><button type="button"[^>]*aria-disabled="(\w+)"[^>]*>(.*?)<\/button><a [^>]*href="(.*?)" download="" aria-label="(.*?)">Download<\/a>/g,
+      ),
+    ].map(([, off, name, href, label]) => [off === "true" ? "off" : "on", name, href, label]);
+  assert.deepEqual(samplesOf(form()), [
+    ["on", "A pay rise letter", "/samples/pay-rise-letter.pdf", "Download: A pay rise letter"],
+    ["on", "A price offer to a customer", "/samples/price-offer.pdf", "Download: A price offer to a customer"],
+    [
+      "on",
+      "A supplier’s page with a hidden order",
+      "/samples/supplier-page.pdf",
+      "Download: A supplier’s page with a hidden order",
+    ],
+  ]);
+  assert.deepEqual(samplesOf(form({ reading: "waiting" })).map(([off]) => off), ["off", "off", "off"]);
+});
+
+test("a sample that does not come says so", async () => {
+  const replies: (() => Promise<Response>)[] = [
+    async () => new Response("Not found", { status: 404 }),
+    async () => {
+      throw new TypeError("Failed to fetch");
+    },
+  ];
+  for (const reply of replies) {
+    globalThis.fetch = reply;
+    await assert.rejects(loadSample("/samples/pay-rise-letter.pdf"), new PdfError("The sample could not be loaded. Please try again."));
+  }
 });
 
 test("every cast member can be ticked, by name and job title", () => {
@@ -186,4 +223,26 @@ test("each note names its readers and opens as one who is in a column, or else a
   ]);
   for (const { cited } of notes) assert.ok(press(list(notes), `Added by you: ${cited.title}`));
   assert.deepEqual(did, ["My note: One as engineer", "My note: Two as sales", "My note: Three as engineer"]);
+});
+
+test("the question of a sample is asked with one press, as long as one of the two employees may read the note", () => {
+  const question = "How much will Maren Oakes earn from February?";
+  const words = `Ask both: “${question}”`;
+  const notes = [noteFor(["finance"], "My note: Pay rise", question), noteFor(["finance"])];
+  assert.deepEqual(read(notes).slice(0, -1), [
+    "Added by you: My note: Pay rise",
+    "For Laura Bennett.",
+    words,
+    "Added by you: My note: Tulip",
+    "For Laura Bennett.",
+  ]);
+  did.length = 0;
+  assert.ok(press(list(notes), words));
+  assert.deepEqual(did, [`asked: ${question}`]);
+  assert.match(renderToStaticMarkup(list(notes)), /aria-disabled="false">Ask both: /);
+  assert.match(renderToStaticMarkup(list(notes, { isAsking: true })), /aria-disabled="true">Ask both: /);
+
+  assert.ok(!read(notes, { pair: ["sales", "engineer"] }).includes(words));
+  const takenAway: Opened = { ...OPENED, access: { finance: { takenAway: ["My note: Pay rise"], press: "none" } } };
+  assert.ok(!read(notes, { opened: takenAway }).includes(words));
 });

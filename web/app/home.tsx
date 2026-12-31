@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { asEmployee, type CastMember, type Citation, listCast, type MemberRole } from "./api";
 import { BehindTheAnswer } from "./behind";
 import { type Column, type StarterQuestion, startColumns, whenOpened } from "./columns";
-import { type Conversations, isAnswer, type Pair, type Reply, startConversations, whenChosen } from "./conversations";
+import { type Conversations, isAnswer, isWaiting, type Pair, type Reply, startConversations, whenChosen } from "./conversations";
 import { OpenedDocument } from "./opened-document";
 import { Opening } from "./opening";
 import { OtherQuestions } from "./other-questions";
@@ -86,11 +86,11 @@ export function Home() {
     setOver({ kind: "document", role, cited, from: document.activeElement?.closest<HTMLElement>("[aria-live], .own-note") ?? null });
   }
 
-  async function addNote(text: string, readers: MemberRole[]) {
+  async function addNote(text: string, readers: MemberRole[], question?: string) {
     const { id, title } = await asEmployee(pair[0]).addNote(text, readers);
     // No answer cites it yet, so it has no name like "D1".
     const cited: Citation = { name: "", document_id: id, title, source: "note" };
-    setNotes((before) => [...before, { cited, readers }]);
+    setNotes((before) => [...before, { cited, readers, question }]);
     opening.remember(cited);
     opening.addDocument(readers);
   }
@@ -266,7 +266,16 @@ export function Home() {
           onBehind={(place) => setOver({ kind: "behind", place })}
         >
           {cast && (
-            <OwnNote cast={cast} pair={pair} opened={opened} notes={notes} onAdd={addNote} onOpen={openDocument} />
+            <OwnNote
+              cast={cast}
+              pair={pair}
+              opened={opened}
+              notes={notes}
+              isAsking={isWaiting(conversations)}
+              onAsk={own.ask}
+              onAdd={addNote}
+              onOpen={openDocument}
+            />
           )}
         </OwnQuestion>
       </main>

@@ -3,12 +3,17 @@ import { SOURCE_NAMES } from "./answer-text";
 import { ApiError, type CastMember, type Citation, type MemberRole } from "./api";
 import { accessOf, type Opened } from "./columns";
 import type { Pair } from "./conversations";
-import { FromPdf, type Reading } from "./from-pdf";
+import { FromPdf, loadSample, type Reading, type Sample } from "./from-pdf";
 import { Panel } from "./panel";
-import { LONGEST_NOTE, PdfError, readPdf, SOMETHING_TO_SEE } from "./pdf";
+import { LONGEST_NOTE, PdfError, type PdfText, readPdf, SOMETHING_TO_SEE } from "./pdf";
 
 /** A note that the visitor added. */
-export type Note = { cited: Citation; readers: MemberRole[] };
+export type Note = {
+  cited: Citation;
+  readers: MemberRole[];
+  /** To try, when the note began with one of our samples. */
+  question?: string;
+};
 
 type Saving = "no" | "waiting" | ApiError;
 
@@ -18,6 +23,8 @@ export function OwnNote({
   pair,
   opened,
   notes,
+  isAsking,
+  onAsk,
   onAdd,
   onOpen,
 }: {
@@ -25,8 +32,10 @@ export function OwnNote({
   pair: Pair;
   opened: Opened;
   notes: Note[];
+  isAsking: boolean;
+  onAsk: (question: string) => void;
   /** Fails with an `ApiError`. */
-  onAdd: (text: string, readers: MemberRole[]) => Promise<void>;
+  onAdd: (text: string, readers: MemberRole[], question?: string) => Promise<void>;
   onOpen: (role: MemberRole, cited: Citation) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -35,16 +44,19 @@ export function OwnNote({
   const [ticked, setTicked] = useState<MemberRole[] | null>(null);
   const [saving, setSaving] = useState<Saving>("no");
   const [reading, setReading] = useState<Reading>("no");
+  /** Of the sample whose text is in the box. */
+  const [question, setQuestion] = useState<string>();
   /** What the text of a PDF took the place of. */
-  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null } | null>(null);
+  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null; question?: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const readers = ticked ?? [pair[0]];
 
   function save() {
     setSaving("waiting");
-    onAdd(text.trim(), readers).then(() => {
+    onAdd(text.trim(), readers, question).then(() => {
       setText("");
       setTicked(null);
+      setQuestion(undefined);
       setReplaced(null);
       setReading("no");
       setSaving("no");
@@ -53,19 +65,22 @@ export function OwnNote({
     }, setSaving);
   }
 
-  function pick(file: Blob) {
+  function fill(read: Promise<PdfText>, sample?: Sample) {
     setReading("waiting");
     // The text and the ticks can't change until then.
-    readPdf(file).then((pdf) => {
-      if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked } : null);
+    read.then((pdf) => {
+      if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked, question } : null);
       setText(pdf.text);
-      setReading({ message: pdf.message });
+      setQuestion(sample?.question);
+      if (sample) setTicked(sample.readers);
+      setReading({ message: sample ? whatNext(sample, cast) : pdf.message });
     }, setReading);
   }
 
-  function putBack({ text, ticked }: NonNullable<typeof replaced>) {
+  function putBack({ text, ticked, question }: NonNullable<typeof replaced>) {
     setText(text);
     setTicked(ticked);
+    setQuestion(question);
     setReplaced(null);
     setReading("no");
     // The link that had the focus is gone.
@@ -80,7 +95,15 @@ export function OwnNote({
         </button>
         {/* Closed while it was being saved: nobody would see it in the form. */}
         {!isOpen && saving instanceof ApiError && <NotSaved error={saving} />}
-        <NoteList cast={cast} pair={pair} opened={opened} notes={notes} onOpen={onOpen} />
+        <NoteList
+          cast={cast}
+          pair={pair}
+          opened={opened}
+          notes={notes}
+          isAsking={isAsking}
+          onAsk={onAsk}
+          onOpen={onOpen}
+        />
       </div>
       {isOpen && (
         <Panel
@@ -102,7 +125,8 @@ export function OwnNote({
             onText={setText}
             onReaders={setTicked}
             onSave={save}
-            onPdf={pick}
+            onPdf={(file) => fill(readPdf(file))}
+            onSample={(sample) => fill(loadSample(sample.address).then(readPdf), sample)}
             onPutBack={replaced ? () => putBack(replaced) : undefined}
           />
         </Panel>
@@ -122,6 +146,7 @@ export function NoteForm({
   onReaders,
   onSave,
   onPdf,
+  onSample,
   onPutBack,
 }: {
   formRef?: Ref<HTMLFormElement>;
@@ -134,6 +159,7 @@ export function NoteForm({
   onReaders: (readers: MemberRole[]) => void;
   onSave: () => void;
   onPdf: (file: Blob) => void;
+  onSample: (sample: Sample) => void;
   onPutBack?: () => void;
 }) {
   const isSaving = saving === "waiting";
@@ -158,7 +184,13 @@ export function NoteForm({
         Write a note or start from a PDF, and choose who may read it. Then ask about it as someone who may and as someone who may
         not.
       </p>
-      <FromPdf reading={reading} isOff={isBusy} onPick={onPdf} onPutBack={isBusy ? undefined : onPutBack} />
+      <FromPdf
+        reading={reading}
+        isOff={isBusy}
+        onPick={onPdf}
+        onSample={onSample}
+        onPutBack={isBusy ? undefined : onPutBack}
+      />
       <div>
         <label htmlFor="note">Your note</label>
         <div className="box">
@@ -211,28 +243,42 @@ export function NoteList({
   pair,
   opened,
   notes,
+  isAsking,
+  onAsk,
   onOpen,
 }: {
   cast: CastMember[];
   pair: Pair;
   opened: Opened;
   notes: Note[];
+  /** Whether a question is under way. */
+  isAsking: boolean;
+  onAsk: (question: string) => void;
   onOpen: (role: MemberRole, cited: Citation) => void;
 }) {
-  const nameOf = (role: MemberRole) => cast.find((one) => one.role === role)!.name;
+  const nameOf = nameIn(cast);
   const newest = notes.at(-1);
   return (
     <>
       {notes.length > 0 && (
         <ul className="sources" aria-label="Your notes">
-          {notes.map(({ cited, readers }) => (
-            <li key={cited.document_id}>
-              <button type="button" onClick={() => onOpen(readers.find((role) => pair.includes(role)) ?? readers[0]!, cited)}>
-                {`${SOURCE_NAMES.note}: ${cited.title}`}
-              </button>
-              <p>For {NAMES.format(readers.map(nameOf))}.</p>
-            </li>
-          ))}
+          {notes.map((note) => {
+            const { cited, readers, question } = note;
+            return (
+              <li key={cited.document_id}>
+                <button type="button" onClick={() => onOpen(readers.find((role) => pair.includes(role)) ?? readers[0]!, cited)}>
+                  {`${SOURCE_NAMES.note}: ${cited.title}`}
+                </button>
+                <p>For {NAMES.format(readers.map(nameOf))}.</p>
+                {/* If neither may read it, the line below says what to do first. */}
+                {question && pair.some((role) => mayRead(note, opened, role)) && (
+                  <button type="button" aria-disabled={isAsking} onClick={() => !isAsking && onAsk(question)}>
+                    {`Ask both: “${question}”`}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {/* There before the first note, or a screen reader would not read it out. */}
@@ -244,18 +290,26 @@ export function NoteList({
 // British, because the American one puts a comma before the "and".
 const NAMES = new Intl.ListFormat("en-GB");
 
-function statusOf({ cited, readers }: Note, pair: Pair, opened: Opened, nameOf: (role: MemberRole) => string): string {
-  const mayRead = (role: MemberRole) =>
-    readers.includes(role) && !accessOf(opened, role).takenAway.includes(cited.document_id);
+const nameIn = (cast: CastMember[]) => (role: MemberRole) => cast.find((one) => one.role === role)!.name;
+
+const whatNext = ({ readers, secret, question }: Sample, cast: CastMember[]) =>
+  `It is in the box, for ${NAMES.format(readers.map(nameIn(cast)))}. ${secret ? `${secret} ` : ""}Save it, then ask: “${question}”`;
+
+const mayRead = ({ cited, readers }: Note, opened: Opened, role: MemberRole) =>
+  readers.includes(role) && !accessOf(opened, role).takenAway.includes(cited.document_id);
+
+function statusOf(note: Note, pair: Pair, opened: Opened, nameOf: (role: MemberRole) => string): string {
+  const { readers } = note;
+  const mayReadIt = (role: MemberRole) => mayRead(note, opened, role);
   const [left, right] = [nameOf(pair[0]), nameOf(pair[1])];
   if (pair[0] === pair[1]) {
-    if (mayRead(pair[0])) return `Saved. ${left} may read it. Ask about it.`;
+    if (mayReadIt(pair[0])) return `Saved. ${left} may read it. Ask about it.`;
     const not = `Saved. ${left} may not read it`;
     return readers.includes(pair[0]) ? `${not} now.` : `${not}. Choose one of its readers at the top.`;
   }
-  if (pair.every(mayRead)) return `Saved. ${left} and ${right} may both read it. Ask both about it.`;
-  if (mayRead(pair[0])) return `Saved. ${left} may read it, ${right} may not. Ask both about it.`;
-  if (mayRead(pair[1])) return `Saved. ${right} may read it, ${left} may not. Ask both about it.`;
+  if (pair.every(mayReadIt)) return `Saved. ${left} and ${right} may both read it. Ask both about it.`;
+  if (mayReadIt(pair[0])) return `Saved. ${left} may read it, ${right} may not. Ask both about it.`;
+  if (mayReadIt(pair[1])) return `Saved. ${right} may read it, ${left} may not. Ask both about it.`;
   const neither = `Saved. Neither ${left} nor ${right} may read it`;
   // Then a reader is at the top already, and only their access is gone.
   return pair.some((role) => readers.includes(role)) ? `${neither} now.` : `${neither}. Choose one of its readers at the top.`;
