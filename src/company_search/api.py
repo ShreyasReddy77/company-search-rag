@@ -89,7 +89,7 @@ StarterQuestionId = DocumentId
 CONVERSATION_ID = r"^[0-9a-f]{32}$"
 # Postgres can't keep a NUL.
 NO_NUL = r"^[^\x00]*$"
-# And more than spaces, control characters and what no font shows, such as a zero-width space. As in own-note.tsx.
+# And more than spaces, control characters and what no font shows, such as a zero-width space. As in pdf.ts.
 SOMETHING_TO_SEE = r"^[^\x00]*[^\s\p{Cc}\p{DI}][^\x00]*$"
 
 

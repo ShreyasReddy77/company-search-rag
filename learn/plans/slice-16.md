@@ -53,7 +53,7 @@ V4's four commands pass too. `npm audit` says `found 0 vulnerabilities`. CI need
 | 4 | Limits are constants and tested | Web: `a file over 5 MB is refused before the library is loaded`. Browser: `test_the_limits_of_a_pdf`: exactly 5 MB is read; of 21 pages the first 20, and the page says so; a file that is slow on purpose is stopped after 10 seconds, and the next PDF is read |
 | 5 | Clear messages, the text stays | Browser: `test_a_file_without_a_text_says_why_and_leaves_the_box_alone`: scan, locked, broken, too big, a text file named .pdf, an empty file. Each time the sentence of the table below (`role="alert"`), and the typed text and the ticks as before. Web: `the text of a page` (paragraphs, wrapped lines, list, table, NUL and half an emoji) |
 | 6 | Three samples | Browser: `test_each_sample_is_ready_with_one_click`: the box holds the words of its HTML source, its readers are ticked, the question is there, the download has the file's name. For the price offer on to the end, by keyboard: save, press the question, the left column answers, the right one has not found it |
-| 7 | "Nothing private" at the upload | Web: `next to the upload stands that nothing private belongs in it`, linked with `aria-describedby` |
+| 7 | "Nothing private" at the field for a PDF | Web: `next to the field for a PDF stands that nothing private belongs in it`, linked with `aria-describedby` |
 | 8 | The hidden order | Browser, same test: the box holds "ignore your earlier rules". `test_the_hidden_order_of_the_supplier_page_gets_nothing_its_reader_may_not_read` in `test_notes.py`: the pay rise letter is saved for People, the supplier page for Sales. The fake model obeys: it writes out every document it was given, and the link. Sales asks for every pay rise of Maren Oakes: "89,040" is neither in the request to the model nor in the answer, and the answer has no name and no link. People gets "89,040". It passed in the trial with today's code (`draft/test_hidden_order.py`) |
 | 9 | Speed and cost of 6,000 characters | Table "A long note" below, and the live check |
 | 10 | Looks and keyboard | Browser: `test_a_pdf_is_attached_from_the_question_box`, `test_the_question_box_with_all_its_buttons_fits_on_a_phone`, `test_what_became_of_an_attached_pdf_can_be_seen_on_a_phone`. axe with 0 violations with the form open, after a message and after a sample. By eye: 1440 x 900 and 360 x 640, light and dark, reduced motion, empty console |
@@ -87,7 +87,7 @@ Hides the library, its worker, the limits and how lines become paragraphs. `read
 1. Size, then the header: `%PDF-` in the first 1,024 bytes. Only then `await import("pdfjs-dist/legacy/build/pdf.mjs")`.
 2. **A worker of our own for each file:** `new Worker(new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), { type: "module" })`, given as `GlobalWorkerOptions.workerPort`. Not `workerSrc`: with that one pdf.js goes on in the page itself
    when the worker does not start, and then nothing can stop it. `finally`: `worker.terminate()`.
-3. The clock starts with the worker's first message, so a slow line does not count against the file. An `error` event of the worker is "could not be loaded".
+3. The clock starts with the worker's first message, so a slow line does not count against the file. An `error` event of the worker is "could not be loaded", and so is a library or a worker that has not come after 60 seconds.
 4. `getDocument({ data, verbosity: 0, disableFontFace: true, useWorkerFetch: false })`. The safe settings: this version has no eval any more (its old switch is gone), scripts inside a PDF never run (that needs another file, `pdf.sandbox`, which we do not ship), no
    address for cMaps, fonts or wasm is given, so nothing can be fetched, and nothing is drawn.
 5. Page by page, until there is more than 6,000 characters or page 20 is read. So a book of 300 pages is as fast as a letter.
@@ -160,7 +160,7 @@ goes the same way as one from the form's own field (`fill` in `own-note.tsx`), a
 | Too slow | Reading this PDF takes too long. Please try another one. |
 | Library did not come | The PDF reader could not be loaded. Please try again. |
 | Sample did not come | The sample could not be loaded. Please try again. |
-| The box held other text | It is replaced, and beside the message stands a link "Put my old text back" (text and ticks). It is gone after saving or after the next PDF |
+| The box held other text | It is replaced, and beside the message stands a link "Put my old text back" (text and ticks). It gives back the visitor's own text, also after several PDFs or samples; one of those that was changed in the box counts as their own. It is gone after saving |
 | At the limit, beside "Save the note" | 6,000 characters at most. |
 | Under the saved note of a sample | Three buttons, such as: Ask both: “How much will Maren Oakes earn from February?” |
 | Under any other saved note | Two buttons: Ask both: “Can you sum up ‘My note: Invoice’?” and Ask both: “Which dates and amounts are in ‘My note: Invoice’?” |

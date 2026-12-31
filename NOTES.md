@@ -1283,4 +1283,6 @@ docker exec company-search-db psql -U postgres -c "DROP DATABASE trial16_step3c"
   reranker (`step3b/after-another.txt`). So they stand alone now.
 - **Chrome prints white text grey** unless the page says `print-color-adjust: exact`: the "hidden" order of the supplier's page was readable in the first try.
 
+**Known limit:** Chinese in a font that is not in the file, Arabic and Hindi come out incomplete or in the wrong order, and the page does not say so.
+
 **Not checked:** the page on Vercel; what the real answer model does with the hidden order, and how long it takes with a note of 6,000 characters; PDFs from Word or a real scanner; a real phone, a real Safari and a real screen reader.
