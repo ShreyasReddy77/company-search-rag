@@ -31,7 +31,7 @@ from conftest import (
 from fastapi import FastAPI
 from psycopg import sql
 
-from company_search import access, api, check_live_site, llm, search
+from company_search import api, check_live_site, llm, search
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
 from company_search.passages import fill_passages
 
@@ -542,7 +542,7 @@ def test_a_reply_made_while_the_note_is_taken_away_ends_too(
     ends_of_replies(owner)
     # One copy, so that the search waits for this one.
     monkeypatch.setattr(llm, "QUESTION_COPIES", 1)
-    # After the conversation was read, before the search looks for a note.
+    # After the conversation was read, before the search reads the note.
     models.before_reply = for_the_first(
         llm.EMBEDDING_MODEL, lambda: visitor.request("DELETE", f"/documents/{note}/access", "sales")
     )
@@ -552,44 +552,6 @@ def test_a_reply_made_while_the_note_is_taken_away_ends_too(
     assert ends_of_replies(owner) == [
         (model, end) for model in (llm.EMBEDDING_MODEL, llm.RERANK_MODEL, ANSWERING_MODEL)
     ]
-
-
-@pytest.mark.usefixtures("site", "locks")
-@pytest.mark.parametrize("path", ["/documents/{}/access", "/documents/{}"])
-@pytest.mark.parametrize("read_by", ["the conversation", "the search"])
-def test_a_reply_ends_when_the_note_goes_between_reading_it_and_looking_for_notes(
-    visitor: Browser,
-    models: FakeModels,
-    fake_time: FakeTime,
-    owner: psycopg.Connection,
-    monkeypatch: pytest.MonkeyPatch,
-    read_by: str,
-    path: str,
-) -> None:
-    models.chat = citing_the_note
-    end = fake_time.now + timedelta(hours=24)
-    note = added(visitor, "sales")
-    question, conversation_id = ASKED, None
-    if read_by == "the conversation":
-        question, conversation_id = "Say that again.", visitor.ask(ASKED, employee="sales").json()["conversation_id"]
-        ends_of_replies(owner)
-    # Or the search reads the note once more, and it is gone by then.
-    monkeypatch.setattr(search, "WHOLE_DOCUMENTS", 0)
-    removals: list[int] = []
-    look = access.reads_a_note
-
-    def look_after_the_removal(employee: access.SignedInEmployee) -> bool:
-        if not removals:
-            removals.append(visitor.request("DELETE", path.format(note), "sales").status_code)
-        return look(employee)
-
-    monkeypatch.setattr(access, "reads_a_note", look_after_the_removal)
-    assert visitor.ask(question, conversation_id, "sales").json()["outcome"] == "not_found"
-    assert removals == [204]
-    documents, asked = blocks_sent(models.asked_of(ANSWERING_MODEL)[-1])
-    assert "zebra" in (asked if read_by == "the conversation" else documents)
-    ends = dict(ends_of_replies(owner))
-    assert (ends[llm.RERANK_MODEL], ends[ANSWERING_MODEL]) == (end, end)
 
 
 def tables_with(owner: psycopg.Connection, word: str) -> set[str]:

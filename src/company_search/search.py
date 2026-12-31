@@ -57,10 +57,6 @@ def search(employee: access.SignedInEmployee, gateway: Gateway, question: str) -
         by_meaning = vector_search(employee, question_vector)
     with employee.transaction(gateway.seconds_left()):
         passages = _read(employee, _merge_by_rank(by_words, by_meaning)[:RERANKED])
-        reads_a_note = access.reads_a_note(employee)
-    if reads_a_note:
-        # Not only when this search finds the note: a follow-up can carry what an earlier answer said of it.
-        gateway.end_replies(employee.visitor.expires_at)
     if not passages:
         return []
     texts = [f"{passage.title}\n\n{passage.content}" for passage in passages]

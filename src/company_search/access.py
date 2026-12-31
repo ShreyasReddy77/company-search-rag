@@ -120,15 +120,6 @@ def taken_away(employee: SignedInEmployee) -> list[str]:
     return [document_id for (document_id,) in rows]
 
 
-def reads_a_note(employee: SignedInEmployee) -> bool:
-    """Whether this employee may read any note of this visitor now, so that what a model is sent for them can hold text of it."""
-    [(reads,)] = employee.connection.execute(
-        f"SELECT EXISTS (SELECT 1 FROM documents WHERE visitor_id = %(visitor_id)s AND {MAY_READ})",
-        employee.may_read_values,
-    ).fetchall()
-    return bool(reads)
-
-
 def _take_away(employee: SignedInEmployee, document_id: str, from_employee_id: str | None) -> bool:
     # Every visitor's ended sandboxes: this is the only place the table grows, so no scheduled job is needed.
     employee.connection.execute("DELETE FROM sandbox_changes WHERE expires_at < now() - %s", (CLEAN_UP_DELAY,))
