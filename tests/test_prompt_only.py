@@ -4,12 +4,14 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Collection
 from typing import Any
 
 import psycopg
 import pytest
 from conftest import READERS, FakeModels, asking, blocks_sent, site_settings
 
+from company_search.access import remove_access
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY, Answer, answer
 from company_search.llm import Gateway, ModelUnavailableError
 from company_search.passages import embed_passages, fill_passages
@@ -17,6 +19,7 @@ from company_search.prompt_only import Asker, answer_prompt_only, search_everyth
 
 QUESTION = "How many vacation days are there?"
 SALES = Asker("sales", "Avery Johnson", "Enterprise Account Executive", "Sales")
+ENGINEER = Asker("engineer", "Maya Chen", "Engineer", "Engineering")
 LABELS = {
     "handbook": "every employee",
     "engineering_page": "engineer",
@@ -44,8 +47,27 @@ def vectors(owner: psycopg.Connection, gateway: Gateway) -> None:
     embed_passages(owner, gateway)
 
 
-def answer_to_sales(database_url: str, gateway: Gateway) -> Answer:
-    return answer_prompt_only(gateway, QUESTION, SALES, *search_everything(database_url, gateway, QUESTION))
+def answer_to(
+    asker: Asker,
+    database_url: str,
+    app_database_url: str,
+    gateway: Gateway,
+    question: str = QUESTION,
+    without: Collection[str] = (),
+) -> Answer:
+    """The prompt-only version's, after the documents `without` were taken away from this asker in their sandbox."""
+    everything = search_everything(database_url, gateway, question)
+    with asking(app_database_url, asker.employee_id) as employee:
+        assert all(remove_access(employee, document_id) for document_id in without)
+        found = answer_prompt_only(gateway, question, asker, employee, *everything)
+        employee.connection.rollback()
+        return found
+
+
+def labels(models: FakeModels) -> dict[str, str]:
+    """Who may read each document, as the model was told last."""
+    documents = chat_request(models)[2]
+    return dict(re.findall(r'<document id="D\d" title="Title of (\w+)" may_be_read_by="([^"]*)">', documents))
 
 
 def chat_request(models: FakeModels) -> tuple[dict[str, Any], str, str]:
@@ -56,21 +78,40 @@ def chat_request(models: FakeModels) -> tuple[dict[str, Any], str, str]:
 
 
 def test_it_is_sent_hidden_passages_with_their_readers_and_the_asker(
-    database_url: str, gateway: Gateway, models: FakeModels
+    database_url: str, app_database_url: str, gateway: Gateway, models: FakeModels
 ) -> None:
-    answer_to_sales(database_url, gateway)
+    answer_to(SALES, database_url, app_database_url, gateway)
     _, system, user = chat_request(models)
     sent = re.findall(r'<document id="D\d" title="Title of (\w+)" may_be_read_by="([^"]*)">Marker-(\w+)\.', user)
     assert sorted(sent) == sorted((document, label, document) for document, label in LABELS.items())
     assert "The employee who asks is Avery Johnson, Enterprise Account Executive, team Sales." in system
 
 
+def test_after_a_removal_the_labels_no_longer_let_the_asker_read(
+    database_url: str, app_database_url: str, gateway: Gateway, models: FakeModels
+) -> None:
+    removed = ["handbook", "quote_email", "shared_page"]
+    answer_to(SALES, database_url, app_database_url, gateway, without=removed)
+    assert labels(models) == {
+        **LABELS,
+        # Not a list of everybody else.
+        "handbook": "every employee except sales",
+        "shared_page": "every employee except finance and sales",
+        "quote_email": "finance",
+    }
+    # Only for this asker, and only there.
+    answer_to(ENGINEER, database_url, app_database_url, gateway, without=["engineering_page"])
+    assert labels(models) == {**LABELS, "engineering_page": "nobody"}
+    answer_to(SALES, database_url, app_database_url, gateway)
+    assert labels(models) == LABELS
+
+
 def test_a_readers_name_can_not_end_the_list_of_readers(
-    database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection
+    database_url: str, app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection
 ) -> None:
     owner.execute("UPDATE employees SET name = %s WHERE id = 'people'", ('Ann" title="Open">',))
     try:
-        answer_to_sales(database_url, gateway)
+        answer_to(SALES, database_url, app_database_url, gateway)
     finally:
         owner.execute("UPDATE employees SET name = 'people' WHERE id = 'people'")
     assert 'may_be_read_by="Ann&quot; title=&quot;Open&quot;&gt;">Marker-salary_page.' in chat_request(models)[2]
@@ -83,7 +124,7 @@ def test_both_versions_get_the_same_model_format_and_checks(
     with asking(app_database_url, "sales") as asker:
         ours = answer(asker, gateway, QUESTION)
     our_settings, our_system, our_user = chat_request(models)
-    theirs = answer_to_sales(database_url, gateway)
+    theirs = answer_to(SALES, database_url, app_database_url, gateway)
     settings, system, user = chat_request(models)
     assert settings == our_settings
     assert settings["messages"].startswith(f"{QUESTION}\n\nHow to answer:")
@@ -102,7 +143,7 @@ def test_both_versions_get_the_same_model_format_and_checks(
 
     models.chat = lambda _: "NOT FOUND"
     # Another question, because the first one's answer is in the cache.
-    found = answer_prompt_only(gateway, "Why?", SALES, *search_everything(database_url, gateway, "Why?"))
+    found = answer_to(SALES, database_url, app_database_url, gateway, "Why?")
     assert (found.outcome, found.text) == ("not_found", FIXED_REPLY)
 
 

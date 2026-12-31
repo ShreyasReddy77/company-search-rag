@@ -226,7 +226,7 @@ def _answer_missing(
                             given = answer(employee, one_answer, question.question)
                             time = one_answer.time()
                         else:
-                            given = answer_prompt_only(one_answer, question.question, asker, *everything)
+                            given = answer_prompt_only(one_answer, question.question, asker, employee, *everything)
                             time = _both(search_time, one_answer.time())
                         answered = _answered(asked, given, time, employee)
                         if fresh:

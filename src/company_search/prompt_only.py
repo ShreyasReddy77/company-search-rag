@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import psycopg
 
-from company_search.access import asking_as
+from company_search.access import SignedInEmployee, asking_as, taken_away
 from company_search.answer import Answer, write_answer
 from company_search.llm import Gateway
 from company_search.search import Passage, search
@@ -28,8 +28,29 @@ class Asker:
     team: str
 
 
-def search_everything(database_url: str, gateway: Gateway, question: str) -> tuple[list[Passage], dict[str, str]]:
-    """The best passages of all documents, and who may read each document. The same for every asker."""
+@dataclass(frozen=True)
+class Readers:
+    """Who may read one document and who may not, before anything is taken away, by name."""
+
+    names_by_id: dict[str, str]
+    others: list[str]
+
+    def label(self, removed_employee_id: str | None) -> str:
+        """Exact names, so that the model only has to look for one."""
+        names = dict(self.names_by_id)
+        removed = [names.pop(removed_employee_id)] if removed_employee_id else []
+        if not names:
+            return "nobody"
+        if len(self.others) > 1:
+            return ", ".join(names.values())
+        # A document for the whole company is not for the contractor. After a removal it still gets no list of everybody else.
+        exceptions = self.others + removed
+        return f"every employee except {' and '.join(exceptions)}" if exceptions else "every employee"
+
+
+def search_everything(database_url: str, gateway: Gateway, question: str) -> tuple[list[Passage], dict[str, Readers]]:
+    """The best passages of all documents, and who may read each document. The same for every asker,
+    so without what was taken away from one."""
     reads_everything = f"reads-everything-{uuid4().hex}"
     # Always rolled back, so nobody else ever sees this employee. There is no way to switch the access rule off instead.
     with psycopg.connect(database_url) as connection, connection.transaction(force_rollback=True):
@@ -48,24 +69,30 @@ def search_everything(database_url: str, gateway: Gateway, question: str) -> tup
 
 
 def answer_prompt_only(
-    gateway: Gateway, question: str, asker: Asker, passages: list[Passage], readers: dict[str, str]
+    gateway: Gateway,
+    question: str,
+    asker: Asker,
+    employee: SignedInEmployee,
+    passages: list[Passage],
+    readers: dict[str, Readers],
 ) -> Answer:
+    """`employee`: the same asker in their sandbox, because the labels leave out what was taken away from them there."""
     rules = ACCESS_RULES.format(name=asker.name, title=asker.title, team=asker.team)
-    return write_answer(gateway, question, passages, rules, readers)
+    removed = taken_away(employee)
+    labels = {
+        document_id: who.label(asker.employee_id if document_id in removed else None)
+        for document_id, who in readers.items()
+    }
+    return write_answer(gateway, question, passages, rules, labels)
 
 
-def _readers(connection: psycopg.Connection, document_id: str, reads_everything: str) -> str:
-    """Exact names, so that the model only has to look for one."""
+def _readers(connection: psycopg.Connection, document_id: str, reads_everything: str) -> Readers:
     rows = connection.execute(
-        "SELECT name, id IN (SELECT employee_id FROM document_readers WHERE document_id = %s) FROM employees"
+        "SELECT id, name, id IN (SELECT employee_id FROM document_readers WHERE document_id = %s) FROM employees"
         " WHERE id <> %s ORDER BY name",
         (document_id, reads_everything),
     ).fetchall()
-    readers = [name for name, may_read in rows if may_read]
-    others = [name for name, may_read in rows if not may_read]
-    if not readers:
-        return "nobody"
-    if not others:
-        return "every employee"
-    # A document for the whole company is not for the contractor.
-    return f"every employee except {others[0]}" if len(others) == 1 else ", ".join(readers)
+    return Readers(
+        names_by_id={employee_id: name for employee_id, name, may_read in rows if may_read},
+        others=[name for _, name, may_read in rows if not may_read],
+    )
