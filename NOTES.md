@@ -1033,7 +1033,7 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
   was "couldn't find that". The wording was not the reason: a trial had left the removal of that email in the local database, and every run shared one sandbox. Now each question has its own.
 
 ```powershell
-docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE started_at > '2026-12-25 12:35+00' GROUP BY 1"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT provider, count(*), round(sum(cost)::numeric, 3) AS used FROM model_calls WHERE id BETWEEN 5727 AND 5742 GROUP BY 1"
 ```
 
 ## How long the water takes (29 Dec)
