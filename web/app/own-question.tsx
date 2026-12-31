@@ -26,6 +26,8 @@ export function OwnQuestion({
   onAsk,
   onStartAnew,
   onReadAgain,
+  buttons,
+  notice,
   children,
   ...actions
 }: Actions & {
@@ -33,6 +35,10 @@ export function OwnQuestion({
   conversations: Conversations;
   onAsk: (question: string) => void;
   onReadAgain: () => void;
+  /** What else the box can do. */
+  buttons?: ReactNode;
+  /** About these buttons, under the box. */
+  notice?: ReactNode;
   /** Stands above the box. */
   children?: ReactNode;
 }) {
@@ -92,10 +98,7 @@ export function OwnQuestion({
           onKeyDown={sendWithEnter}
         />
         <div className="send">
-          {/* Not `disabled`, which would throw the focus out of a button that was just pressed. */}
-          <button type="submit" className="action" aria-disabled={isOff}>
-            Ask both
-          </button>
+          {buttons}
           {asked.length > 0 && (
             <button type="button" className="link" onClick={startAnew}>
               New conversation
@@ -104,8 +107,13 @@ export function OwnQuestion({
           <p role="status">
             {question.length === LONGEST_QUESTION && `${LONGEST_QUESTION} characters at most.`}
           </p>
+          {/* Not `disabled`, which would throw the focus out of a button that was just pressed. */}
+          <button type="submit" className="action" aria-disabled={isOff}>
+            Ask both
+          </button>
         </div>
       </form>
+      {notice}
       <p id="usage-notice" className="usage-notice">
         Answers are written by AI. Enter nothing personal or unlawful, and don’t use the answers for decisions about
         people.

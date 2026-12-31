@@ -18,7 +18,7 @@ import pytest
 import uvicorn
 from conftest import EMPLOYEES, FakeModels, eventually, sample_text
 from fastapi import FastAPI
-from playwright.sync_api import FilePayload, Locator, Page, Request, expect, sync_playwright
+from playwright.sync_api import FileChooser, FilePayload, Locator, Page, Request, expect, sync_playwright
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
@@ -208,7 +208,7 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     finance = page.locator("article.employee").first
     expect(finance).to_contain_text("may read 2 documents")
     own = page.get_by_role("region", name="Ask your own question")
-    add = own.get_by_role("button", name="Add a note of your own")
+    add = own.get_by_role("button", name="Add a note")
     listed = own.get_by_role("list", name="Your notes").get_by_role("button", name=f"Added by you: My note: {note}")
 
     # Closed without saving, the text is still there.
@@ -240,12 +240,11 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     tab_to(page, panel.get_by_role("button", name="Save the note"))
     page.keyboard.press("Enter")
     expect(panel).to_be_hidden()
-    expect(add).to_be_focused()
+    expect(own.get_by_role("textbox")).to_be_focused()
     expect(listed).to_be_visible()
     expect(own).to_contain_text("Saved. finance may read it, engineer may not. Ask both about it.")
     expect(finance).to_contain_text("may read 3 documents")
 
-    tab_to(page, own.get_by_role("textbox"))
     page.keyboard.type(question)
     page.keyboard.press("Enter")
     asked = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name=question))
@@ -280,7 +279,7 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     expect(replies.first).to_contain_text(not_found)
     # Its button is gone, so the keyboard goes on from the part of the page where it was.
     page.keyboard.press("Tab")
-    expect(add).to_be_focused()
+    expect(own.get_by_role("textbox")).to_be_focused()
 
 
 def drawn(text: str, y: int = 700) -> bytes:
@@ -314,7 +313,7 @@ def pdf_file(content: bytes) -> FilePayload:
 
 
 def open_note_form(page: Page) -> Locator:
-    page.get_by_role("button", name="Add a note of your own").click()
+    page.get_by_role("button", name="Add a note").click()
     return page.get_by_role("dialog", name="Add a note of your own")
 
 
@@ -379,6 +378,71 @@ def test_a_pdf_fills_the_box_and_is_sent_nowhere(page: Page) -> None:
     expect(field).to_have_value("")
     expect(put_back).to_have_count(0)
     expect(panel).not_to_contain_text("The text is in the box.")
+
+
+def test_a_pdf_is_attached_from_the_question_box(page: Page, models: FakeModels) -> None:
+    models.chat = answer_from_the_note
+    question = "Where is the Friday stand-up?"
+    own = page.get_by_role("region", name="Ask your own question")
+    box, attach = own.get_by_role("textbox"), own.get_by_role("button", name="Attach a PDF")
+    panel = page.get_by_role("dialog", name="Add a note of your own")
+    field, upload = panel.get_by_label("Your note"), panel.get_by_label("Start from a PDF")
+    expect(attach).to_have_accessible_description(
+        "Nothing private, please. Your browser reads the PDF, the file is not sent to us."
+    )
+    # In the order in which they stand in the box.
+    box.fill(question)
+    for name in ("Attach a PDF", "Add a note", "Ask both"):
+        page.keyboard.press("Tab")
+        expect(own.get_by_role("button", name=name)).to_be_focused()
+
+    def pick(content: bytes) -> None:
+        tab_to(page, attach, "Shift+Tab")
+        with page.expect_file_chooser() as chooser:
+            page.keyboard.press("Enter")
+        chooser.value.set_files(pdf_file(content))
+
+    # A file that can't be read says so in the panel, where the next one can be picked.
+    pick(b"Only a text file.")
+    expect(panel.get_by_role("alert")).to_have_text("This file is not a PDF.")
+    expect(panel.get_by_role("alert")).to_be_in_viewport()
+    expect(upload).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog")).to_have_count(0)
+    expect(attach).to_be_focused()
+
+    # Slow on purpose. Nothing else can be attached until it has come to its end.
+    page.keyboard.press("Tab")
+    pick(pdf_of(drawn("x") * 6_000_000))
+    expect(panel).to_contain_text("Reading the PDF…")
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog")).to_have_count(0)
+    expect(attach).to_have_attribute("aria-disabled", "true")
+    choosers: list[FileChooser] = []
+    page.on("filechooser", choosers.append)
+    page.keyboard.press("Enter")
+    expect(attach).to_have_attribute("aria-disabled", "false", timeout=ANSWER_MILLISECONDS)
+    assert choosers == []
+
+    page.keyboard.press("Tab")
+    pick(pdf_of(drawn("The Friday stand-up moves to the Tulip room.")))
+    expect(field).to_have_value("The Friday stand-up moves to the Tulip room.")
+    expect(field).to_be_focused()
+    expect(panel.get_by_text("The text is in the box.")).to_be_in_viewport()
+    expect(panel.get_by_role("checkbox", name="finance")).to_be_checked()
+    assert upload.evaluate("(input) => input.files[0].name") == "picked.pdf"
+    assert accessibility_problems(page) == []
+    tab_to(page, panel.get_by_role("button", name="Save the note"))
+    page.keyboard.press("Enter")
+
+    # What was typed before all of this is still there, and it can be asked at once.
+    expect(own).to_contain_text("Saved. finance may read it, engineer may not.")
+    expect(box).to_be_focused()
+    expect(box).to_have_value(question)
+    page.keyboard.press("Enter")
+    replies = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name=question)).locator(".reply")
+    expect(replies.first).to_contain_text("In the Tulip room", timeout=ANSWER_MILLISECONDS)
+    expect(replies.last).to_have_text("I couldn't find that in what you can read.", timeout=ANSWER_MILLISECONDS)
 
 
 def test_the_limits_of_a_pdf(page: Page) -> None:
@@ -532,7 +596,7 @@ def test_a_sample_is_saved_and_its_question_asked_by_keyboard(page: Page, models
 
     models.chat = answer_when_told
     question = "Which discount does Larkspur Clinics get, and what does it depend on?"
-    tab_to(page, page.get_by_role("button", name="Add a note of your own"))
+    tab_to(page, page.get_by_role("button", name="Add a note"))
     page.keyboard.press("Enter")
     panel = page.get_by_role("dialog", name="Add a note of your own")
     sample = panel.get_by_role("button", name="A price offer to a customer")
@@ -545,7 +609,7 @@ def test_a_sample_is_saved_and_its_question_asked_by_keyboard(page: Page, models
     expect(page.locator("dialog")).to_have_count(0)
 
     ask = page.get_by_role("button", name=f"Ask both: “{question}”")
-    tab_to(page, ask)
+    tab_to(page, ask, "Shift+Tab")
     page.keyboard.press("Enter")
     # One question at a time.
     expect(ask).to_have_attribute("aria-disabled", "true")
@@ -570,6 +634,57 @@ def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, model
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
 
 
+def test_the_question_box_with_all_its_buttons_fits_on_a_phone(page: Page, models: FakeModels) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    own = page.get_by_role("region", name="Ask your own question")
+    field = page.get_by_role("dialog").get_by_label("Your note")
+    long_page = b"".join(drawn("W" * 48, 800 - 14 * line) for line in range(50))
+    with page.expect_file_chooser() as chooser:
+        own.get_by_role("button", name="Attach a PDF").click()
+    chooser.value.set_files({**pdf_file(pdf_of(*[long_page] * 3)), "name": f"{'long_name_' * 12}.pdf"})
+    expect(field).to_have_value(re.compile("W{40}"))
+    assert len(field.input_value()) == 6000
+    assert page.get_by_role("dialog").evaluate("(form) => form.scrollWidth - form.clientWidth") == 0
+    page.get_by_role("dialog").get_by_role("button", name="Save the note").click()
+    expect(own.get_by_role("list", name="Your notes")).to_contain_text("WWW")
+    expect(page.locator("dialog")).to_have_count(0)
+
+    ask, new = own.get_by_role("button", name="Ask both"), own.get_by_role("button", name="New conversation")
+    beside = [own.get_by_role("button", name=name) for name in ("Attach a PDF", "Add a note")]
+    # In one line, until there is a fourth button.
+    lines = [button.evaluate("(button) => button.getBoundingClientRect().toJSON()") for button in [*beside, ask]]
+    assert max(line["top"] for line in lines) < min(line["bottom"] for line in lines)
+    own.get_by_role("textbox").fill("What is it called?")
+    page.keyboard.press("Enter")
+    expect(own.get_by_role("article").first).to_contain_text("A stand-in answer", timeout=ANSWER_MILLISECONDS)
+    for button in [*beside, new, ask]:
+        room = button.evaluate(
+            """(button) => {
+                const inside = button.getBoundingClientRect(), box = button.closest(".box").getBoundingClientRect();
+                return Math.min(inside.left - box.left, box.right - inside.right);
+            }"""
+        )
+        assert room >= 8, button
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+    assert accessibility_problems(page) == []
+
+
+def test_what_became_of_an_attached_pdf_can_be_seen_on_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    panel = page.get_by_role("dialog", name="Add a note of your own")
+    attach = page.get_by_role("button", name="Attach a PDF")
+    for content, message in [
+        (b"Only a text file.", panel.get_by_role("alert")),
+        (pdf_of(drawn("One line.")), panel.get_by_text("The text is in the box.")),
+    ]:
+        with page.expect_file_chooser() as chooser:
+            attach.click()
+        chooser.value.set_files(pdf_file(content))
+        expect(message).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Escape")
+        expect(page.locator("dialog")).to_have_count(0)
+
+
 def test_the_field_for_a_pdf_does_not_widen_the_form_on_a_phone(page: Page) -> None:
     page.set_viewport_size({"width": 360, "height": 640})
     panel = open_note_form(page)
@@ -582,7 +697,7 @@ def test_the_field_for_a_pdf_does_not_widen_the_form_on_a_phone(page: Page) -> N
 
 def test_the_focus_ring_of_the_save_button_is_whole_on_a_phone(page: Page) -> None:
     page.set_viewport_size({"width": 360, "height": 640})
-    page.get_by_role("button", name="Add a note of your own").click()
+    page.get_by_role("button", name="Add a note").click()
     panel = page.get_by_role("dialog", name="Add a note of your own")
     panel.get_by_label("Your note").fill("The Friday stand-up moves to the Tulip room.")
     tab_to(page, panel.get_by_role("checkbox").last)

@@ -567,6 +567,10 @@ option {
   max-width: 66ch;
 }
 
+.usage-notice + .usage-notice {
+  margin-top: 6px;
+}
+
 /* The visitor's own notes. */
 
 .own-note {
@@ -638,6 +642,42 @@ textarea:focus-visible {
 .send p {
   color: var(--foam-soft);
   font-size: 0.95rem;
+}
+
+/* The question box: what goes with a question on the left, what sends it on the right. */
+
+.own .send {
+  gap: 10px;
+}
+
+.own .send [type="submit"] {
+  margin-left: auto;
+}
+
+.own .send .link {
+  margin-inline: 8px;
+}
+
+/* Filled also while it is off, or it would look like the buttons beside it. */
+.own .send [aria-disabled="true"][type="submit"] {
+  background: color-mix(in srgb, var(--edge) 28%, transparent);
+  box-shadow: none;
+}
+
+/* Still there for a screen reader, but without a gap of its own. */
+.own .send p:empty {
+  position: absolute;
+}
+
+.quiet svg {
+  fill: none;
+  height: 1.1em;
+  margin-right: 8px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.4;
+  vertical-align: -0.18em;
+  width: 1.1em;
 }
 
 .action[aria-disabled="true"] {
@@ -804,13 +844,20 @@ dialog:has(.panel:focus-visible) {
   scroll-margin-top: 8rem;
 }
 
-.from-pdf :is([type="file"], [role]:not(:empty)) {
+/* Right under the header, so that nothing is seen of the last sample. */
+.from-pdf [role] {
+  scroll-margin: 6.75rem 0 18px;
+}
+
+.from-pdf [role]:not(:empty) {
   margin-top: 8px;
 }
 
-[type="file"] {
+/* Not the one in the question box, which stays hidden behind its button. */
+.from-pdf [type="file"] {
   display: block;
   font: inherit;
+  margin-top: 8px;
   /* Its own width is more than a phone has. */
   width: 100%;
 }
@@ -911,8 +958,9 @@ legend {
   padding: 0;
 }
 
-/* Quieter than the one big button of the page. */
-dialog .action {
+/* Quieter than the one big button of the page, or than "Ask both" beside it. */
+dialog .action,
+.action.quiet {
   background: none;
   border: 1px solid var(--edge);
   color: var(--foam);
@@ -924,12 +972,14 @@ dialog .action {
   scroll-margin-bottom: 12px;
 }
 
-dialog .action:hover {
+dialog .action:hover,
+.action.quiet:hover {
   background: none;
   border-color: var(--lamp);
 }
 
-dialog .action[aria-disabled="true"] {
+dialog .action[aria-disabled="true"],
+.action.quiet[aria-disabled="true"] {
   border-color: transparent;
   color: var(--foam-soft);
 }
@@ -1137,6 +1187,21 @@ dialog .action[aria-disabled="true"] {
 
   textarea {
     padding-inline: 16px;
+  }
+
+  /* Three buttons in one line. The words that go are still read out. */
+  .own .send {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+
+  .own .send .action {
+    padding-inline: 12px;
+  }
+
+  .wide {
+    clip-path: inset(50%);
+    position: absolute;
   }
 
   .conversation li:has(> h3) {

@@ -254,30 +254,34 @@ export function Home() {
           </section>
         </div>
         <OtherQuestions questions={STARTER_QUESTIONS} shownId={starter.id} onOpen={openQuestion} />
-        <OwnQuestion
+        <OwnNote
           cast={cast ?? []}
-          conversations={conversations}
-          isAnsweredAbove={[isAnswered(pair[0]), isAnswered(pair[1])]}
+          pair={pair}
+          opened={opened}
+          notes={notes}
+          isAsking={isWaiting(conversations)}
           onAsk={own.ask}
-          onAskAgain={own.askAgain}
-          onStartAnew={own.startAnew}
-          onReadAgain={() => void own.readAgain(pair)}
+          onAdd={addNote}
           onOpen={openDocument}
-          onBehind={(place) => setOver({ kind: "behind", place })}
         >
-          {cast && (
-            <OwnNote
-              cast={cast}
-              pair={pair}
-              opened={opened}
-              notes={notes}
-              isAsking={isWaiting(conversations)}
+          {({ buttons, notice, list }) => (
+            <OwnQuestion
+              cast={cast ?? []}
+              conversations={conversations}
+              isAnsweredAbove={[isAnswered(pair[0]), isAnswered(pair[1])]}
+              buttons={buttons}
+              notice={notice}
               onAsk={own.ask}
-              onAdd={addNote}
+              onAskAgain={own.askAgain}
+              onStartAnew={own.startAnew}
+              onReadAgain={() => void own.readAgain(pair)}
               onOpen={openDocument}
-            />
+              onBehind={(place) => setOver({ kind: "behind", place })}
+            >
+              {list}
+            </OwnQuestion>
           )}
-        </OwnQuestion>
+        </OwnNote>
       </main>
       {over?.kind === "document" && (
         <OpenedDocument

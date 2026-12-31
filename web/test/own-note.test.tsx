@@ -85,7 +85,7 @@ test("next to the note stands that nothing private belongs in it", () => {
 
 test("next to the upload stands that nothing private belongs in it", () => {
   const html = form();
-  const [, field, described] = html.match(/<input id="(.*?)" type="file"[^>]*aria-describedby="(.*?)"/)!;
+  const [, field, described] = html.match(/<input id="(.*?)"[^>]*aria-describedby="(.*?)"[^>]*type="file"/)!;
   assert.match(html, new RegExp(`<label for="${field}">Start from a PDF</label>`));
   const [, notice] = html.match(new RegExp(`<p id="${described}"[^>]*>(.*?)</p>`))!;
   assert.equal(notice, "Nothing private, please. Your browser reads the PDF, the file is not sent to us.");

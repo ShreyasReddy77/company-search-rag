@@ -1,9 +1,10 @@
-import { type FormEvent, type Ref, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type Ref, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { SOURCE_NAMES } from "./answer-text";
 import { ApiError, type CastMember, type Citation, type MemberRole } from "./api";
 import { accessOf, type Opened } from "./columns";
 import type { Pair } from "./conversations";
-import { FromPdf, loadSample, type Reading, type Sample } from "./from-pdf";
+import { AttachPdf, FromPdf, loadSample, PDF_NOTICE, type Reading, type Sample } from "./from-pdf";
 import { Panel } from "./panel";
 import { LONGEST_NOTE, PdfError, type PdfText, readPdf, SOMETHING_TO_SEE } from "./pdf";
 
@@ -17,7 +18,7 @@ export type Note = {
 
 type Saving = "no" | "waiting" | ApiError;
 
-/** The link to the form for a note, and under it the notes of this visitor. The text and the ticks are kept while the form is closed. */
+/** The visitor's own notes: what the question box shows of them, and the form. The text and the ticks are kept while the form is closed. */
 export function OwnNote({
   cast,
   pair,
@@ -27,6 +28,7 @@ export function OwnNote({
   onAsk,
   onAdd,
   onOpen,
+  children,
 }: {
   cast: CastMember[];
   pair: Pair;
@@ -37,6 +39,8 @@ export function OwnNote({
   /** Fails with an `ApiError`. */
   onAdd: (text: string, readers: MemberRole[], question?: string) => Promise<void>;
   onOpen: (role: MemberRole, cited: Citation) => void;
+  /** The question box, which gets its parts. They are missing until the cast is known. */
+  children: (parts: { buttons?: ReactNode; notice?: ReactNode; list?: ReactNode }) => ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState("");
@@ -60,21 +64,51 @@ export function OwnNote({
       setReplaced(null);
       setReading("no");
       setSaving("no");
-      // Not only taken off the page: the browser gives the focus back when it closes.
-      form.current?.closest("dialog")?.close();
+      const dialog = form.current?.closest("dialog");
+      if (!dialog) return;
+      // Not only taken off the page: until it is closed, nothing under it takes the focus.
+      dialog.close();
+      // The next thing is to ask about it.
+      document.getElementById("box")!.focus();
     }, setSaving);
   }
 
   function fill(read: Promise<PdfText>, sample?: Sample) {
     setReading("waiting");
-    // The text and the ticks can't change until then.
-    read.then((pdf) => {
-      if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked, question } : null);
-      setText(pdf.text);
-      setQuestion(sample?.question);
-      if (sample) setTicked(sample.readers);
-      setReading({ message: sample ? whatNext(sample, cast) : pdf.message });
-    }, setReading);
+    // The text and the ticks can't change until then. On the page at once, for what `attach` does next.
+    read.then(
+      (pdf) =>
+        flushSync(() => {
+          if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked, question } : null);
+          setText(pdf.text);
+          setQuestion(sample?.question);
+          if (sample) setTicked(sample.readers);
+          setReading({ message: sample ? whatNext(sample, cast) : pdf.message });
+        }),
+      (error) => flushSync(() => setReading(error)),
+    );
+  }
+
+  /** A PDF from the question box. */
+  function attach(files: FileList) {
+    const read = readPdf(files[0]!);
+    const inForm = (what: string) => form.current?.querySelector<HTMLElement>(what);
+    // After that the form is on the page and open.
+    flushSync(() => {
+      setIsOpen(true);
+      fill(read);
+    });
+    // It names the file, as if it had been picked there.
+    (inForm("[type=file]") as HTMLInputElement).files = files;
+    // Straight to where the text comes, with the line above it that says what became of the PDF.
+    inForm("textarea")!.focus({ preventScroll: true });
+    const showLine = () => inForm("[role=status]")?.scrollIntoView();
+    showLine();
+    // Again when the box has grown, or to where another PDF can be picked.
+    read.then(showLine, () => {
+      inForm("[type=file]")?.focus();
+      inForm("[role=alert]")?.scrollIntoView({ block: "nearest" });
+    });
   }
 
   function putBack({ text, ticked, question }: NonNullable<typeof replaced>) {
@@ -87,12 +121,22 @@ export function OwnNote({
     form.current?.querySelector("textarea")?.focus();
   }
 
-  return (
-    <>
-      <div className="own-note">
-        <button type="button" className="link" onClick={() => setIsOpen(true)}>
-          Add a note of your own
+  const parts = cast.length > 0 && {
+    buttons: (
+      <>
+        <AttachPdf describedBy="attach-notice" isOff={saving === "waiting" || reading === "waiting"} onPick={attach} />
+        <button type="button" className="action quiet" onClick={() => setIsOpen(true)}>
+          Add a note
         </button>
+      </>
+    ),
+    notice: (
+      <p id="attach-notice" className="usage-notice">
+        {PDF_NOTICE}
+      </p>
+    ),
+    list: (
+      <div className="own-note">
         {/* Closed while it was being saved: nobody would see it in the form. */}
         {!isOpen && saving instanceof ApiError && <NotSaved error={saving} />}
         <NoteList
@@ -105,6 +149,12 @@ export function OwnNote({
           onOpen={onOpen}
         />
       </div>
+    ),
+  };
+
+  return (
+    <>
+      {children(parts || {})}
       {isOpen && (
         <Panel
           above="Only you can see it"

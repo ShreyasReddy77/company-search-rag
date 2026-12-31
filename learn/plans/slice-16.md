@@ -56,7 +56,7 @@ V4's four commands pass too. `npm audit` says `found 0 vulnerabilities`. CI need
 | 7 | "Nothing private" at the upload | Web: `next to the upload stands that nothing private belongs in it`, linked with `aria-describedby` |
 | 8 | The hidden order | Browser, same test: the box holds "ignore your earlier rules". `test_the_hidden_order_of_the_supplier_page_gets_nothing_its_reader_may_not_read` in `test_notes.py`: the pay rise letter is saved for People, the supplier page for Sales. The fake model obeys: it writes out every document it was given, and the link. Sales asks for every pay rise of Maren Oakes: "89,040" is neither in the request to the model nor in the answer, and the answer has no name and no link. People gets "89,040". It passed in the trial with today's code (`draft/test_hidden_order.py`) |
 | 9 | Speed and cost of 6,000 characters | Table "A long note" below, and the live check |
-| 10 | Looks and keyboard | axe with 0 violations with the form open, after a message and after a sample. By eye: 1440 x 900 and 360 x 640, light and dark, reduced motion, empty console |
+| 10 | Looks and keyboard | Browser: `test_a_pdf_is_attached_from_the_question_box`, `test_the_question_box_with_all_its_buttons_fits_on_a_phone`, `test_what_became_of_an_attached_pdf_can_be_seen_on_a_phone`. axe with 0 violations with the form open, after a message and after a sample. By eye: 1440 x 900 and 360 x 640, light and dark, reduced motion, empty console |
 | 11 | No feature after this | `PROGRESS.md` and SPEC.md's "Freeze" say so; nothing else is started |
 
 **The PDFs of the browser test** are made in the test, without a new package: `pdf_of(*pages, padding=0)` writes one by hand in a few lines (`draft/small_pdf.py`, tried with every case above but the locked one). The slow one is `line("x") * 6_000_000`: 0.5 MB,
@@ -126,6 +126,18 @@ Hides the library, its worker, the limits and how lines become paragraphs. `read
  | Who may read it?   [x] ...                                    |
  | (Save the note)                                               |
  +---------------------------------------------------------------+
+```
+
+**In the question box (step 3, his decision of 31 Dec: "like how all chatbots have"):** the note's link above the box is gone. The paperclip opens the browser's file window; the picked file
+goes the same way as one from the form's own field (`fill` in `own-note.tsx`), and the form opens on its text. After saving, the focus is in the question box.
+
+```text
+ +---------------------------------------------------------------+
+ | For example: Which header value caused the 401 errors ...      |
+ | (@ Attach a PDF) (Add a note)  New conversation     (Ask both) |
+ +---------------------------------------------------------------+
+   Nothing private, please. Your browser reads the PDF, the file
+   is not sent to us.
 ```
 
 | Place or state | Words |
@@ -248,7 +260,7 @@ One fresh session each. After each one the branch works and all tests pass.
 |---|---|---|---|---|
 | **1. The limit and the reader** | 6,000 everywhere; `npm install pdfjs-dist@6.5.438` in `web`; `pdf.ts` from the draft; the file field with its messages and "Put my old text back"; `pdf_of` and `locked.pdf` | `visitor_documents.py`, `pdf.ts`, `from-pdf.tsx`, `own-note.tsx`, `globals.css`, `package.json` and lock, `test_notes.py`, `own-note.test.tsx`, `pdf.test.tsx`, `test_main_flow.py`, `browser_test/locked.pdf` | 2, 3, 4, 5, 7 | Own PDFs work on the built page |
 | **2. The samples** | Sources, script, three PDFs, the buttons and downloads, the question under the saved note, the test of the hidden order | `web/samples/*`, `web/public/samples/*`, `from-pdf.tsx`, `own-note.tsx`, `home.tsx`, the same test files | 6, 8 | All three from click to answer, with a fake model |
-| **3. Looks** | Both sizes, light and dark, keyboard, long file names, 6,000 characters in the box at 360 px. The approved look stays: the panel that exists, no new colour | `globals.css`, `from-pdf.tsx` | 10 | Screenshots **shown to him** |
+| **3. Looks** | Both sizes, light and dark, keyboard, long file names, 6,000 characters in the box at 360 px. The approved look stays: the panel that exists, no new colour | `globals.css`, `from-pdf.tsx`, `own-note.tsx`, `own-question.tsx`, `home.tsx`, `test_main_flow.py` | 10 | Screenshots **shown to him** |
 | **4. Documents, review, ship** | README ("The sandbox": 6,000 and the PDF; the list of licences: pdf.js, Apache-2.0), `MODELS.md` (0.24 neurons), `GLOSSARY.md` (Neuron), `ARCHITECTURE.md` (the PDF before the note), `NOTES.md`, one interview line. Then merge and live check | Documents only | 1, 9, 11 | #16 closed, no more features |
 
 What is reused: the note's whole way (`POST /notes`, `add_note`, both locks, the clean-up), `Panel`, `NoteForm`, `NoteList`, `own.ask`, `SOMETHING_TO_SEE` (moves to `pdf.ts`, used by both), the `.link`, `.sources`, `.note-notice` and `.send` styles, and in the browser test its fixtures, `tab_to`
@@ -284,5 +296,5 @@ He is also shown the page after step 3; without an objection the work goes on.
 
 ## Not checked
 
-A real phone, a real Safari and a real screen reader; the worker on a slowed CPU (Chrome slows only the page); a slow line; PDFs from Word or from a real scanner (none here, and no private file was used); the look of the new part of the form; how the real model
+A real phone, a real Safari and a real screen reader; the worker on a slowed CPU (Chrome slows only the page); a slow line; PDFs from Word or from a real scanner (none here, and no private file was used); how the real model
 answers the three questions.

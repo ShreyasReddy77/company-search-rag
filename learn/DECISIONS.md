@@ -264,6 +264,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   visitor changes it, and what is saved is a note (C26). So there is no new access rule, endpoint or table.
 - **Chosen:** the visitor's browser reads the PDF. The file never reaches us, our server never opens a stranger's file, and Vercel's limits don't matter.
 - **Chosen:** a note holds 6,000 characters instead of 2,000, typed or not. What one answer reads stays limited to 25,000 characters.
+- **Chosen:** the PDF and the note are two buttons inside the question box, "like how all chatbots have" (his words, 31 Dec), not a link above it. A picked PDF still goes through the note's
+  form, because who may read it is the point of the site.
 - **Given up:** a second library for the page, loaded only when a PDF is picked; scans; showing the PDF itself as the source.
 - **Limit:** layout and tables are lost, only the text counts. A long PDF is cut, and the page says so.
 - **Interview:** "The file never leaves the visitor's browser. You see the text we took out, a hidden order included, before you save it."

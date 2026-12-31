@@ -190,7 +190,7 @@ uv run --env-file .env python -m company_search.starter_answers load
 
 - **Your own question** goes to both employees, each with their own token and in a conversation of their own ([`conversations.ts`](web/app/conversations.ts)). A
   follow-up goes on in both. Choosing another employee starts new conversations for both.
-- **Add a note of your own** ([`own-note.tsx`](web/app/own-note.tsx)) stands above that box. You type a short text, tick who may read it, and ask both about it. After a reload the page no longer
+- **Add a note** and **Attach a PDF** ([`own-note.tsx`](web/app/own-note.tsx)) are buttons in that box. You type a short text or pick a PDF, tick who may read it, and ask both about it. After a reload the page no longer
   lists your notes, but questions still find them.
 - **A saved answer is shown only while** every document it used is readable for the employee and the one taken away is not. The query checks it, and
   Postgres checks it again.
