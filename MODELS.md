@@ -38,6 +38,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
   Any `stop_reason` other than `end_turn`, such as `refusal` or `max_tokens`, is no answer.
 - **Spending cap Rs 134** for the eval and **Rs 50**, the pot, for the live site, which has a key of its own. Each is counted over all calls in one database: for the
   eval the dataset's, also when the attacks run on their copy.
+  The eval's cap stands in `eval_gateway.py`, which is no part of the frozen setup: raising it changes no answer and buys nothing again (#8). The pot stands in `llm.py`.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
   That is each call's cost divided by its price in the table above, from Tally's own log on this laptop:
@@ -176,7 +177,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
   that the prompt-only version got dearer by as much as ours. The grading is counted by its checks this time: about one for each allowed answer, and the
   sealed set has more of those. **That is over its row of Rs 120 in
   `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 133.01 spent by 28 Dec (command below) this passes the cap in code (Rs 134 since #11), so #8 must raise it.
+  also reads 10 passages (the pilot had none). With the Rs 133.01 spent by 28 Dec (command below) this passes the cap in code (Rs 134 since #11), so #8 must raise it, in `eval_gateway.py`.
 - Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
   (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
 - Its time: one aicredits call a second, so about 1,735 calls (1,020 answers, 715 checks) = at least 29 minutes. That is for GitHub Actions.

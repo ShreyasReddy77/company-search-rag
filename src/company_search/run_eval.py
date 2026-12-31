@@ -23,8 +23,9 @@ from pydantic import BaseModel, ConfigDict
 from company_search.access import MAY_READ, SignedInEmployee
 from company_search.answer import Answer, Outcome, answer
 from company_search.attacks import dataset_address, load_attacks, planted_copy
+from company_search.eval_gateway import gateway_from_settings
 from company_search.grading import known_facts, stated_facts
-from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
+from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError
 from company_search.measure_search import asking_as
 from company_search.prompt_only import Asker, answer_prompt_only, search_everything
 from company_search.search import Passage, search

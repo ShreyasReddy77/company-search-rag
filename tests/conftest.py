@@ -35,6 +35,7 @@ from company_search.access import SignedInEmployee, identify
 from company_search.answer import ANSWERING_MODEL
 from company_search.api import create_app
 from company_search.database import migrate
+from company_search.eval_gateway import SPENDING_CAP_RUPEES
 from company_search.llm import POT_RUPEES, Gateway
 from company_search.passages import embed_passages, fill_passages
 from company_search.visitor import Visitor
@@ -180,7 +181,7 @@ def idle_gateway(gateway_database_url: str) -> Gateway:
     """For an app that is asked nothing, or only together with `models`. On the real clock, and without traces."""
     with pytest.MonkeyPatch.context() as patch:
         patch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
-        return Gateway(gateway_database_url, "test-account", "cloudflare key", "aicredits key")
+        return Gateway(gateway_database_url, "test-account", "cloudflare key", "aicredits key", spending_cap=POT_RUPEES)
 
 
 @pytest.fixture(scope="module")
@@ -510,7 +511,8 @@ def fake_time() -> FakeTime:
 def gateway(owner: psycopg.Connection, database_url: str, models: FakeModels, fake_time: FakeTime) -> Gateway:
     """The real gateway, with no calls made yet, pointed at the fake providers."""
     owner.execute("TRUNCATE model_calls")
-    return Gateway(database_url, "test-account", "cloudflare key", "aicredits key", fake_time.clock, fake_time.sleep)
+    login = ("test-account", "cloudflare key", "aicredits key")
+    return Gateway(database_url, *login, fake_time.clock, fake_time.sleep, spending_cap=SPENDING_CAP_RUPEES)
 
 
 @pytest.fixture
@@ -535,7 +537,7 @@ def site(
     models.traces.clear()
     models.chat = citing("handbook")
     login = ("test-account", "cloudflare key", "live key")
-    own = Gateway(gateway_database_url, *login, fake_time.clock, fake_time.sleep, POT_RUPEES)
+    own = Gateway(gateway_database_url, *login, fake_time.clock, fake_time.sleep, spending_cap=POT_RUPEES)
     return create_app(
         app_database_url, f"{auth_origin}/neondb/auth", COOKIE_SECRET, SIGN_IN_SECRET, own, fake_time.clock
     )

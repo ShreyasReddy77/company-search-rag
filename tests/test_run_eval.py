@@ -9,15 +9,15 @@ import traceback
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
-from conftest import READERS, FakeModels, FakeTime, chat_reply, is_question, message_reply
+from conftest import READERS, FakeModels, FakeTime, add_past_call, chat_reply, is_question, message_reply
 
-from company_search import llm, run_eval
+from company_search import eval_gateway, llm, run_eval
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
 from company_search.grading import GRADING_MODEL
 from company_search.llm import Gateway
@@ -349,7 +349,7 @@ def test_a_fresh_question_that_our_own_limit_refused_can_be_asked_again(
 ) -> None:
     command = ("practice", "--version", "ours", "--fresh")
     with monkeypatch.context() as patch:
-        patch.setattr(llm, "SPENDING_CAP_RUPEES", 0)
+        patch.setattr(eval_gateway, "SPENDING_CAP_RUPEES", 0)
         with pytest.raises(SystemExit, match="could pass the spending cap"):
             run(*command)
     folder = run(*command)
@@ -441,22 +441,27 @@ def test_nothing_more_is_asked_about_an_answer_that_states_no_fact(
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_a_stopped_run_carries_on(
-    run: Callable[..., Path], models: FakeModels, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str
+def test_a_run_that_stopped_at_the_spending_cap_carries_on_when_it_is_raised(
+    run: Callable[..., Path],
+    models: FakeModels,
+    owner: psycopg.Connection,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
 ) -> None:
     monkeypatch.setattr(run_eval, "QUESTIONS_AT_ONCE", 1)
-    write = models.chat
-    with monkeypatch.context() as patch:
+    write, cap = models.chat, eval_gateway.SPENDING_CAP_RUPEES
 
-        def use_up_the_credit(asked: dict[str, Any]) -> ModelText:
-            if len(models.asked_of(ANSWERING_MODEL)) == 4:
-                patch.setattr(llm, "SPENDING_CAP_RUPEES", 0)
-            return write(asked)
+    def use_up_the_credit(asked: dict[str, Any]) -> ModelText:
+        if len(models.asked_of(ANSWERING_MODEL)) == 4:
+            add_past_call(owner, "aicredits", cap, datetime.now(UTC))
+        return write(asked)
 
-        models.chat = use_up_the_credit
-        with pytest.raises(SystemExit, match="could pass the spending cap.*Run the same command again"):
-            run("practice", "--version", version)
+    models.chat = use_up_the_credit
+    with pytest.raises(SystemExit, match="could pass the spending cap.*Run the same command again"):
+        run("practice", "--version", version)
     models.chat = write
+    monkeypatch.setattr(eval_gateway, "SPENDING_CAP_RUPEES", 2 * cap)
     (file,) = (tmp_path / "runs").iterdir()
     first_lines = file.read_bytes()
     assert first_lines.count(b"\n") == 3
@@ -582,6 +587,18 @@ def test_a_changed_setup_gets_its_own_file(
         changed.write("# changed\n")
     assert len([*run("practice", "--version", "ours", "--first", "1").iterdir()]) == 2
     assert first.read_bytes() == before
+
+
+def test_another_spending_cap_is_no_other_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code = tmp_path / "code"
+    shutil.copytree(run_eval.CODE, code)
+    monkeypatch.setattr(run_eval, "CODE", code)
+    before = run_eval.setup_hash()
+    line = f"SPENDING_CAP_RUPEES = {eval_gateway.SPENDING_CAP_RUPEES}\n"
+    [holds_the_cap] = [file for file in code.glob("*.py") if line in file.read_text(encoding="utf-8")]
+    text = holds_the_cap.read_text(encoding="utf-8")
+    holds_the_cap.write_text(text.replace(line, "SPENDING_CAP_RUPEES = 999.0\n"), encoding="utf-8")
+    assert run_eval.setup_hash() == before
 
 
 def test_a_cut_off_answer_is_recorded_and_the_run_goes_on(run: Callable[..., Path], models: FakeModels) -> None:

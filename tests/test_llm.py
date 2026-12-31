@@ -30,6 +30,7 @@ from conftest import (
 )
 
 from company_search import llm, tracing
+from company_search.eval_gateway import SPENDING_CAP_RUPEES
 from company_search.llm import (
     AnswerStoppedError,
     ChatModel,
@@ -139,7 +140,7 @@ def test_the_day_starts_at_midnight_utc_wherever_the_database_is(
     database_url: str, gateway: Gateway, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     in_india = f"{database_url}?options=-ctimezone%3DAsia/Kolkata"
-    gateway = Gateway(in_india, "test-account", "", "", fake_time.clock, fake_time.sleep)
+    gateway = Gateway(in_india, "test-account", "", "", fake_time.clock, fake_time.sleep, spending_cap=0.5)
     add_past_call(owner, "cloudflare", 7499.99, fake_time.now)
     # 01:30 on the next day in India. A call was just made, so the next start time comes from the database.
     fake_time.now = fake_time.now.replace(hour=20)
@@ -152,7 +153,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
     # The longest answer from Haiku is 4,000 tokens: Rs 0.24 at our cautious rate.
-    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.27, fake_time.now - timedelta(days=300))
+    add_past_call(owner, "aicredits", SPENDING_CAP_RUPEES - 0.27, fake_time.now - timedelta(days=300))
     for role in ("system", "user"):
         with pytest.raises(LimitReachedError):
             gateway.ask(HAIKU, [*MESSAGES, {"role": role, "content": "x" * 10_000}])
@@ -166,7 +167,7 @@ def test_a_call_that_could_pass_the_spending_cap_is_refused(
 def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.49, fake_time.now)
+    add_past_call(owner, "aicredits", SPENDING_CAP_RUPEES - 0.49, fake_time.now)
     models.next = [(504, {})] * 40
 
     def ask(number: int) -> None:
@@ -176,13 +177,13 @@ def test_calls_at_the_same_moment_can_not_pass_the_cap_together(
     with ThreadPoolExecutor(8) as pool:
         list(pool.map(ask, range(8)))
     assert len(models.asked) == 2
-    assert sum(costs(owner)) <= llm.SPENDING_CAP_RUPEES
+    assert sum(costs(owner)) <= SPENDING_CAP_RUPEES
 
 
 def test_only_money_that_calls_in_progress_hold_can_come_back(
     gateway: Gateway, models: FakeModels, owner: psycopg.Connection, fake_time: FakeTime
 ) -> None:
-    add_past_call(owner, "aicredits", llm.SPENDING_CAP_RUPEES - 0.3, fake_time.now)
+    add_past_call(owner, "aicredits", SPENDING_CAP_RUPEES - 0.3, fake_time.now)
     refused: list[type[Exception]] = []
 
     def ask_two_more() -> None:
@@ -510,7 +511,7 @@ def test_a_lost_trace_does_not_lose_the_answer(
     address: str,
 ) -> None:
     monkeypatch.setenv("LANGFUSE_BASE_URL", address)
-    untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep)
+    untraced = Gateway(database_url, "test-account", "", "", fake_time.clock, fake_time.sleep, spending_cap=0.5)
     assert untraced.ask(HAIKU, MESSAGES).text == "A secret answer."
     assert eventually(lambda: "Trace lost" in caplog.text)
     assert "secret" not in caplog.text
@@ -800,7 +801,8 @@ def test_a_late_query_gets_only_the_seconds_that_are_left(
             return fake_time.now + timedelta(seconds=19.8 * waited)
 
         # Fresh, so that the booking is the first to need the database.
-        late = Gateway(database_url, "test-account", "", "", clock, fake_time.sleep).for_one_answer(20, fresh=True)
+        late = Gateway(database_url, "test-account", "", "", clock, fake_time.sleep, spending_cap=0.5)
+        late = late.for_one_answer(20, fresh=True)
         take_lock()
         with pytest.raises(AnswerStoppedError):
             late.ask(HAIKU, MESSAGES)
@@ -812,7 +814,7 @@ def test_a_database_that_takes_no_connection_stops_the_answer() -> None:
         # Without its limit the test fails after 10 seconds.
         hang_up = threading.Timer(10, silent.close)
         hang_up.start()
-        nowhere = Gateway(f"postgresql://127.0.0.1:{silent.getsockname()[1]}/none", "", "", "")
+        nowhere = Gateway(f"postgresql://127.0.0.1:{silent.getsockname()[1]}/none", "", "", "", spending_cap=0.5)
         with pytest.raises(AnswerStoppedError):
             nowhere.for_one_answer(limit_seconds=0.2).ask(HAIKU, MESSAGES)
         hang_up.cancel()
@@ -842,4 +844,4 @@ def test_half_set_tracing_keys_stop_the_start(database_url: str, monkeypatch: py
     monkeypatch.setenv("LANGFUSE_BASE_URL", "http://127.0.0.1:1")
     monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
     with pytest.raises(SystemExit, match="LANGFUSE_SECRET_KEY"):
-        Gateway(database_url, "", "", "")
+        Gateway(database_url, "", "", "", spending_cap=0.5)

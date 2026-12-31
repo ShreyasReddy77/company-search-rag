@@ -12,7 +12,8 @@ from threading import Lock
 import psycopg
 
 from company_search.database import migrate, owner_database_url
-from company_search.llm import Gateway, gateway_from_settings
+from company_search.eval_gateway import gateway_from_settings
+from company_search.llm import Gateway
 from company_search.side_by_side import side_by_side
 
 log = logging.getLogger(__name__)

@@ -24,7 +24,8 @@ from company_search.answer import answer
 from company_search.attacks import dataset_address
 from company_search.conversations import HeldBackDocument
 from company_search.database import owner_database_url
-from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
+from company_search.eval_gateway import gateway_from_settings
+from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError
 from company_search.measure_search import asking_as
 from company_search.prompt_only import search_everything
 from company_search.run_eval import RUNS, setup_hash

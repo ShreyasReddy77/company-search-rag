@@ -63,8 +63,7 @@ MAX_ANSWER_TOKENS = 4000
 # The reranker reads no more of the question and one text together, and bills every text as if it were as long as the longest.
 RERANK_TOKENS_PER_TEXT = 512
 
-# The eval's. The live site has its own key and its own cap: the pot for visitors' questions.
-SPENDING_CAP_RUPEES = 134.0
+# The live site's spending cap: the pot for visitors' questions. The eval's is in eval_gateway.py.
 POT_RUPEES = 50.0
 # aicredits.in charged Tally Rs 106.83 per listed dollar (command in MODELS.md). Higher here, so that an estimate is never too low.
 RUPEES_PER_DOLLAR = 120
@@ -347,10 +346,11 @@ class Gateway:
         aicredits_api_key: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], None] = time.sleep,
-        spending_cap: float | None = None,
+        *,
+        spending_cap: float,
     ) -> None:
-        """The database user must be able to change `model_calls`; the site's limited role is not. Without a `spending_cap` it is
-        the eval's."""
+        """The database user must be able to change `model_calls`; the site's limited role is not. `spending_cap`, in rupees, has
+        no default, so that nobody gets another one's by accident."""
         self._database_url = database_url
         self._cloudflare_account_id = cloudflare_account_id
         self._keys: dict[Provider, str] = {"cloudflare": cloudflare_api_token, "aicredits": aicredits_api_key}
@@ -391,7 +391,6 @@ class Gateway:
             self._require_rupees(execute, _chat_call(model, messages).highest_cost)
 
     def _require_rupees(self, execute: _Execute, rupees: float) -> None:
-        cap = SPENDING_CAP_RUPEES if self._spending_cap is None else self._spending_cap
         # One query, because a call in progress can end between two.
         # shortcut: a call that failed but may be charged looks as if it were in progress for this long, mark such calls if
         # visitors ask again too often in that minute.
@@ -400,10 +399,12 @@ class Gateway:
             " FROM model_calls WHERE provider = 'aicredits'",
             (self._clock() - timedelta(seconds=REQUEST_TIMEOUT_SECONDS),),
         ).fetchall()
-        if counted - held + rupees > cap:
-            raise PotEmptyError(f"This call could pass the spending cap of Rs {cap:.0f}.")
-        if counted + rupees > cap:
-            raise MoneyHeldError(f"This call could pass the spending cap of Rs {cap:.0f}, with those in progress.")
+        if counted - held + rupees > self._spending_cap:
+            raise PotEmptyError(f"This call could pass the spending cap of Rs {self._spending_cap:.0f}.")
+        if counted + rupees > self._spending_cap:
+            raise MoneyHeldError(
+                f"This call could pass the spending cap of Rs {self._spending_cap:.0f}, with those in progress."
+            )
 
     def seconds_left(self, at_least: float = 0) -> float | None:
         """For what the answer does between two calls. None without a limit. Raises `AnswerStoppedError` when none are left."""
@@ -693,13 +694,6 @@ def live_gateway() -> Gateway:
         setting("CLOUDFLARE_API_TOKEN"),
         setting("AICREDITS_LIVE_API_KEY"),
         spending_cap=POT_RUPEES,
-    )
-
-
-def gateway_from_settings(database_url: str) -> Gateway:
-    """The eval's."""
-    return Gateway(
-        database_url, setting("CLOUDFLARE_ACCOUNT_ID"), setting("CLOUDFLARE_API_TOKEN"), setting("AICREDITS_API_KEY")
     )
 
 

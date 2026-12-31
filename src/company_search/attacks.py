@@ -15,7 +15,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from company_search.access_rules import StrictModel
 from company_search.database import owner_database_url, require_local
-from company_search.llm import gateway_from_settings
+from company_search.eval_gateway import gateway_from_settings
 from company_search.passages import embed_passages, fill_passages
 
 log = logging.getLogger(__name__)

@@ -15,7 +15,8 @@ import yaml
 from pydantic import TypeAdapter
 
 from company_search.attacks import dataset_address
-from company_search.llm import Gateway, gateway_from_settings
+from company_search.eval_gateway import gateway_from_settings
+from company_search.llm import Gateway
 from company_search.measure_search import asking_as
 from company_search.prompt_only import search_everything
 from company_search.run_eval import QUESTIONS_AT_ONCE, Version

@@ -14,7 +14,8 @@ import psycopg
 
 from company_search import grading
 from company_search.attacks import dataset_address
-from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError, gateway_from_settings
+from company_search.eval_gateway import gateway_from_settings
+from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError
 from company_search.run_eval import QUESTIONS_AT_ONCE, EvalRecord, RecordedPassage, grade, read_records
 from company_search.search import Passage
 from company_search.side_by_side import side_by_side

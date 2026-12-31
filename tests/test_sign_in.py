@@ -552,7 +552,13 @@ def test_a_database_that_hangs_stops_the_start(
             if login == "the site's":
                 create_app(address, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, idle_gateway)
             else:
-                create_app(app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, Gateway(address, "", "", ""))
+                create_app(
+                    app_database_url,
+                    auth_origin,
+                    COOKIE_SECRET,
+                    SIGN_IN_SECRET,
+                    Gateway(address, "", "", "", spending_cap=0),
+                )
         took = time.monotonic() - started
     assert took < 4
 

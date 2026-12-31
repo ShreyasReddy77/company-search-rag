@@ -49,7 +49,8 @@ from company_search import api, llm
 from company_search.access import remove_access
 from company_search.answer import ANSWERING_MODEL
 from company_search.api import create_app
-from company_search.llm import POT_RUPEES, Gateway, gateway_from_settings
+from company_search.eval_gateway import gateway_from_settings
+from company_search.llm import POT_RUPEES, Gateway
 from company_search.passages import embed_passages, fill_passages
 
 FIXED = {"outcome": "not_found", "text": "I couldn't find that in what you can read.", "citations": []}
@@ -916,7 +917,9 @@ def test_the_site_refuses_to_start_when_the_gateway_could_read_documents(
     owner: psycopg.Connection, app_database_url: str, gateway_database_url: str, auth_origin: str, models: FakeModels
 ) -> None:
     def start(address: str) -> None:
-        create_app(app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, Gateway(address, "", "", ""))
+        create_app(
+            app_database_url, auth_origin, COOKIE_SECRET, SIGN_IN_SECRET, Gateway(address, "", "", "", spending_cap=0)
+        )
 
     with pytest.raises(RuntimeError, match="can read .*Connect as company_search_gateway"):
         start(app_database_url)
