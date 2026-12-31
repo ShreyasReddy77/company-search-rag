@@ -1252,3 +1252,35 @@ docker logs company-search-db 2>&1 | Select-String "Failing row contains" | Sele
 
 **Not checked:** other orders in a note, and other questions, with the real model; the clean-up of an ended note on Neon (this one ends on 31 Dec), and how fast a search with many notes is there; what Neon's own log and its history for
 restoring keep of a note, and for how long; what Cloudflare keeps of the text it embeds and reranks; a real phone and a real screen reader.
+
+## A note from a PDF, three samples and suggested questions (31 Dec, #16): the trial and the build
+
+A note can start from a PDF or one of three samples, and buttons under a saved note suggest questions. How it works: `README.md`, "The page" and "The sandbox"; why: C27; the tables: `learn/plans/slice-16.md`. Raw files are in
+folder `trial-16` outside the repo. **All of it is from this laptop, before the merge, and every answer came from a fake model.** Embedding and reranking were real where a place or neurons are given.
+
+- **Reading a PDF in the browser works under the page's policy as it is:** no violation in Chrome, Firefox and WebKit (`out/draft-chrome.txt`, `out/draft-firefox.txt`, `out/draft-webkit.txt`). In Chrome it took 0.3 to 0.7 s
+  from picking to text, the library included (`out/draft-1x.txt`). After picking there are only GET requests with an empty body: the file is never sent.
+- **A note holds 6,000 characters** instead of 2,000: five passages instead of two, saved in 0.89 s in the middle instead of 0.82 (6 tries each), 0.237 neurons at most. Asked about, it was document 1 and given whole
+  (`out/long-note.txt`).
+- **The nine questions of the samples** each found their note as document 1 (`step3b/samples.txt`).
+- **The two questions made from a title** were tried on notes with weak titles such as "Update", "Plan" or "Hi all,". 17 of 18 tries gave document 1, one document 2: "To do", asked as Sales (`step3b/final.txt`, `step3b/final-2.txt`).
+- **After an unrelated question** ("Which header value caused the 401 errors in staging?") all six questions about "Invoice", "Meeting" and "Status" found their note as document 1, because they stand alone. Asked as a follow-up,
+  "Can you sum up ‘My note: Invoice’?" still did not find it. When a document of the first answer was taken away, that answer was hidden and the six stayed (`step3c/stands-alone.txt`).
+- **Cost:** Rs 0 and about 416 neurons: 73 for the trial, 286 for the wording of the questions (`step3b/after-another.txt`, last line), 57 for the last point (`step3c/stands-alone.txt`, last line).
+
+The last point again, on a copy of the local database (about 57 neurons, no rupees):
+
+```powershell
+docker exec company-search-db psql -U postgres -c "CREATE DATABASE trial16_step3c TEMPLATE company_search"
+uv run --env-file .env python -X utf8 C:/Users/rambs/.claude/matts-build-loop/company-search/trial-16/step3c/stands_alone.py
+docker exec company-search-db psql -U postgres -c "DROP DATABASE trial16_step3c"
+```
+
+**What did not work:**
+
+- **"What are the main points of …?"** did not find the note called "Update" (`step3b/own-full-engineer.txt`). "Can you sum up …?" did.
+- **The buttons as follow-ups:** the search also gets the question before, so after an unrelated one five of the six questions did not have their note among the results at all, and the sixth had it at place 31, before the
+  reranker (`step3b/after-another.txt`). So they stand alone now.
+- **Chrome prints white text grey** unless the page says `print-color-adjust: exact`: the "hidden" order of the supplier's page was readable in the first try.
+
+**Not checked:** the page on Vercel; what the real answer model does with the hidden order, and how long it takes with a note of 6,000 characters; PDFs from Word or a real scanner; a real phone, a real Safari and a real screen reader.

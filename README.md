@@ -190,8 +190,12 @@ uv run --env-file .env python -m company_search.starter_answers load
 
 - **Your own question** goes to both employees, each with their own token and in a conversation of their own ([`conversations.ts`](web/app/conversations.ts)). A
   follow-up goes on in both. Choosing another employee starts new conversations for both.
-- **Add a note** and **Attach a PDF** ([`own-note.tsx`](web/app/own-note.tsx)) are buttons in that box. You type a short text or pick a PDF, tick who may read it, and ask both about it. After a reload the page no longer
+- **Add a note** and **Attach a PDF** ([`own-note.tsx`](web/app/own-note.tsx)) are buttons in that box. You type a text or pick a PDF, tick who may read it, and ask both about it. After a reload the page no longer
   lists your notes, but questions still find them.
+- **Questions to try** stand as buttons under each saved note: three written by us for each sample, two made from the title for any other note. No model writes them.
+- **A PDF is read in your browser** ([`pdf.ts`](web/app/pdf.ts)) and the file is never sent. Its text comes into the note's box, where you can change it. At most 5 MB, 20 pages and 10 seconds; a scan has no
+  text to read. The library, Mozilla's [pdf.js](https://github.com/mozilla/pdf.js) (Apache License 2.0), is loaded only when a PDF is picked.
+- **Three sample PDFs** made up by us ([`web/samples`](web/samples)) are ready with one click, their readers ticked: a pay rise letter, a price offer, and a supplier's page that hides an order to the AI in white text.
 - **A saved answer is shown only while** every document it used is readable for the employee and the one taken away is not. The query checks it, and
   Postgres checks it again.
 - **The water** is drawn with WebGL 2, without a package. With reduced motion there are two still pictures, without WebGL 2 plain colours.
@@ -225,7 +229,7 @@ request, only for that visitor.
 - **The visitor** is a random ID in a signed cookie. It picks the sandbox, never the employee.
 - **From the company's documents a sandbox can only take away.** It is a list of what is gone, so a grant can't be written
   down. A deletion can't be undone.
-- **The one thing it can add is the visitor's own note**, at most 2,000 characters
+- **The one thing it can add is the visitor's own note**, at most 6,000 characters, typed or from a PDF
   ([`visitor_documents.py`](src/company_search/visitor_documents.py)). It is a document like any other for search, answers,
   opening, taking away and deleting. For a cast member who was not chosen, and for every other visitor, it is like a
   document that does not exist.
@@ -286,7 +290,7 @@ The vectors here are random numbers, thrown away afterwards. They show the time,
 ## Asking through the API
 
 `POST /api/ask` with `{"question": "...", "conversation_id": null}` and a sign-in token gives the checked answer, its documents and the ID of the
-conversation. With that ID the next question is a follow-up. `GET /api/conversations/{id}` gives the conversation back.
+conversation. With that ID the next question is a follow-up, unless it comes with `"stands_alone": true`. `GET /api/conversations/{id}` gives the conversation back.
 
 - **An old answer goes with its documents.** Each answer remembers every document it could come from: those the model was given, cited or not, and those of the
   earlier answers it was shown ([`conversations.py`](src/company_search/conversations.py)). On every read and every follow-up both locks check them all. If
@@ -294,6 +298,8 @@ conversation. With that ID the next question is a follow-up. `GET /api/conversat
 - **Once more before showing:** access that is removed while the model writes counts too.
 - **A follow-up** is searched together with the question before it. The price: after a change of subject the old question can get in the way, so a new subject is
   better asked without the ID.
+- **A question that stands alone** is searched and answered without what was asked before it, but saved in the same conversation. The page sends the questions of the buttons under a note
+  this way, so an earlier question can't lead the search away from the note. Its answer goes only with its own documents, not with those of an earlier answer.
 - **Caps:** 10 answers per visitor and 50 for all, per day in UTC, counted in one step before the first model call ([`caps.py`](src/company_search/caps.py)).
   A stopped answer counts too, because it may have been paid for.
 - **The pot:** the live site has its own key with Rs 50, filled once. Before anything is counted, a question is checked against the most its answer could cost;

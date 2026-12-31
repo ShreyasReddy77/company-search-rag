@@ -167,8 +167,8 @@ goes the same way as one from the form's own field (`fill` in `own-note.tsx`), a
 
 - While a PDF is read, the file field, the samples and "Save the note" are off (`aria-disabled`), the text field `readOnly`, as while saving.
 - **A sample goes the same way as a visitor's file:** `fetch("/samples/pay-rise-letter.pdf")`, then `readPdf`. So what is shown is really what stands in the PDF, the white text too.
-- **The question:** `Note` in `own-note.tsx` gets `question?: string`. `NoteList` shows the button only while one of the two employees shown may read the note; otherwise the status line already says "Choose one of its readers at the top." It calls the `own.ask`
-  that exists, like "Ask both", and is off while a question is under way. It uses two of the visitor's 10 answers, as every question to both does. `home.tsx` passes `own.ask` and `isWaiting(conversations)`.
+- **The questions:** `Note` in `own-note.tsx` gets `questions?: string[]`. `NoteList` shows the buttons only while one of the two employees shown may read the note; otherwise the status line already says "Choose one of its readers at the top." It calls the `own.ask`
+  that exists, like "Ask both", and is off while a question is under way. It uses two of the visitor's 10 answers, as every question to both does. `home.tsx` passes `own.ask`, told that the question stands alone (step 3c), and `isWaiting(conversations)`.
 
 ### The three samples
 
@@ -176,7 +176,7 @@ Sources in `web/samples/*.html`, printed by `web/samples/make_samples.py` (under
 not print them; the script is run again only when a text changes. The browser test compares box and source, so they can't drift apart. `web/public/` is new; Next.js serves it as it is, and the download works under the policy (tried). All three are in `draft/samples/`, tried
 to the end: found as document 1 by their question. None of the names is in the 8,000 documents or among the employees (looked up).
 
-| Sample, file | Readers | Question to try |
+| Sample, file | Readers | First question to try (step 3b added two for each) |
 |---|---|---|
 | A pay rise letter, `pay-rise-letter.pdf` | Kimberly Park (`people`) | How much will Maren Oakes earn from February? |
 | A price offer to a customer, `price-offer.pdf` | Avery Johnson, Laura Bennett (`sales`, `finance`) | Which discount does Larkspur Clinics get, and what does it depend on? |
@@ -263,6 +263,7 @@ One fresh session each. After each one the branch works and all tests pass.
 | **2. The samples** | Sources, script, three PDFs, the buttons and downloads, the question under the saved note, the test of the hidden order | `web/samples/*`, `web/public/samples/*`, `from-pdf.tsx`, `own-note.tsx`, `home.tsx`, the same test files | 6, 8 | All three from click to answer, with a fake model |
 | **3. Looks** | Both sizes, light and dark, keyboard, long file names, 6,000 characters in the box at 360 px. The approved look stays: the panel that exists, no new colour | `globals.css`, `from-pdf.tsx`, `own-note.tsx`, `own-question.tsx`, `home.tsx`, `test_main_flow.py` | 10 | Screenshots **shown to him** |
 | **3b. Suggested questions** (his wish, 31 Dec) | Three buttons under each saved sample, two from the title under any other note, no model call. "What are the main points of …?" did not find a note called "Update", so it became "Can you sum up …?" (`trial-16/step3b/`) | `from-pdf.tsx`, `own-note.tsx`, `home.tsx`, `globals.css`, `own-note.test.tsx`, `test_main_flow.py` | 6 | Local page **shown to him** |
+| **3c. They stand alone** | Right after an unrelated question the search did not find the note, because it also got that question (`trial-16/step3b/after-another.txt`). Now `POST /ask` takes `stands_alone`, sent only for these buttons, "Ask again" included: search, model and `add_question` get nothing of the conversation, the answer is still saved in it. With real search all six of these questions about "Invoice", "Meeting" and "Status" found their note as document 1; as a follow-up the one tried did not (`trial-16/step3c/stands-alone.txt`) | `api.py`, `conversations.ts`, `api.ts`, `home.tsx`, `test_ask.py`, `conversations.test.tsx`, `test_main_flow.py` | 6 | The same page, no new look |
 | **4. Documents, review, ship** | README ("The sandbox": 6,000 and the PDF; the list of licences: pdf.js, Apache-2.0), `MODELS.md` (0.24 neurons), `GLOSSARY.md` (Neuron), `ARCHITECTURE.md` (the PDF before the note), `NOTES.md`, one interview line. Then merge and live check | Documents only | 1, 9, 11 | #16 closed, no more features |
 
 What is reused: the note's whole way (`POST /notes`, `add_note`, both locks, the clean-up), `Panel`, `NoteForm`, `NoteList`, `own.ask`, `SOMETHING_TO_SEE` (moves to `pdf.ts`, used by both), the `.link`, `.sources`, `.note-notice` and `.send` styles, and in the browser test its fixtures, `tab_to`

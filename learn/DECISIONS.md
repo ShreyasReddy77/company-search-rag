@@ -268,6 +268,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   form, because who may read it is the point of the site.
 - **Chosen:** questions are suggested as buttons under a saved note, because visitors won't know what to ask (his wish, 31 Dec): three for each sample, two from the title of any other note. No model
   writes them, so they cost nothing until one is pressed.
+- **Chosen:** a suggested question stands alone (`stands_alone`): search and the model get nothing of what was asked before. As a follow-up it did not find its note after a question about something else. It stays in
+  the same conversation, so the earlier answers stay on the page and are still checked after a change of access. Typed questions stay follow-ups.
 - **Given up:** a second library for the page, loaded only when a PDF is picked; scans; showing the PDF itself as the source.
 - **Limit:** layout and tables are lost, only the text counts. A long PDF is cut, and the page says so.
 - **Interview:** "The file never leaves the visitor's browser. You see the text we took out, a hidden order included, before you save it."
