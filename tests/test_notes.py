@@ -621,6 +621,38 @@ def end_sandbox(owner: psycopg.Connection, note: str, ago: timedelta) -> None:
         )
 
 
+@pytest.mark.parametrize("employee", ["sales", "people"])
+@pytest.mark.parametrize("typed_before", [False, True])
+def test_every_reply_to_a_suggested_question_and_after_it_goes_with_the_sandbox(
+    site: FastAPI,
+    visitor: Browser,
+    models: FakeModels,
+    fake_time: FakeTime,
+    owner: psycopg.Connection,
+    employee: str,
+    typed_before: bool,
+) -> None:
+    # The title in the question holds words of the note, also for the one who may not read it, and a model can repeat them.
+    models.chat = lambda _: f"Nothing here is called {TITLE} [D1]."
+    end = fake_time.now + timedelta(hours=24)
+    note = added(visitor, "sales")
+    conversation_id = None
+    if typed_before:
+        conversation_id = visitor.ask("Who may work abroad?", employee=employee).json()["conversation_id"]
+    ends_of_replies(owner)
+    suggested = visitor.ask(f"Can you sum up ‘{TITLE}’?", conversation_id, employee, stands_alone=True).json()
+    visitor.ask("And what does it eat?", suggested["conversation_id"], employee)
+    replies = "SELECT model, reply_ends_at FROM model_calls WHERE reply IS NOT NULL ORDER BY id"
+    assert (
+        owner.execute(replies).fetchall()
+        == [(model, end) for model in (llm.EMBEDDING_MODEL, llm.RERANK_MODEL, ANSWERING_MODEL)] * 2
+    )
+
+    end_sandbox(owner, note, timedelta(minutes=6))
+    added(Browser(new_visitor(site), visitor.origin), "sales", text="Something else.")
+    assert owner.execute(replies).fetchall() == []
+
+
 @pytest.mark.parametrize("next_request", ["note", "question"])
 def test_the_next_note_or_question_deletes_ended_notes(
     site: FastAPI,

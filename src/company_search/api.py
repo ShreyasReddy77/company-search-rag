@@ -307,11 +307,12 @@ def create_app(
         # From here on every look at the database is a transaction of its own: none may be open while a model is called.
         employee.connection.commit()
         try:
-            with _steady_reads(employee.connection), employee.transaction(in_time.seconds_left()):
+            with employee.transaction(in_time.seconds_left()):
                 earlier = read_conversation(employee, conversation_id)
-                if earlier and access.reads_a_note(employee):
-                    # The search looks too, but by then the note can be taken away, and the model still gets the earlier answers.
-                    in_time.end_replies(employee.visitor.expires_at)
+            if asked.stands_alone or earlier:
+                # For everyone: a suggested question holds the note's title, and what comes after it can repeat that or an
+                # earlier answer from the note, also when this employee may not read the note, or not any more.
+                in_time.end_replies(employee.visitor.expires_at)
             if asked.conversation_id and not earlier:
                 raise HTTPException(404, CONVERSATION_NOT_FOUND)
             followed = [] if asked.stands_alone else earlier
@@ -399,8 +400,8 @@ def create_app(
 
 @contextmanager
 def _steady_reads(connection: psycopg.Connection) -> Iterator[None]:
-    """Each transaction in it sees the database as it was at its start. Otherwise a note could be taken away after its text was
-    read for a model and before `reads_a_note` looks, and the saved reply would never end. For reading only: here Postgres
+    """Each transaction in it sees the database as it was at its start. Otherwise a note could be taken away after the search has
+    read its text for a model and before `reads_a_note` looks, and the saved reply would never end. For reading only: here Postgres
     refuses to count what another request has just counted."""
     connection.isolation_level = IsolationLevel.REPEATABLE_READ
     yield
