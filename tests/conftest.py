@@ -1,6 +1,7 @@
 """The shared set-up: a throwaway database with a tiny company in it, a stand-in for Neon Auth, and the app."""
 
 import asyncio
+import html
 import json
 import logging
 import os
@@ -14,6 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, LiteralString
 from uuid import uuid4
 
@@ -313,6 +315,12 @@ def blocks_sent(asked: dict[str, Any]) -> tuple[str, str]:
     [message] = asked["messages"]
     documents, question = message["content"]
     return documents["text"], question["text"]
+
+
+def sample_text(name: str) -> str:
+    """What a visitor can take from this sample PDF, out of the source that it was printed from."""
+    source = Path(__file__).parents[1] / "web" / "samples" / f"{name}.html"
+    return html.unescape(re.sub("<[^>]*>", "", source.read_text(encoding="utf-8"))).strip()
 
 
 def is_question(body: dict[str, Any]) -> bool:

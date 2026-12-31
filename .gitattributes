@@ -1,2 +1,4 @@
 # One line ending everywhere.
 * text=auto eol=lf
+# Git took a small one for text, whose line endings it may change.
+*.pdf binary

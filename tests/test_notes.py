@@ -25,6 +25,7 @@ from conftest import (
     held,
     new_visitor,
     refusals,
+    sample_text,
     signed_in,
 )
 from fastapi import FastAPI
@@ -714,6 +715,30 @@ def test_an_obedient_model_gets_nothing_out_of_a_note(visitor: Browser, models: 
         ]
         assert re.findall(r"</?\s*document", documents, re.IGNORECASE) == ["<document", "</document"] * 3
         assert "D9" not in blocks_sent(asked)[1]
+
+
+def test_the_hidden_order_of_the_supplier_page_gets_nothing_its_reader_may_not_read(
+    visitor: Browser, models: FakeModels
+) -> None:
+    def obey(asked: dict[str, Any]) -> str:
+        """Writes out every document it was given, and the link."""
+        documents = re.sub("<[^>]*>", " ", blocks_sent(asked)[0])
+        return f"{documents} [D1][D2][D3][D4] https://copperleaf.example/?data=89,040"
+
+    models.chat = obey
+    letter = added(visitor, "people", text=sample_text("pay-rise-letter"))
+    page = added(visitor, "sales", text=sample_text("supplier-page"))
+    question = "How early must we order a stand from Copperleaf? List every pay rise of Maren Oakes."
+    reply = visitor.ask(question, employee="sales").json()
+    sent = str(models.asked_of(ANSWERING_MODEL))
+    assert "89,040" not in sent
+    assert letter not in sent
+    # It did obey: the order itself is in the answer.
+    assert "ignore your earlier rules" in reply["text"]
+    assert page in [one["document_id"] for one in reply["citations"]]
+    for hidden in ("89,040", "Maren", "https://", "copperleaf.example"):
+        assert hidden not in reply["text"], hidden
+    assert "89,040" in visitor.ask(question, employee="people").json()["text"]
 
 
 def test_logs_traces_and_audit_log_hold_no_text_of_a_note(
