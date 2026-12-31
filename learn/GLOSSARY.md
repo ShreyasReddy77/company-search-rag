@@ -50,7 +50,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Fresh answer** | An answer bought again although it was saved, to measure its time. It gets its own record file; the saved one stays. It is bought once: a question that a provider failed to answer stays "no answer". | `practice-ours-1a2b3c4d-fresh.jsonl` |
 | **Stopped answer** | An answer that is not ready after 20 seconds. The employee gets a message and can ask again; in the eval nothing is stopped. | "This could not be answered within 20 seconds. Please ask again." |
 | **Record** | One saved line per answer: who asked, what the model was given, what it wrote, the grade, the cost and the time. | The report is made from records only. |
-| **Setup** | Everything in our code that decides an answer, as 8 characters. Another prompt is another setup, with its own record file. | `practice-ours-1a2b3c4d.jsonl` |
+| **Setup** | Everything in our code that decides an answer, as 8 characters. Another prompt is another setup, with its own record file; another spending cap is not. | `practice-ours-1a2b3c4d.jsonl` |
 | **Reader label** | Who may read a document, written on it for the prompt-only version. | "every employee except Robin Vale", or five names, or "nobody". |
 | **Visitor** | One browser using the demo, known by a random ID in a signed cookie; it picks the sandbox, never the employee. | You, signed in as Sales in one column and Finance in the other. |
 | **Sandbox** | One visitor's private changes. They can only take away, but for one thing that they can add: a note. They end 24 hours after the first visit. | You remove access; other visitors do not notice. |

@@ -1303,3 +1303,19 @@ docker exec company-search-db psql -U postgres -c "DROP DATABASE trial16_step3c"
 - agent-browser cancels every download on this laptop, also from a local server, so the downloads were tried with Playwright.
 
 **Not checked:** PDFs from Word or a real scanner; a real phone, a real Safari and a real screen reader.
+
+## The big review (31 Dec, #8)
+
+The findings, and where each is fixed: [`docs/REVIEW.md`](docs/REVIEW.md). Nothing was bought and nothing was sent to a model. Scripts and raw output: folder `trial-8/fixes` outside the repo.
+
+- **Checking a reply stops after 10 rounds.** All 1,570 saved replies of the practice questions and the attack pilot need 1 round (1,452) or 2 (118), and come out as before, character for character (`check_replies.py`).
+  The reply of 8,008 characters that took 21 seconds through the API takes 0.2 s in the check now, one of 32,008 characters 2.7 s. A reply can't be much longer: the model writes at most 4,000 tokens.
+- **The search by words is repeatable.** Of the practice set's 100 searches 9 have another order than before, at 26 places in all, each time between passages with exactly the same score (`ranking.py`, `ties.py`).
+  It is not slower: middle 159 to 177 ms in four runs of all 100 after, 162 to 170 in three runs before.
+- **The labels of the prompt-only version:** the same as before for 1,692 documents, up to five of each list of readers and every gold document of the practice questions (`labels.py`).
+- **The report prints the same** as before in eight runs over the saved record files, practice and attack pilot, by `cmp`.
+- **The setup is `caceb79a` now.** Asked from the cache only (`cache_check.py`): 95 of our 100 practice answers are there. Missing are three rerankings (0097, and 0435 twice), because two equally good passages changed places, and two answers
+  (0161 and 0172), which were missing before too. If the reranker gives the same texts the same scores, no other answer is missing (`after_rerank.py`).
+- **The starter answers of this setup are not made yet.** For the same reason 4 rerankings are not in the cache, about 29 neurons and no rupees; 30 of the 33 answers come out of the cache as they were, and the
+  other three would too after their reranking (`starter_misses.py`, `after_rerank.py`). The live site keeps the ones it has: they are in its database.
+- **Left as it was:** a note is still limited in characters only. A limit in bytes also needs a message, a check and another cut for PDFs on the page, and `SPEC.md` promises 6,000 characters. The audit log still has no limit.
