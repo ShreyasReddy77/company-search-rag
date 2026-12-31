@@ -459,6 +459,26 @@ def test_checking_a_reply_takes_no_longer_than_its_length_allows(
     assert found.text == "< img [D1] " * 1000 + "=>"
 
 
+def test_a_reply_with_citations_inside_each_other_is_given_up_in_time(
+    app_database_url: str, gateway: Gateway, models: FakeModels
+) -> None:
+    # Each round of the check takes away one layer, and reads every open tag again.
+    models.chat = lambda _: "[D" * 700 + "9]" * 700 + "<a" * 1400 + " ok [D1]"
+    # Only this thread's work, as above.
+    started = time.thread_time()
+    found = answer_to(app_database_url, gateway)
+    assert time.thread_time() - started < 2
+    assert (found.outcome, found.text, found.cited_document_ids) == ("not_found", FIXED_REPLY, [])
+
+
+@pytest.mark.parametrize("layers", [1, 9])
+def test_a_few_citations_inside_each_other_are_taken_out(
+    app_database_url: str, gateway: Gateway, models: FakeModels, layers: int
+) -> None:
+    models.chat = lambda _: "25 days" + "[D" * layers + "9]" * layers + " [D1]."
+    assert answer_to(app_database_url, gateway).text == "25 days [D1]."
+
+
 def test_checking_long_addresses_takes_no_longer_than_their_length_allows(
     app_database_url: str, gateway: Gateway, models: FakeModels, owner: psycopg.Connection
 ) -> None:
