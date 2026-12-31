@@ -25,6 +25,7 @@ with "take away access" as the live proof. The same system with the rules only i
 | `SPEC.md` | What to build (GitHub issue #1 mirrors it; edit here first) | Planning or building any ticket | - |
 | `CODING_STANDARDS.md` | How code is written and proven; permission rules in section P | Before writing or reviewing code | - |
 | `docs/RESEARCH.md` | Checked facts: dataset, permissions data, limits, Munito terms, Neon Auth tokens | `/to-spec`, data, login or model work | Otherwise |
+| `docs/REVIEW.md` | The review before the freeze: findings, and where each was fixed | Security questions, the results page | Otherwise |
 | `docs/DESIGN-REFS.md` | His two style references and the agreed direction | The design ticket | Not touching the UI |
 | `MODELS.md` | Models, free limits, measured numbers | Touching `llm.py` or any model call | Not touching models |
 | `SETUP.md` | Steps only he does: keys, accounts, repo | He is setting something up | Building code |
