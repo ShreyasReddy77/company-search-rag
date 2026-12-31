@@ -135,6 +135,8 @@ def page(page_address: str, api_address: str) -> Iterator[Page]:
             ),
         )
         page.on("pageerror", lambda error: errors.append(str(error)))
+        # `expect_file_chooser` does not wait until Chrome hands its file window over, so a key pressed right after it can be too early.
+        page.on("filechooser", lambda _: None)
         # As in vercel.json: /api goes to Python.
         page.route("**/api/**", lambda route: route.continue_(url=route.request.url.replace(page_address, api_address)))
         # Not as a tag in the page, which its content security policy refuses.
