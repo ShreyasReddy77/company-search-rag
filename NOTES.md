@@ -1286,6 +1286,8 @@ docker exec company-search-db psql -U postgres -c "DROP DATABASE trial16_step3c"
   visitor's question ends with their sandbox, so no case has to be found one by one, and `_steady_reads` is gone. Read on Neon on 31 Dec, before this went live: 82 saved replies without an end, from 25 to 30 Dec. One
   note had ever been saved there, our own test note of 30 Dec. Asked as the owner of that database: `SELECT count(*), min(started_at), max(started_at) FROM model_calls WHERE reply IS NOT NULL AND
   reply_ends_at IS NULL` and `SELECT count(*), min(at) FROM audit_log WHERE action = 'add'`.
+- **A browser test that sometimes failed on GitHub:** a key press opened no file window for the test within 30 seconds. Playwright's `expect_file_chooser` does not wait until Chrome hands its file window over, so the key came
+  too early: 23 of 75 runs failed. With a listener on the page from the start: 0 of 75 (31 Dec, `gh run view 52980425326`, jobs `test` and `fixed`). Not a fault of the page.
 
 **Known limit:** Chinese in a font that is not in the file, Arabic and Hindi come out incomplete or in the wrong order, and the page does not say so.
 

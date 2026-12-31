@@ -4,7 +4,7 @@ Updated every slice. Built so far (31 Dec 2026): the dataset command and its tab
 document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
 access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
 version. Asking, with conversations, the caps and the pot, is live too. So is a visitor's own note, since 30 Dec (#15). That a note can
-start from a PDF, with three samples and suggested questions, is built and goes live with the merge of #16. The rest is planned.
+start from a PDF, with three samples and suggested questions, is built and live. The rest is planned.
 
 ```mermaid
 flowchart LR
