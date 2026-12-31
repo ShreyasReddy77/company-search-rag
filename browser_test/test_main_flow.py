@@ -272,7 +272,8 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     page.keyboard.press("Enter")
     expect(document).to_contain_text("Deleted for everyone")
     page.keyboard.press("Escape")
-    expect(document).to_be_hidden()
+    # Hidden a few milliseconds before the page hands the focus on: a Tab in between, too fast for a person, would miss it.
+    expect(page.locator("dialog")).to_have_count(0)
     expect(listed).to_be_hidden()
     expect(replies.first).to_contain_text(not_found)
     # Its button is gone, so the keyboard goes on from the part of the page where it was.
