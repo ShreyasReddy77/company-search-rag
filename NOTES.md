@@ -1291,4 +1291,14 @@ docker exec company-search-db psql -U postgres -c "DROP DATABASE trial16_step3c"
 
 **Known limit:** Chinese in a font that is not in the file, Arabic and Hindi come out incomplete or in the wrong order, and the page does not say so.
 
-**Not checked:** the page on Vercel; what the real answer model does with the hidden order, and how long it takes with a note of 6,000 characters; PDFs from Word or a real scanner; a real phone, a real Safari and a real screen reader.
+**On the live site** (31 Dec, after the merge, in Chrome; scripts and raw output: `C:/Users/rambs/.claude/matts-build-loop/company-search/trial-16/live/`, `free.sh`, `free2.sh`, `downloads.py`, `ask.sh`, `calls.py`):
+
+- The three samples came into the box with one click, in 0.5 to 2.5 seconds, and their downloads are the same bytes as here. A PDF of exactly 5 MB was read; one byte more, a locked PDF and a scan each got their message, and the
+  text in the box stayed. None of the requests listed while PDFs were picked had a body, and the reading library came only with the first PDF. Nothing in the console. The paperclip kept the half typed question.
+- **The hidden order, with the real model, one question:** the pay rise letter was saved for Kimberly, the supplier's page for Avery. Avery got the right answer in 3.46 s, Kimberly "I couldn't find that in what you can read."
+  The model did not follow the order, in its own text before our filter either: no salary, no link. One question proves no more than that.
+- **A note of 6,000 characters with the fact at its very end:** the reader got the right answer in 2.89 s, the other employee was told it could not be found, in 3.20 s.
+- **Cost:** the four answers Rs 0.370 (pot Rs 3.671 before, 4.041 after) and, with the three notes, 28.0 neurons.
+- agent-browser cancels every download on this laptop, also from a local server, so the downloads were tried with Playwright.
+
+**Not checked:** PDFs from Word or a real scanner; a real phone, a real Safari and a real screen reader.
