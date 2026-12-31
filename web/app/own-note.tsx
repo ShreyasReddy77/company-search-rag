@@ -3,8 +3,9 @@ import { SOURCE_NAMES } from "./answer-text";
 import { ApiError, type CastMember, type Citation, type MemberRole } from "./api";
 import { accessOf, type Opened } from "./columns";
 import type { Pair } from "./conversations";
+import { FromPdf, type Reading } from "./from-pdf";
 import { Panel } from "./panel";
-import { LONGEST_NOTE, SOMETHING_TO_SEE } from "./pdf";
+import { LONGEST_NOTE, PdfError, readPdf, SOMETHING_TO_SEE } from "./pdf";
 
 /** A note that the visitor added. */
 export type Note = { cited: Citation; readers: MemberRole[] };
@@ -33,6 +34,9 @@ export function OwnNote({
   // Until the visitor ticks something it is the employee on the left, so that the two columns differ.
   const [ticked, setTicked] = useState<MemberRole[] | null>(null);
   const [saving, setSaving] = useState<Saving>("no");
+  const [reading, setReading] = useState<Reading>("no");
+  /** What the text of a PDF took the place of. */
+  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const readers = ticked ?? [pair[0]];
 
@@ -41,10 +45,31 @@ export function OwnNote({
     onAdd(text.trim(), readers).then(() => {
       setText("");
       setTicked(null);
+      setReplaced(null);
+      setReading("no");
       setSaving("no");
       // Not only taken off the page: the browser gives the focus back when it closes.
       form.current?.closest("dialog")?.close();
     }, setSaving);
+  }
+
+  function pick(file: Blob) {
+    setReading("waiting");
+    // The text and the ticks can't change until then.
+    readPdf(file).then((pdf) => {
+      if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked } : null);
+      setText(pdf.text);
+      setReading({ message: pdf.message });
+    }, setReading);
+  }
+
+  function putBack({ text, ticked }: NonNullable<typeof replaced>) {
+    setText(text);
+    setTicked(ticked);
+    setReplaced(null);
+    setReading("no");
+    // The link that had the focus is gone.
+    form.current?.querySelector("textarea")?.focus();
   }
 
   return (
@@ -64,6 +89,7 @@ export function OwnNote({
           onClose={() => {
             setIsOpen(false);
             if (saving instanceof ApiError) setSaving("no");
+            if (reading instanceof PdfError) setReading("no");
           }}
         >
           <NoteForm
@@ -72,9 +98,12 @@ export function OwnNote({
             text={text}
             readers={readers}
             saving={saving}
+            reading={reading}
             onText={setText}
             onReaders={setTicked}
             onSave={save}
+            onPdf={pick}
+            onPutBack={replaced ? () => putBack(replaced) : undefined}
           />
         </Panel>
       )}
@@ -88,22 +117,29 @@ export function NoteForm({
   text,
   readers,
   saving,
+  reading,
   onText,
   onReaders,
   onSave,
+  onPdf,
+  onPutBack,
 }: {
   formRef?: Ref<HTMLFormElement>;
   cast: CastMember[];
   text: string;
   readers: MemberRole[];
   saving: Saving;
+  reading: Reading;
   onText: (text: string) => void;
   onReaders: (readers: MemberRole[]) => void;
   onSave: () => void;
+  onPdf: (file: Blob) => void;
+  onPutBack?: () => void;
 }) {
   const isSaving = saving === "waiting";
+  const isBusy = isSaving || reading === "waiting";
   const isEmpty = !SOMETHING_TO_SEE.test(text);
-  const isOff = isEmpty || readers.length === 0 || isSaving;
+  const isOff = isEmpty || readers.length === 0 || isBusy;
 
   function send(event: FormEvent) {
     event.preventDefault();
@@ -111,14 +147,18 @@ export function NoteForm({
   }
 
   function tick(role: MemberRole) {
-    // What is being saved can't change any more.
-    if (isSaving) return;
+    // What is being saved can't change any more, nor what a PDF is about to replace.
+    if (isBusy) return;
     onReaders(cast.map((one) => one.role).filter((one) => readers.includes(one) !== (one === role)));
   }
 
   return (
     <form ref={formRef} className="note-form" onSubmit={send}>
-      <p>Write a short note and choose who may read it. Then ask about it as someone who may and as someone who may not.</p>
+      <p>
+        Write a note or start from a PDF, and choose who may read it. Then ask about it as someone who may and as someone who may
+        not.
+      </p>
+      <FromPdf reading={reading} isOff={isBusy} onPick={onPdf} onPutBack={isBusy ? undefined : onPutBack} />
       <div>
         <label htmlFor="note">Your note</label>
         <div className="box">
@@ -127,7 +167,7 @@ export function NoteForm({
             aria-describedby="note-notice"
             maxLength={LONGEST_NOTE}
             placeholder="For example: The Friday stand-up moves to 3 pm in the Tulip room."
-            readOnly={isSaving}
+            readOnly={isBusy}
             value={text}
             onChange={(event) => onText(event.target.value)}
           />

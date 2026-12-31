@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError, type CastMember, type MemberRole } from "../app/api";
 import { type Opened, whenOpened } from "../app/columns";
 import type { Pair } from "../app/conversations";
+import type { Reading } from "../app/from-pdf";
 import { type Note, NoteForm, NoteList } from "../app/own-note";
+import { PdfError } from "../app/pdf";
 import { press } from "./press";
 
 const CAST: CastMember[] = [
@@ -15,14 +17,34 @@ const CAST: CastMember[] = [
 const PAIR: Pair = ["finance", "engineer"];
 const OPENED = whenOpened({ id: "q", question: "Who?", opens_with: PAIR });
 
-const form = ({ text = "Tulip", readers = ["finance"] as MemberRole[], saving = "no" as "no" | "waiting" | ApiError } = {}) =>
+const form = ({
+  text = "Tulip",
+  readers = ["finance"] as MemberRole[],
+  saving = "no" as "no" | "waiting" | ApiError,
+  reading = "no" as Reading,
+} = {}) =>
   renderToStaticMarkup(
-    <NoteForm cast={CAST} text={text} readers={readers} saving={saving} onText={() => {}} onReaders={() => {}} onSave={() => {}} />,
+    <NoteForm
+      cast={CAST}
+      text={text}
+      readers={readers}
+      saving={saving}
+      reading={reading}
+      onText={() => {}}
+      onReaders={() => {}}
+      onSave={() => {}}
+      onPdf={() => {}}
+    />,
   ).replaceAll("&#x27;", "'");
-/** The words on the button, whether it is off, and the line beside it. */
+/** The words on the button that saves, whether it is off, and the line beside it. */
 function buttonOf(html: string) {
-  const [, off, words] = html.match(/<button[^>]*aria-disabled="(\w+)"[^>]*>(.*?)<\/button>/)!;
-  return [words, off === "true" ? "off" : "on", html.match(/role="status">(.*?)<\/p>/)![1]];
+  const [, off, words, line] = html.match(/<button type="submit"[^>]*aria-disabled="(\w+)"[^>]*>(.*?)<\/button><p role="status">(.*?)<\/p>/)!;
+  return [words, off === "true" ? "off" : "on", line];
+}
+/** Whether the field for a PDF is off, and what the line under it says. */
+function uploadOf(html: string) {
+  const [, off] = html.match(/<input id="pdf"[^>]*aria-disabled="(\w+)"/)!;
+  return [off === "true" ? "off" : "on", html.match(/role="(?:status|alert)">([^<]+)<\/p>/)?.[1] ?? ""];
 }
 
 const noteFor = (readers: MemberRole[], title = "My note: Tulip"): Note => ({
@@ -55,6 +77,27 @@ test("next to the note stands that nothing private belongs in it", () => {
   const [, notice] = html.match(new RegExp(`<p id="${described}"[^>]*>(.*?)</p>`))!;
   assert.equal(notice, "Nothing private, please. Here the note is gone when your 24 hours are over.");
   assert.match(html, /<textarea[^>]*maxLength="6000"[^>]*placeholder="For example: The Friday stand-up moves to 3 pm in the Tulip room\."/);
+});
+
+test("next to the upload stands that nothing private belongs in it", () => {
+  const html = form();
+  const [, field, described] = html.match(/<input id="(.*?)" type="file"[^>]*aria-describedby="(.*?)"/)!;
+  assert.match(html, new RegExp(`<label for="${field}">Start from a PDF</label>`));
+  const [, notice] = html.match(new RegExp(`<p id="${described}"[^>]*>(.*?)</p>`))!;
+  assert.equal(notice, "Nothing private, please. Your browser reads the PDF, the file is not sent to us.");
+});
+
+test("while a PDF is read or a note is saved, nothing can be picked, changed or saved", () => {
+  const reading = form({ reading: "waiting" });
+  assert.deepEqual(uploadOf(reading), ["off", "Reading the PDF…"]);
+  assert.deepEqual(buttonOf(reading), ["Save the note", "off", ""]);
+  assert.match(reading, /<textarea[^>]* readOnly=""/);
+  assert.deepEqual(uploadOf(form({ saving: "waiting" })), ["off", ""]);
+  assert.deepEqual(uploadOf(form()), ["on", ""]);
+  assert.doesNotMatch(form(), /<textarea[^>]* readOnly/);
+  const read = form({ reading: { message: "Only the first 20 pages were read." } });
+  assert.deepEqual(uploadOf(read), ["on", "Only the first 20 pages were read."]);
+  assert.match(form({ reading: new PdfError("This file is not a PDF.") }), /role="alert">This file is not a PDF\.<\/p>/);
 });
 
 test("every cast member can be ticked, by name and job title", () => {

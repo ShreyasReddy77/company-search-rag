@@ -47,7 +47,8 @@ body {
 
 button,
 select,
-textarea {
+textarea,
+::file-selector-button {
   background: none;
   border: 0;
   color: inherit;
@@ -55,11 +56,13 @@ textarea {
 }
 
 button,
-select {
+select,
+::file-selector-button {
   cursor: pointer;
 }
 
-.link {
+.link,
+::file-selector-button {
   color: inherit;
   height: max-content;
   padding: 4px 0;
@@ -70,7 +73,8 @@ select {
   white-space: nowrap;
 }
 
-.link:hover {
+.link:hover,
+::file-selector-button:hover {
   text-decoration-color: currentColor;
 }
 
@@ -798,6 +802,25 @@ dialog:has(.panel:focus-visible) {
 /* What the keyboard goes back to stops under the header. */
 .note-form :is(textarea, input) {
   scroll-margin-top: 8rem;
+}
+
+.from-pdf :is([type="file"], [role]:not(:empty)) {
+  margin-top: 8px;
+}
+
+[type="file"] {
+  display: block;
+  font: inherit;
+  /* Its own width is more than a phone has. */
+  width: 100%;
+}
+
+::file-selector-button {
+  margin-right: 12px;
+}
+
+[type="file"][aria-disabled="true"] {
+  color: var(--foam-soft);
 }
 
 .note-notice {

@@ -6,6 +6,8 @@ import re
 import socket
 import subprocess
 import threading
+import time
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,7 @@ import pytest
 import uvicorn
 from conftest import FakeModels, eventually
 from fastapi import FastAPI
-from playwright.sync_api import Locator, Page, expect, sync_playwright
+from playwright.sync_api import FilePayload, Locator, Page, Request, expect, sync_playwright
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
@@ -231,7 +233,7 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     expect(laura).to_be_checked()
     tab_to(page, laura)
     page.keyboard.press("Space")
-    expect(panel.get_by_role("status")).to_have_text("Choose at least one reader.")
+    expect(panel.get_by_text("Choose at least one reader.")).to_be_visible()
     page.keyboard.press("Space")
     assert accessibility_problems(page) == []
 
@@ -281,6 +283,181 @@ def test_add_a_note_and_ask_about_it(page: Page, models: FakeModels) -> None:
     expect(add).to_be_focused()
 
 
+def drawn(text: str, y: int = 700) -> bytes:
+    """The drawing order for one line of a PDF."""
+    return f"BT /F 12 Tf 72 {y} Td ({text}) Tj ET\n".encode()
+
+
+def pdf_of(*pages: bytes, padding: int = 0) -> bytes:
+    """A PDF with one page for each group of drawing orders, and with as many blanks as asked that nobody sees. The table of
+    places at the end is left out: a reader finds the parts without it."""
+    kids = " ".join(f"{10 + place} 0 R" for place in range(len(pages)))
+    parts = [
+        b"1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj",
+        f"2 0 obj <</Type/Pages/Kids[{kids}]/Count {len(pages)}>> endobj".encode(),
+        b"3 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj",
+        b"4 0 obj <</Length %d>> stream\n%b\nendstream endobj" % (padding, b" " * padding),
+    ]
+    for place, page in enumerate(pages):
+        packed = zlib.compress(page)
+        parts += [
+            b"%d 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R>>>>/Contents %d 0 R>> endobj"
+            % (10 + place, 1000 + place),
+            b"%d 0 obj <</Length %d/Filter/FlateDecode>> stream\n%b\nendstream endobj"
+            % (1000 + place, len(packed), packed),
+        ]
+    return b"%PDF-1.7\n" + b"\n".join(parts) + b"\ntrailer <</Root 1 0 R>>\n%%EOF"
+
+
+def pdf_file(content: bytes) -> FilePayload:
+    return {"name": "picked.pdf", "mimeType": "application/pdf", "buffer": content}
+
+
+def open_note_form(page: Page) -> Locator:
+    page.get_by_role("button", name="Add a note of your own").click()
+    return page.get_by_role("dialog", name="Add a note of your own")
+
+
+def has_pdf_library(page: Page) -> bool:
+    """Whether one of the scripts that this page has loaded holds the library that reads PDFs."""
+    scripts = page.evaluate(
+        "performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => /[.]m?js$/.test(name))"
+    )
+    assert scripts
+    return any("InvalidPDFException" in page.request.get(script).text() for script in scripts)
+
+
+def test_a_pdf_fills_the_box_and_is_sent_nowhere(page: Page) -> None:
+    panel = open_note_form(page)
+    upload, field = panel.get_by_label("Start from a PDF"), panel.get_by_label("Your note")
+    expect(upload).to_have_accessible_description(re.compile("Nothing private, please"))
+    field.fill("Typed by hand.")
+    panel.get_by_role("checkbox", name="sales").check()
+    assert not has_pdf_library(page)
+
+    requests: list[Request] = []
+    page.on("request", requests.append)
+    with page.expect_file_chooser() as chooser:
+        upload.click()
+    chooser.value.set_files(pdf_file(pdf_of(drawn("The stand-up moves.") + drawn("Bring a pen.", 640))))
+    expect(field).to_have_value("The stand-up moves.\n\nBring a pen.")
+    expect(panel).to_contain_text("The text is in the box. Change it if you like.")
+    assert accessibility_problems(page) == []
+
+    # The link gives back what the PDF replaced, the ticks too.
+    put_back = panel.get_by_role("button", name="Put my old text back")
+    panel.get_by_role("checkbox", name="sales").uncheck()
+    put_back.click()
+    expect(field).to_have_value("Typed by hand.")
+    expect(field).to_be_focused()
+    expect(panel.get_by_role("checkbox", name="sales")).to_be_checked()
+    expect(put_back).to_have_count(0)
+    expect(panel).not_to_contain_text("The text is in the box.")
+
+    # The same file once more. The field is empty again, or the browser would not call that a new choice.
+    with page.expect_file_chooser() as chooser:
+        upload.click()
+    expect(upload).to_have_value("")
+    chooser.value.set_files(pdf_file(pdf_of(drawn("The stand-up moves."))))
+    expect(field).to_have_value("The stand-up moves.")
+    field.press("End")
+    page.keyboard.type(" To the Tulip room.")
+    assert has_pdf_library(page)
+    assert requests
+    assert [request.url for request in requests if request.method != "GET" or request.post_data_buffer] == []
+
+    with page.expect_request("**/notes") as saved:
+        panel.get_by_role("button", name="Save the note").click()
+    assert saved.value.post_data_json == {
+        "text": "The stand-up moves. To the Tulip room.",
+        "readers": ["sales", "finance"],
+    }
+    expect(panel).to_be_hidden()
+    # A new note begins with an empty form.
+    expect(page.locator("dialog")).to_have_count(0)
+    open_note_form(page)
+    expect(field).to_have_value("")
+    expect(put_back).to_have_count(0)
+    expect(panel).not_to_contain_text("The text is in the box.")
+
+
+def test_the_limits_of_a_pdf(page: Page) -> None:
+    panel = open_note_form(page)
+    upload, field = panel.get_by_label("Start from a PDF"), panel.get_by_label("Your note")
+    save = panel.get_by_role("button", name="Save the note")
+    guess = 5_000_000
+    largest = pdf_of(
+        drawn("The largest."), padding=guess + 5 * 1024 * 1024 - len(pdf_of(drawn("The largest."), padding=guess))
+    )
+    assert len(largest) == 5 * 1024 * 1024
+    upload.set_input_files(pdf_file(largest))
+    expect(field).to_have_value("The largest.")
+
+    upload.set_input_files(pdf_file(pdf_of(*[drawn(f"Page {number}.") for number in range(1, 22)])))
+    expect(field).to_have_value("\n\n".join(f"Page {number}." for number in range(1, 21)))
+    expect(panel).to_contain_text("Only the first 20 pages were read.")
+
+    # Two pages of 50 lines are more than a note can hold.
+    long_page = b"".join(drawn("words " * 14, 800 - 14 * line) for line in range(50))
+    upload.set_input_files(pdf_file(pdf_of(long_page, long_page)))
+    expect(panel).to_contain_text(
+        "This PDF is longer than a note can be. Only its first 6,000 characters are in the box."
+    )
+    assert len(field.input_value()) == 6000
+    expect(panel).to_contain_text("6,000 characters at most.")
+
+    # Slow on purpose: half a megabyte that unpacks to 200. It goes on while the form is closed.
+    field.fill("Typed by hand.")
+    began = time.monotonic()
+    upload.set_input_files(pdf_file(pdf_of(drawn("x") * 6_000_000)))
+    expect(panel).to_contain_text("Reading the PDF…")
+    expect(save).to_have_attribute("aria-disabled", "true")
+    expect(field).not_to_be_editable()
+    assert accessibility_problems(page) == []
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog")).to_have_count(0)
+    open_note_form(page)
+    expect(panel).to_contain_text("Reading the PDF…")
+    expect(panel.get_by_role("alert")).to_have_text(
+        "Reading this PDF takes too long. Please try another one.", timeout=ANSWER_MILLISECONDS
+    )
+    assert 10 <= time.monotonic() - began < 15
+    expect(field).to_have_value("Typed by hand.")
+    upload.set_input_files(pdf_file(pdf_of(drawn("The next one."))))
+    expect(field).to_have_value("The next one.")
+    expect(panel.get_by_role("alert")).to_have_count(0)
+
+
+def test_a_file_without_a_text_says_why_and_leaves_the_box_alone(page: Page) -> None:
+    panel = open_note_form(page)
+    field, sales = panel.get_by_label("Your note"), panel.get_by_role("checkbox", name="sales")
+    field.fill("Typed by hand.")
+    sales.check()
+    whole = pdf_of(drawn("One line."))
+    for content, message in [
+        (pdf_of(b"0 0 100 100 re f"), "There is no text in this PDF. It may be a scan or a picture."),
+        (
+            (Path(__file__).parent / "locked.pdf").read_bytes(),
+            "This PDF is locked with a password. Save it without one and try again.",
+        ),
+        (whole[:20], "This PDF is broken and can’t be read."),
+        (pdf_of(padding=5 * 1024 * 1024), "This PDF is larger than 5 MB. Please choose a smaller one."),
+        (b"Only a text file.", "This file is not a PDF."),
+        (b"", "This file is not a PDF."),
+    ]:
+        # Nothing is left of the message before.
+        panel.get_by_label("Start from a PDF").set_input_files(pdf_file(whole))
+        expect(panel).to_contain_text("The text is in the box.")
+        panel.get_by_role("button", name="Put my old text back").click()
+        expect(panel.get_by_role("alert")).to_have_count(0)
+        panel.get_by_label("Start from a PDF").set_input_files(pdf_file(content))
+        expect(panel.get_by_role("alert")).to_have_text(message)
+        expect(panel).not_to_contain_text("The text is in the box.")
+        expect(field).to_have_value("Typed by hand.")
+        expect(sales).to_be_checked()
+    assert accessibility_problems(page) == []
+
+
 def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, models: FakeModels) -> None:
     page.set_viewport_size({"width": 360, "height": 640})
     # The widest letter, and more of them than one line holds.
@@ -289,6 +466,16 @@ def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, model
     page.keyboard.press("Enter")
     expect(page.locator(".own")).to_contain_text("W" * 40, timeout=ANSWER_MILLISECONDS)
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+
+
+def test_the_field_for_a_pdf_does_not_widen_the_form_on_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    panel = open_note_form(page)
+    assert panel.evaluate("(form) => form.scrollWidth - form.clientWidth") == 0
+    upload = panel.get_by_label("Start from a PDF")
+    upload.set_input_files({**pdf_file(pdf_of(drawn("One line."))), "name": f"{'long name ' * 12}.pdf"})
+    expect(panel).to_contain_text("The text is in the box.")
+    assert panel.evaluate("(form) => form.scrollWidth - form.clientWidth") == 0
 
 
 def test_the_focus_ring_of_the_save_button_is_whole_on_a_phone(page: Page) -> None:
