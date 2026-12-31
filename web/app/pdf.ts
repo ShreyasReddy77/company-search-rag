@@ -6,12 +6,21 @@ export const LONGEST_NOTE = 6000;
 export const LARGEST_PDF_MB = 5;
 export const MOST_PAGES = 20;
 export const LONGEST_READING_SECONDS = 10;
+// For the library, and again for its worker. Both together are half a megabyte, so a slow phone has enough time.
+export const LONGEST_LOADING_SECONDS = 60;
 
 // The first bytes of a PDF hold it, but not always the very first.
 const HEADER_BYTES = 1024;
 
 // As in api.py: more than spaces, control characters and what no font shows, such as a zero-width space.
 export const SOMETHING_TO_SEE = /[^\s\p{Cc}\p{DI}]/u;
+
+/** A line longer than this share of the longest one was wrapped. */
+const WRAPPED_WIDTH = 0.8;
+/** Above this distance between two lines, in letter heights, a new paragraph begins. */
+const PARAGRAPH_GAP = 2;
+/** Below this one a wrapped line goes on in the next. */
+const LINE_GAP = 1.7;
 
 const NOT_LOADED = "The PDF reader could not be loaded. Please try again.";
 const BROKEN = "This PDF is broken and can’t be read.";
@@ -34,21 +43,21 @@ export async function readPdf(file: Blob): Promise<PdfText> {
   });
   if (!header.includes("%PDF-")) throw new PdfError("This file is not a PDF.");
   // Only now, so that nobody else loads it.
-  const { getDocument, GlobalWorkerOptions, PasswordException } = await import("pdfjs-dist/legacy/build/pdf.mjs").catch(() => {
-    throw new PdfError(NOT_LOADED);
-  });
+  const { getDocument, GlobalWorkerOptions, PasswordException } = await inTime(import("pdfjs-dist/legacy/build/pdf.mjs"));
   // A worker of our own for each file: ending it is the only thing that stops a file that is slow on purpose.
   const worker = new Worker(new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
   let clock: number | undefined;
   const stopped = new Promise<never>((_, reject) => {
+    const stopAfter = (seconds: number, message: string) => {
+      clearTimeout(clock);
+      clock = window.setTimeout(() => reject(new PdfError(message)), seconds * 1000);
+    };
+    stopAfter(LONGEST_LOADING_SECONDS, NOT_LOADED);
     worker.addEventListener("error", () => reject(new PdfError(NOT_LOADED)));
     // Its first message says that it is there. A slow line does not count against the file.
     worker.addEventListener(
       "message",
-      () => {
-        const tooSlow = new PdfError("Reading this PDF takes too long. Please try another one.");
-        clock = window.setTimeout(() => reject(tooSlow), LONGEST_READING_SECONDS * 1000);
-      },
+      () => stopAfter(LONGEST_READING_SECONDS, "Reading this PDF takes too long. Please try another one."),
       { once: true },
     );
   });
@@ -81,6 +90,19 @@ export async function readPdf(file: Blob): Promise<PdfText> {
     clearTimeout(clock);
     worker.terminate();
   }
+}
+
+/** The library, or the message that it did not come. */
+async function inTime<Library>(library: Promise<Library>): Promise<Library> {
+  let clock: ReturnType<typeof setTimeout>;
+  const tooLong = new Promise<never>((_, reject) => {
+    clock = setTimeout(reject, LONGEST_LOADING_SECONDS * 1000);
+  });
+  return Promise.race([library, tooLong])
+    .catch(() => {
+      throw new PdfError(NOT_LOADED);
+    })
+    .finally(() => clearTimeout(clock));
 }
 
 /** What fits into a note, and what the visitor is told about it. */
@@ -125,9 +147,9 @@ export function textOf(pieces: Piece[]): string {
       const next = lines[place + 1];
       if (!next) return text;
       const gap = Math.abs(y - next.y);
-      const wasWrapped = right - left > 0.8 * widest;
-      if (gap > 2 * height && next.y < y) return `${text}\n\n`;
-      return wasWrapped && (gap < 1.7 * height || next.y > y) ? `${text.trimEnd()} ` : `${text}\n`;
+      const wasWrapped = right - left > WRAPPED_WIDTH * widest;
+      if (gap > PARAGRAPH_GAP * height && next.y < y) return `${text}\n\n`;
+      return wasWrapped && (gap < LINE_GAP * height || next.y > y) ? `${text.trimEnd()} ` : `${text}\n`;
     })
     .join("")
     // Postgres and the API refuse a NUL, which some fonts give for a letter, and half an emoji.

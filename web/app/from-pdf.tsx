@@ -1,5 +1,5 @@
 import { type Ref, useRef } from "react";
-import type { MemberRole } from "./api";
+import { LONGEST_REPLY_MS, type MemberRole } from "./api";
 import { PdfError } from "./pdf";
 
 /** What became of the PDF that was picked last. */
@@ -53,10 +53,10 @@ const SAMPLES: Sample[] = [
 
 export async function loadSample(address: string): Promise<Blob> {
   try {
-    const reply = await fetch(address);
+    const reply = await fetch(address, { signal: AbortSignal.timeout(LONGEST_REPLY_MS) });
     if (reply.ok) return await reply.blob();
   } catch {
-    // No connection. The visitor is told the same.
+    // No connection, or too slow a one. The visitor is told the same.
   }
   throw new PdfError("The sample could not be loaded. Please try again.");
 }

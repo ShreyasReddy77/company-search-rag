@@ -54,7 +54,7 @@ export type AuditEntry = {
 // midnight when a cap is reached.
 const LONGEST_WAIT_SECONDS = 600;
 // The API ends an answer after 20 seconds. Without a limit of our own a lost connection could leave a column waiting for minutes.
-const LONGEST_REPLY_MS = 40_000;
+export const LONGEST_REPLY_MS = 40_000;
 // Rarely a reply takes many seconds although the site is quick for others at that moment (NOTES.md, "The slow spell").
 const SEND_AGAIN_MS = 3_000;
 

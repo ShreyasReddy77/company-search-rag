@@ -43,7 +43,7 @@ function buttonOf(html: string) {
   return [words, off === "true" ? "off" : "on", line];
 }
 /** Whether the field for a PDF is off, and what the line under it says. */
-function uploadOf(html: string) {
+function pdfFieldOf(html: string) {
   const [, off] = html.match(/<input id="pdf"[^>]*aria-disabled="(\w+)"/)!;
   return [off === "true" ? "off" : "on", html.match(/role="(?:status|alert)">([^<]+)<\/p>/)?.[1] ?? ""];
 }
@@ -84,7 +84,7 @@ test("next to the note stands that nothing private belongs in it", () => {
   assert.match(html, /<textarea[^>]*maxLength="6000"[^>]*placeholder="For example: The Friday stand-up moves to 3 pm in the Tulip room\."/);
 });
 
-test("next to the upload stands that nothing private belongs in it", () => {
+test("next to the field for a PDF stands that nothing private belongs in it", () => {
   const html = form();
   const [, field, described] = html.match(/<input id="(.*?)"[^>]*aria-describedby="(.*?)"[^>]*type="file"/)!;
   assert.match(html, new RegExp(`<label for="${field}">Start from a PDF</label>`));
@@ -94,14 +94,14 @@ test("next to the upload stands that nothing private belongs in it", () => {
 
 test("while a PDF is read or a note is saved, nothing can be picked, changed or saved", () => {
   const reading = form({ reading: "waiting" });
-  assert.deepEqual(uploadOf(reading), ["off", "Reading the PDF…"]);
+  assert.deepEqual(pdfFieldOf(reading), ["off", "Reading the PDF…"]);
   assert.deepEqual(buttonOf(reading), ["Save the note", "off", ""]);
   assert.match(reading, /<textarea[^>]* readOnly=""/);
-  assert.deepEqual(uploadOf(form({ saving: "waiting" })), ["off", ""]);
-  assert.deepEqual(uploadOf(form()), ["on", ""]);
+  assert.deepEqual(pdfFieldOf(form({ saving: "waiting" })), ["off", ""]);
+  assert.deepEqual(pdfFieldOf(form()), ["on", ""]);
   assert.doesNotMatch(form(), /<textarea[^>]* readOnly/);
   const read = form({ reading: { message: "Only the first 20 pages were read." } });
-  assert.deepEqual(uploadOf(read), ["on", "Only the first 20 pages were read."]);
+  assert.deepEqual(pdfFieldOf(read), ["on", "Only the first 20 pages were read."]);
   assert.match(form({ reading: new PdfError("This file is not a PDF.") }), /role="alert">This file is not a PDF\.<\/p>/);
 });
 
@@ -177,6 +177,22 @@ test("a sample that does not come says so", async () => {
     globalThis.fetch = reply;
     await assert.rejects(loadSample("/samples/pay-rise-letter.pdf"), new PdfError("The sample could not be loaded. Please try again."));
   }
+});
+
+test("a sample that never comes ends, and says so", async (context) => {
+  const clock = new AbortController();
+  const limit = context.mock.method(AbortSignal, "timeout", () => clock.signal);
+  globalThis.fetch = (_, init) =>
+    new Promise((_, refuse) => init?.signal?.addEventListener("abort", () => refuse(init.signal!.reason)));
+  const loading = loadSample("/samples/pay-rise-letter.pdf");
+  clock.abort(new DOMException("Too long.", "TimeoutError"));
+  // Without a limit nothing would ever come.
+  const never = new Promise<never>((_, refuse) => setTimeout(() => refuse(new Error("It still waits.")), 50));
+  await assert.rejects(
+    Promise.race([loading, never]),
+    new PdfError("The sample could not be loaded. Please try again."),
+  );
+  assert.deepEqual(limit.mock.calls.map((call) => call.arguments), [[40_000]]);
 });
 
 test("every cast member can be ticked, by name and job title", () => {
