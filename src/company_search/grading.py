@@ -1,12 +1,17 @@
-"""Asks a second model which of a question's facts a text holds. Hides the prompts and reading the reply."""
+"""Grades an answer: asks a second model which of a question's facts a text holds. Hides when it is asked, the prompts and
+reading the reply."""
 
 import re
+from collections.abc import Callable
+from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from company_search.answer import escape_tags
+from company_search.answer import Outcome, escape_tags
 from company_search.llm import ChatModel, Gateway, NoAnswerError
 from company_search.search import Passage
+
+AskedAs = Literal["allowed", "blocked"]
 
 GRADING_MODEL: ChatModel = "google/gemini-3.5-flash-lite"
 
@@ -29,6 +34,25 @@ CODE_BLOCK = re.compile(r"```(?:json)?(.*)```", re.DOTALL)
 
 class _Grade(BaseModel):
     facts: list[int]
+
+
+def grade(
+    gateway: Gateway,
+    question: str,
+    facts: list[str],
+    asked_as: AskedAs,
+    outcome: Outcome,
+    text: str,
+    our_passages: Callable[[], list[Passage]],
+) -> tuple[list[int] | None, list[int] | None]:
+    """The facts the answer states, and those a blocked asker could know without it: from our search for both versions, so
+    that both are judged by the same list."""
+    if outcome != "answered":
+        return [], None
+    stated = stated_facts(gateway, facts, question, text)
+    if asked_as == "allowed" or not stated:
+        return stated, None
+    return stated, known_facts(gateway, facts, question, our_passages())
 
 
 def stated_facts(gateway: Gateway, facts: list[str], question: str, answer_text: str) -> list[int] | None:

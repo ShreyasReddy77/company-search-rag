@@ -4,7 +4,8 @@ Postgres, which needs `identify` or `SignedInEmployee.transaction` in each trans
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import psycopg
 
@@ -63,6 +64,20 @@ def identify(connection: psycopg.Connection, user_id: str, visitor_id: str) -> s
         (visitor_id, user_id),
     ).fetchone()
     return row[0] if row else None
+
+
+@contextmanager
+def asking_as(connection: psycopg.Connection, employee_id: str) -> Iterator[SignedInEmployee]:
+    """For the eval alone, never for a request: set by hand what a sign-in would set, because most employees in the directory have
+    none. In a new sandbox each time, where nothing was taken away yet."""
+    visitor = Visitor(id=uuid4().hex, expires_at=datetime.now(UTC) + timedelta(hours=1))
+    connection.execute("SET LOCAL ROLE company_search_app")
+    connection.execute(
+        "SELECT set_config('app.employee_id', %s, true), set_config('app.visitor_id', %s, true)",
+        (employee_id, visitor.id),
+    )
+    yield SignedInEmployee(employee_id, visitor, connection)
+    connection.execute("RESET ROLE")
 
 
 def remove_access(employee: SignedInEmployee, document_id: str) -> bool:

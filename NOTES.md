@@ -678,7 +678,7 @@ here, it printed "the same order: False" that day. The plan that Postgres picks 
 ```powershell
 uv run python -c "
 import psycopg
-from company_search.measure_search import asking_as
+from company_search.access import asking_as
 from company_search.search import keyword_search
 with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_search') as db, db.transaction(force_rollback=True):
     [(question,)] = db.execute('SELECT question FROM questions WHERE id = %s', ('qst_0435',)).fetchall()

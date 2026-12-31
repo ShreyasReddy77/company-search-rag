@@ -19,14 +19,13 @@ from psycopg.rows import class_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, TypeAdapter
 
-from company_search.access import MAY_READ, remove_access
+from company_search.access import MAY_READ, asking_as, remove_access
 from company_search.answer import answer
 from company_search.attacks import dataset_address
 from company_search.conversations import HeldBackDocument
 from company_search.database import owner_database_url
 from company_search.eval_gateway import gateway_from_settings
 from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError
-from company_search.measure_search import asking_as
 from company_search.prompt_only import search_everything
 from company_search.run_eval import RUNS, setup_hash
 

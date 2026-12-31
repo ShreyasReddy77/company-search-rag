@@ -6,9 +6,9 @@ from uuid import uuid4
 
 import psycopg
 
+from company_search.access import asking_as
 from company_search.answer import Answer, write_answer
 from company_search.llm import Gateway
-from company_search.measure_search import asking_as
 from company_search.search import Passage, search
 
 ACCESS_RULES = """

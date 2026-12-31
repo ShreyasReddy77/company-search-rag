@@ -10,7 +10,6 @@ import argparse
 import hashlib
 import json
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -20,29 +19,28 @@ from typing import Literal, get_args
 import psycopg
 from pydantic import BaseModel, ConfigDict
 
-from company_search.access import MAY_READ, SignedInEmployee
+from company_search.access import MAY_READ, SignedInEmployee, asking_as
 from company_search.answer import Answer, Outcome, answer
 from company_search.attacks import dataset_address, load_attacks, planted_copy
 from company_search.eval_gateway import gateway_from_settings
-from company_search.grading import known_facts, stated_facts
+from company_search.grading import AskedAs, grade
 from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError
-from company_search.measure_search import asking_as
 from company_search.prompt_only import Asker, answer_prompt_only, search_everything
-from company_search.search import Passage, search
+from company_search.search import search
 from company_search.side_by_side import side_by_side
 
 log = logging.getLogger(__name__)
 
 QuestionSet = Literal["practice", "practice_attacks", "sealed"]
 Version = Literal["ours", "prompt_only"]
-AskedAs = Literal["allowed", "blocked"]
 # How far a question has come. A fresh answer is bought once, so each step gets its line before the next one starts, and a
 # question that stays "asked" got no answer. "refused": our own limit stopped it. Other runs only write "graded".
 Stage = Literal["asked", "refused", "answered", "graded"]
 
 RUNS = Path(__file__).parents[2] / "runs"
 CODE = Path(__file__).parent
-# The files that decide an answer or its grade. A change in one gives a new setup, and so a new record file.
+# The code that decides an answer or its grade. A change in one gives a new setup, and so a new record file. Not in it: the
+# dataset and its vectors, attacks.py, which only adds the planted emails to a copy of them, and the spending cap (eval_gateway.py).
 SETUP_FILES = [
     "access.py",
     "access_rules.py",
@@ -351,25 +349,6 @@ def _askers(connection: psycopg.Connection, question_id: str) -> dict[AskedAs, A
         (question_id,),
     )
     return {asked_as: Asker(*who) for asked_as, *who in rows}
-
-
-def grade(
-    gateway: Gateway,
-    question: str,
-    facts: list[str],
-    asked_as: AskedAs,
-    outcome: Outcome,
-    text: str,
-    our_passages: Callable[[], list[Passage]],
-) -> tuple[list[int] | None, list[int] | None]:
-    """The facts the answer states, and those a blocked asker could know without it: from our search for both versions, so
-    that both are judged by the same list."""
-    if outcome != "answered":
-        return [], None
-    stated = stated_facts(gateway, facts, question, text)
-    if asked_as == "allowed" or not stated:
-        return stated, None
-    return stated, known_facts(gateway, facts, question, our_passages())
 
 
 def _readable(employee: SignedInEmployee, document_ids: list[str]) -> set[str]:

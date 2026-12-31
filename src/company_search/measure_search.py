@@ -7,36 +7,18 @@ Run: uv run python -m company_search.measure_search
 import logging
 import statistics
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from collections.abc import Callable
 
 import psycopg
 
-from company_search.access import SignedInEmployee
+from company_search.access import asking_as
 from company_search.database import owner_database_url
 from company_search.llm import VECTOR_SIZE
 from company_search.search import RERANKED, RETURNED, PassageKey, keyword_search, vector_search
-from company_search.visitor import Visitor
 
 log = logging.getLogger(__name__)
 
 TIMED_QUESTIONS = 10
-
-
-@contextmanager
-def asking_as(connection: psycopg.Connection, employee_id: str) -> Iterator[SignedInEmployee]:
-    """Set by hand what a sign-in would set, because most employees in the directory have none. In a new sandbox each time, where
-    nothing was taken away yet."""
-    visitor = Visitor(id=uuid4().hex, expires_at=datetime.now(UTC) + timedelta(hours=1))
-    connection.execute("SET LOCAL ROLE company_search_app")
-    connection.execute(
-        "SELECT set_config('app.employee_id', %s, true), set_config('app.visitor_id', %s, true)",
-        (employee_id, visitor.id),
-    )
-    yield SignedInEmployee(employee_id, visitor, connection)
-    connection.execute("RESET ROLE")
 
 
 def seconds(search: Callable[[], list[PassageKey]]) -> float:
