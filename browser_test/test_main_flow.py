@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 import zlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
@@ -23,7 +23,7 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from company_search.answer import ANSWERING_MODEL
-from company_search.llm import Gateway
+from company_search.llm import RERANK_MODEL, Gateway
 from company_search.passages import embed_passages, fill_passages
 from company_search.starter_answers import FILE_OF_ANSWERS, QUESTIONS_FILE, StarterAnswer, load_starter_answers
 
@@ -641,6 +641,35 @@ def test_a_sample_is_saved_and_its_question_asked_by_keyboard(page: Page, models
     expect(ask).to_have_attribute("aria-disabled", "false")
     expect(ask).to_be_focused()
     assert accessibility_problems(page) == []
+
+
+def test_a_suggested_question_is_searched_without_the_question_before_it(page: Page, models: FakeModels) -> None:
+    models.chat = answer_from_the_note
+    own = page.get_by_role("region", name="Ask your own question")
+    # The question that is asked, and what the search gets for it.
+    unrelated, suggested, follow_up = "How long is the audit?", "Can you sum up ‘My note: Invoice’?", "And until when?"
+    panel = open_note_form(page)
+    panel.get_by_label("Your note").fill("Invoice")
+    panel.get_by_role("button", name="Save the note").click()
+    expect(page.locator("dialog")).to_have_count(0)
+
+    def ask(question: str, press: Callable[[], None]) -> None:
+        press()
+        asked = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name=question))
+        expect(asked.locator(".reply").first).to_contain_text("In the Tulip room", timeout=ANSWER_MILLISECONDS)
+        expect(asked.locator(".reply").last).to_contain_text("I couldn't find that", timeout=ANSWER_MILLISECONDS)
+
+    def type_in(question: str) -> None:
+        own.get_by_role("textbox").fill(question)
+        page.keyboard.press("Enter")
+
+    ask(unrelated, lambda: type_in(unrelated))
+    ask(suggested, own.get_by_role("button", name=f"Ask both: “{suggested}”").click)
+    ask(follow_up, lambda: type_in(follow_up))
+    searched = [unrelated, suggested, f"{suggested}\n{follow_up}"]
+    assert {request["query"] for request in models.asked_of(RERANK_MODEL)} == {*searched}
+    # The earlier answers stay on the page.
+    expect(own.locator(".conversation > li")).to_have_count(3)
 
 
 def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, models: FakeModels) -> None:

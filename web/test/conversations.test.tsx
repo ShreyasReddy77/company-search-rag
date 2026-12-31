@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 import { ApiError } from "../app/api";
 import { type Conversations, startConversations } from "../app/conversations";
 
-type Asked = { employee: string; question: string; conversation_id?: string };
+type Asked = { employee: string; question: string; conversation_id?: string; stands_alone?: boolean };
 
 let asked: Asked[] = [];
 let shown: Conversations;
@@ -57,6 +57,38 @@ test("a follow-up goes to each employee's own conversation", async () => {
   assert.deepEqual(conversationsAsked(), ["engineer: engineer 1", "finance: finance 1"]);
   assert.deepEqual(shown.asked.map(({ question }) => question), ["Who?", "And why?"]);
   assert.deepEqual(replies()[1], ["Nothing for finance.", "Nothing for engineer."]);
+});
+
+test("a question that stands alone says so, also when it is asked again, and the next one does not", async () => {
+  const own = start();
+  await own.ask("Who?");
+  reply = (request) => (request.employee === "engineer" ? stopped() : answer(request));
+  await own.ask("What is in my note?", true);
+  assert.deepEqual(replies()[1], ["Nothing for finance.", "Stopped."]);
+  reply = answer;
+  await own.askAgain(1);
+  await own.ask("And why?");
+  assert.deepEqual(asked.map(({ question, stands_alone }) => [question, stands_alone]), [
+    ["Who?", undefined],
+    ["Who?", undefined],
+    ["What is in my note?", true],
+    ["What is in my note?", true],
+    ["What is in my note?", true],
+    ["And why?", undefined],
+    ["And why?", undefined],
+  ]);
+  assert.deepEqual(conversationsAsked().slice(0, 3), ["engineer: engineer 1", "engineer: engineer 1", "engineer: engineer 1"]);
+});
+
+test("a question that stands alone still does so after its answer was taken away and is asked for again", async () => {
+  const own = start();
+  reply = answered(0);
+  await own.ask("What is in my note?", true);
+  keep(["What is in my note?"], [0]);
+  await own.readAgain(["finance"]);
+  asked = [];
+  await own.askAgain(0);
+  assert.deepEqual(asked.map(({ stands_alone }) => stands_alone), [true]);
 });
 
 test("choosing another employee starts a new conversation for both", async () => {

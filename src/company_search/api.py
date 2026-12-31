@@ -124,6 +124,8 @@ class Question(BaseModel):
     ]
     # None starts a conversation.
     conversation_id: str | None = Field(default=None, pattern=CONVERSATION_ID)
+    # Saved in its conversation, but searched and answered without what was asked there before.
+    stands_alone: bool = False
 
 
 class Note(BaseModel):
@@ -312,7 +314,8 @@ def create_app(
                     in_time.end_replies(employee.visitor.expires_at)
             if asked.conversation_id and not earlier:
                 raise HTTPException(404, CONVERSATION_NOT_FOUND)
-            shown = [Earlier(one.question, one.text if one.outcome == "answered" else None) for one in earlier]
+            followed = [] if asked.stands_alone else earlier
+            shown = [Earlier(one.question, one.text if one.outcome == "answered" else None) for one in followed]
             require_money(in_time, asked.question, shown)
             with employee.transaction(in_time.seconds_left()):
                 count_answer(employee.connection, employee.visitor.id, clock())
@@ -322,7 +325,7 @@ def create_app(
                 # No `Retry-After`: the saved reply would come again.
                 raise HTTPException(503, "The AI model gave no whole answer. Please ask in other words.")
             with employee.transaction(in_time.seconds_left(SAVING_SECONDS)):
-                saved = add_question(employee, conversation_id, asked.question, new_answer, earlier)
+                saved = add_question(employee, conversation_id, asked.question, new_answer, followed)
                 outcome: AuditOutcome = "done" if saved.outcome == "answered" else "not_found"
                 audit_log.record(employee, request_id, "ask", saved.used_document_ids, outcome)
                 behind = Behind(given=given_documents(employee, new_answer), held_back=None)

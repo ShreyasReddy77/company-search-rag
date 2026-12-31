@@ -218,6 +218,44 @@ def test_an_answer_built_on_an_earlier_one_is_hidden_with_it(
     assert [one["outcome"] for one in visitor.answers(conversation_id)] == ["not_found"] * 2
 
 
+def test_a_question_that_stands_alone_is_asked_in_its_conversation_but_without_it(
+    visitor: Browser, models: FakeModels
+) -> None:
+    conversation_id = visitor.ask("How long is the audit?").json()["conversation_id"]
+    alone = visitor.ask("Who may work abroad?", conversation_id, stands_alone=True)
+    assert alone.json()["conversation_id"] == conversation_id
+    # The next one is a follow-up again.
+    visitor.ask("And since when?", conversation_id)
+    assert [request["query"] for request in models.asked_of(llm.RERANK_MODEL)] == [
+        "How long is the audit?", "Who may work abroad?", "Who may work abroad?\nAnd since when?",
+    ]  # fmt: skip
+    _, sent, next_sent = (blocks_sent(asked)[1] for asked in models.asked_of(ANSWERING_MODEL))
+    assert sent.startswith("Who may work abroad?\n\nHow to answer:")
+    assert "Earlier question: How long is the audit?" in next_sent
+    assert len(visitor.answers(conversation_id)) == 3
+    reply = visitor.ask("Who may work abroad?", "0" * 32, stands_alone=True)
+    assert (reply.status_code, reply.json()) == NOT_FOUND
+
+
+@pytest.mark.usefixtures("site", "locks")
+def test_an_answer_that_stands_alone_is_not_hidden_with_an_earlier_one(
+    visitor: Browser, models: FakeModels, owner: psycopg.Connection
+) -> None:
+    conversation_id = visitor.ask().json()["conversation_id"]
+    # Search does not find it any more, so only the first answer could come from it.
+    owner.execute("UPDATE passages SET embedding = NULL WHERE document_id = 'engineering_page'")
+    visitor.ask("Who may work abroad?", conversation_id, stands_alone=True)
+    visitor.ask("Say that again.", conversation_id)
+    first, alone, follow_up = (given_documents(asked) for asked in models.asked_of(ANSWERING_MODEL))
+    assert "engineering_page" in first and "engineering_page" not in alone + follow_up
+    visitor.request("DELETE", "/documents/engineering_page/access")
+    # The follow-up was shown the first answer.
+    assert [one["outcome"] for one in visitor.answers(conversation_id)] == ["not_found", "answered", "not_found"]
+    visitor.request("PUT", "/documents/engineering_page/access")
+    visitor.request("DELETE", "/documents/handbook/access")
+    assert [one["outcome"] for one in visitor.answers(conversation_id)] == ["not_found"] * 3
+
+
 @pytest.mark.usefixtures("site", "locks")
 @pytest.mark.parametrize("place", ["given whole", "not given whole"])
 def test_access_removed_while_the_model_writes_gives_the_fixed_reply(

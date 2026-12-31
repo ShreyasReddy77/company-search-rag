@@ -260,7 +260,8 @@ export function Home() {
           opened={opened}
           notes={notes}
           isAsking={isWaiting(conversations)}
-          onAsk={own.ask}
+          // These questions say themselves what they are about. The question before would lead the search away from the note.
+          onAsk={(question) => own.ask(question, true)}
           onAdd={addNote}
           onOpen={openDocument}
         >

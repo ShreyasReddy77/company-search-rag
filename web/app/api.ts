@@ -171,12 +171,13 @@ export function asEmployee(role: MemberRole) {
         if (error.status === 404) return null;
         throw error;
       }),
-    /** Without a conversation it starts one. The reply names it, for the next question. */
-    ask: (question: string, conversationId?: string) =>
+    /** Without a conversation it starts one. The reply names it, for the next question. One that stands alone is answered without what
+     * was asked before it. */
+    ask: (question: string, conversationId?: string, standsAlone?: boolean) =>
       signedIn<Answer & { conversation_id: string }>("/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, conversation_id: conversationId }),
+        body: JSON.stringify({ question, conversation_id: conversationId, stands_alone: standsAlone }),
       }),
     /** The visitor's own document, for these readers only. The employee need not be one of them. Never sent again by itself: it would be
      * a second note. */

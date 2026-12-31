@@ -552,9 +552,10 @@ class Browser:
         return self.client.request(method, path, headers=signed_in(self.origin, employee), **more)
 
     def ask(
-        self, question: str = QUESTION, conversation_id: str | None = None, employee: str = "engineer"
+        self, question: str = QUESTION, conversation_id: str | None = None, employee: str = "engineer", **more: Any
     ) -> httpx2.Response:
-        return self.request("POST", "/ask", employee, json={"question": question, "conversation_id": conversation_id})
+        asked = {"question": question, "conversation_id": conversation_id, **more}
+        return self.request("POST", "/ask", employee, json=asked)
 
     def answers(self, conversation_id: str, employee: str = "engineer") -> list[dict[str, Any]]:
         reply = self.request("GET", f"/conversations/{conversation_id}", employee)

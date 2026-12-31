@@ -8,7 +8,12 @@ export type Pair = [MemberRole, MemberRole];
 export type ColumnIndex = 0 | 1;
 /** An answer can be asked for again when it was read again after a change of access, and nothing is there now. */
 export type Reply = "waiting" | ApiError | (Answer & { canAskAgain?: boolean });
-export type AskedQuestion = { question: string; replies: [Reply, Reply] };
+export type AskedQuestion = {
+  question: string;
+  /** No follow-up, so the server leaves the conversation before it out. */
+  standsAlone?: boolean;
+  replies: [Reply, Reply];
+};
 /** What is on the screen, the oldest question first. */
 export type Conversations = {
   pair: Pair;
@@ -38,13 +43,13 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
     show(whenChosen(chosen));
   }
 
-  async function send(question: string, index: ColumnIndex) {
+  async function send({ question, standsAlone }: AskedQuestion, index: ColumnIndex) {
     const askedIn = ids;
     // A reading that began before this question would not have its answer, or an older one to the same words.
     await reading;
     if (askedIn !== ids) return;
     const reply = await asEmployee(now.pair[index])
-      .ask(question, askedIn[index])
+      .ask(question, askedIn[index], standsAlone)
       .catch((error: ApiError) => error);
     if (askedIn !== ids) return;
     if ("conversation_id" in reply) ids[index] = reply.conversation_id;
@@ -81,15 +86,16 @@ export function startConversations(pair: Pair, onChange: (now: Conversations) =>
   return {
     choose: start,
     startAnew: () => start(now.pair),
-    async ask(question: string) {
+    async ask(question: string, standsAlone?: boolean) {
       if (isWaiting(now)) return;
-      show({ ...now, asked: [...now.asked, { question, replies: ["waiting", "waiting"] }] });
-      await (underWay = Promise.all([underWay, send(question, 0), send(question, 1)]));
+      const one: AskedQuestion = { question, standsAlone, replies: ["waiting", "waiting"] };
+      show({ ...now, asked: [...now.asked, one] });
+      await (underWay = Promise.all([underWay, send(one, 0), send(one, 1)]));
     },
     /** Asks one employee the last question once more. */
     async askAgain(index: ColumnIndex) {
       putLast(index, "waiting");
-      await (underWay = Promise.all([underWay, send(now.asked.at(-1)!.question, index)]));
+      await (underWay = Promise.all([underWay, send(now.asked.at(-1)!, index)]));
     },
     /** Reads the answers of these employees again, because their access changed. Waits for a question that is under way. */
     async readAgain(roles: MemberRole[]) {
@@ -119,9 +125,9 @@ function renewed(asked: AskedQuestion[], index: ColumnIndex, saved: Answer[]): A
     .toReversed();
 }
 
-const withReply = ({ question, replies }: AskedQuestion, index: ColumnIndex, reply: Reply): AskedQuestion => ({
-  question,
-  replies: index === 0 ? [reply, replies[1]] : [replies[0], reply],
+const withReply = (one: AskedQuestion, index: ColumnIndex, reply: Reply): AskedQuestion => ({
+  ...one,
+  replies: index === 0 ? [reply, one.replies[1]] : [one.replies[0], reply],
 });
 
 export const isAnswer = (reply: Reply | undefined): reply is Exclude<Reply, "waiting" | ApiError> =>
