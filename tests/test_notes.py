@@ -357,14 +357,16 @@ def test_a_note_always_has_a_visitor_and_an_end(
 
 def test_a_request_can_not_name_the_document(site: FastAPI, visitor: Browser, owner: psycopg.Connection) -> None:
     stranger = Browser(new_visitor(site), visitor.origin)
-    [(readers,)] = owner.execute("SELECT count(*) FROM document_readers").fetchall()
     names = {name: "salary_page" for name in ("id", "document_id", "note_id")}
     body = {"text": TEXT, "readers": ["sales"], **names, "visitor_id": "somebody", "expires_at": "2100-01-01"}
     reply = visitor.request("POST", "/notes", "sales", json=body)
     note = reply.json()["id"]
     assert (reply.status_code, note != "salary_page") == (201, True)
     assert visitor.request("GET", "/documents/salary_page", "sales").status_code == 404
-    assert owner.execute("SELECT count(*) FROM document_readers").fetchall() == [(readers + 1,)]
+    # Only these two. Not the number of all readers: those of an ended note may be cleaned up at any moment.
+    readers = "SELECT employee_id FROM document_readers WHERE document_id = %s ORDER BY 1"
+    assert owner.execute(readers, (note,)).fetchall() == [("sales",)]
+    assert owner.execute(readers, ("salary_page",)).fetchall() == [("people",)]
     # Nor can one aim at a stranger's note.
     owner.execute("DELETE FROM sandbox_changes")
     for method, path in (("PUT", "/access"), ("DELETE", "/access"), ("DELETE", "")):
