@@ -59,7 +59,7 @@ def citing_the_note(asked: dict[str, Any]) -> str:
 
 def test_the_next_question_of_a_chosen_reader_is_answered_from_the_note(visitor: Browser, models: FakeModels) -> None:
     models.chat = citing_the_note
-    text = (f"{FIRST_LINE} " + "It eats grass and leaves. " * 100)[:2000].strip()
+    text = (f"{FIRST_LINE} " + "It eats grass and leaves. " * 300)[:6000].strip()
     # Signed in as somebody who is not one of the readers: the visitor writes the note, not the employee.
     reply = add(visitor, "sales", "contractor", text=text)
     note = reply.json()["id"]
@@ -73,14 +73,14 @@ def test_the_next_question_of_a_chosen_reader_is_answered_from_the_note(visitor:
         "outcome": "done",
     }
     [embedded] = [asked["input"] for asked in models.asked_of(llm.EMBEDDING_MODEL)]
-    assert len(embedded) == 2
+    assert len(embedded) == 5
     for employee in ("sales", "contractor"):
         answered = visitor.ask(ASKED, employee=employee).json()
         assert [(one["document_id"], one["title"], one["source"]) for one in answered["citations"]] == [
             (note, reply.json()["title"], "note")
         ]
     sent = blocks_sent(models.asked_of(ANSWERING_MODEL)[0])[0]
-    # Whole, though it is two passages.
+    # Whole, though it is five passages.
     assert " ".join(text.split()) in " ".join(re.sub("<[^>]*>", "", sent).split())
     assert visitor.request("GET", f"/documents/{note}", "sales").json() == {
         "id": note,
@@ -381,7 +381,7 @@ def counted_notes(owner: psycopg.Connection) -> list[int]:
 @pytest.mark.parametrize(
     ("body", "error"),
     [
-        ({"text": "x" * 2001}, "text: String should have at most 2000 characters"),
+        ({"text": "x" * 6001}, "text: String should have at most 6000 characters"),
         ({"text": ""}, "text: String should have at least 1 character"),
         ({"text": " \n "}, "text: String should have at least 1 character"),
         ({"text": "zebra\0"}, "text: String should match pattern"),
@@ -395,7 +395,7 @@ def counted_notes(owner: psycopg.Connection) -> list[int]:
         ({"readers": None}, "readers: "),
     ],
 )
-def test_a_note_of_2000_characters_is_saved_and_a_longer_one_refused(
+def test_a_note_of_6000_characters_is_saved_and_a_longer_one_refused(
     visitor: Browser, models: FakeModels, owner: psycopg.Connection, body: dict[str, Any], error: str
 ) -> None:
     # By hand: the client can't write half an emoji.
@@ -406,7 +406,7 @@ def test_a_note_of_2000_characters_is_saved_and_a_longer_one_refused(
     assert "zebra" not in reply.text
     assert (models.asked, counted_notes(owner)) == ([], [])
     # The blanks around it do not count.
-    assert add(visitor, "sales", text=f"\n{'x' * 2000} ").status_code == 201
+    assert add(visitor, "sales", text=f"\n{'x' * 6000} ").status_code == 201
 
 
 VISITORS_LIMIT = "You have added your 5 notes for today. Please come back tomorrow."
@@ -724,7 +724,7 @@ def test_logs_traces_and_audit_log_hold_no_text_of_a_note(
     good = {"text": TEXT, "readers": ["sales"]}
     # What the visitor typed can stand in each place of a body.
     refused: list[str | bytes] = [
-        json.dumps({**good, "text": "zebra " * 400}),
+        json.dumps({**good, "text": "zebra " * 1001}),
         json.dumps({**good, "text": " "}),
         json.dumps({**good, "text": "zebra\0"}),
         json.dumps({**good, "text": "zebra \ud83d"}),

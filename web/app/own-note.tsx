@@ -6,7 +6,7 @@ import type { Pair } from "./conversations";
 import { Panel } from "./panel";
 
 // As in visitor_documents.py.
-const LONGEST_NOTE = 2000;
+const LONGEST_NOTE = 6000;
 // As in api.py: more than spaces, control characters and what no font shows, such as a zero-width space.
 const SOMETHING_TO_SEE = /[^\s\p{Cc}\p{DI}]/u;
 

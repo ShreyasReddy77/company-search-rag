@@ -14,8 +14,8 @@ from company_search.llm import Gateway
 from company_search.passages import split_document
 from company_search.sign_in import MemberRole
 
-# Two or three passages, and far less than what the answering model is given whole.
-MAX_NOTE_LENGTH = 2000
+# About two pages. Usually five passages, at most a quarter of what the answering model is given whole.
+MAX_NOTE_LENGTH = 6000
 MAX_TITLE_LENGTH = 80
 
 

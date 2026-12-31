@@ -54,7 +54,7 @@ test("next to the note stands that nothing private belongs in it", () => {
   assert.match(html, new RegExp(`<label for="${field}">Your note</label>`));
   const [, notice] = html.match(new RegExp(`<p id="${described}"[^>]*>(.*?)</p>`))!;
   assert.equal(notice, "Nothing private, please. Here the note is gone when your 24 hours are over.");
-  assert.match(html, /<textarea[^>]*maxLength="2000"[^>]*placeholder="For example: The Friday stand-up moves to 3 pm in the Tulip room\."/);
+  assert.match(html, /<textarea[^>]*maxLength="6000"[^>]*placeholder="For example: The Friday stand-up moves to 3 pm in the Tulip room\."/);
 });
 
 test("every cast member can be ticked, by name and job title", () => {
@@ -78,9 +78,9 @@ test("a note without text or without a reader can't be saved, and the line says 
   assert.deepEqual(buttonOf(form({ text: "👩‍💻" })), ["Save the note", "on", ""]);
   assert.deepEqual(buttonOf(form({ text: "", readers: [] })), ["Save the note", "off", ""]);
   assert.deepEqual(buttonOf(form({ readers: [] })), ["Save the note", "off", "Choose at least one reader."]);
-  assert.deepEqual(buttonOf(form({ text: "x".repeat(1_999) })), ["Save the note", "on", ""]);
-  assert.deepEqual(buttonOf(form({ text: "x".repeat(2_000) })), ["Save the note", "on", "2,000 characters at most."]);
-  assert.deepEqual(buttonOf(form({ text: "x".repeat(2_000), readers: [] })), ["Save the note", "off", "Choose at least one reader."]);
+  assert.deepEqual(buttonOf(form({ text: "x".repeat(5_999) })), ["Save the note", "on", ""]);
+  assert.deepEqual(buttonOf(form({ text: "x".repeat(6_000) })), ["Save the note", "on", "6,000 characters at most."]);
+  assert.deepEqual(buttonOf(form({ text: "x".repeat(6_000), readers: [] })), ["Save the note", "off", "Choose at least one reader."]);
   assert.deepEqual(buttonOf(form({ saving: "waiting" })), ["Saving…", "off", ""]);
 });
 
