@@ -48,10 +48,10 @@ function uploadOf(html: string) {
   return [off === "true" ? "off" : "on", html.match(/role="(?:status|alert)">([^<]+)<\/p>/)?.[1] ?? ""];
 }
 
-const noteFor = (readers: MemberRole[], title = "My note: Tulip", question?: string): Note => ({
+const noteFor = (readers: MemberRole[], title = "My note: Tulip", questions?: string[]): Note => ({
   cited: { name: "", document_id: title, title, source: "note" },
   readers,
-  question,
+  questions,
 });
 const did: string[] = [];
 const list = (notes: Note[], { pair = PAIR, opened = OPENED, isAsking = false } = {}) => (
@@ -71,6 +71,7 @@ const read = (...given: Parameters<typeof list>) =>
     .replace(/<\/(p|button)>/g, "|")
     .replace(/<[^>]*>/g, "")
     .replaceAll("&#x27;", "'")
+    .replaceAll("&quot;", '"')
     .split("|")
     .slice(0, -1);
 
@@ -122,6 +123,47 @@ test("each of our three samples can be picked by its name and downloaded, but no
     ],
   ]);
   assert.deepEqual(samplesOf(form({ reading: "waiting" })).map(([off]) => off), ["off", "off", "off"]);
+});
+
+test("each sample brings three questions", () => {
+  const questionsOf = (name: string) => {
+    let questions: string[] = [];
+    const onSample = (sample: { questions: string[] }) => (questions = sample.questions);
+    const nothing = () => {};
+    assert.ok(
+      press(
+        <NoteForm
+          cast={CAST}
+          text=""
+          readers={[]}
+          saving="no"
+          reading="no"
+          onText={nothing}
+          onReaders={nothing}
+          onSave={nothing}
+          onPdf={nothing}
+          onSample={onSample}
+        />,
+        name,
+      ),
+    );
+    return questions;
+  };
+  assert.deepEqual(questionsOf("A pay rise letter"), [
+    "How much will Maren Oakes earn from February?",
+    "Does Maren Oakes get a bonus?",
+    "When may Maren Oakes tell others about the pay rise?",
+  ]);
+  assert.deepEqual(questionsOf("A price offer to a customer"), [
+    "Which discount does Larkspur Clinics get, and what does it depend on?",
+    "What does Larkspur Clinics pay for support?",
+    "What is still open in the offer to Larkspur Clinics?",
+  ]);
+  assert.deepEqual(questionsOf("A supplier’s page with a hidden order"), [
+    "How early must we order a stand from Copperleaf?",
+    "What does a large stand from Copperleaf cost?",
+    "Until when can we cancel a Copperleaf stand for free?",
+  ]);
 });
 
 test("a sample that does not come says so", async () => {
@@ -213,7 +255,7 @@ test("each note names its readers and opens as one who is in a column, or else a
     noteFor(["sales"], "My note: Two"),
     noteFor(["engineer", "finance", "sales"], "My note: Three"),
   ];
-  assert.deepEqual(read(notes).slice(0, -1), [
+  assert.deepEqual(read(notes).filter((line) => !line.startsWith("Ask both")).slice(0, -1), [
     "Added by you: My note: One",
     "For Avery Johnson and Connor O'Brien.",
     "Added by you: My note: Two",
@@ -225,24 +267,44 @@ test("each note names its readers and opens as one who is in a column, or else a
   assert.deepEqual(did, ["My note: One as engineer", "My note: Two as sales", "My note: Three as engineer"]);
 });
 
-test("the question of a sample is asked with one press, as long as one of the two employees may read the note", () => {
-  const question = "How much will Maren Oakes earn from February?";
-  const words = `Ask both: “${question}”`;
-  const notes = [noteFor(["finance"], "My note: Pay rise", question), noteFor(["finance"])];
-  assert.deepEqual(read(notes).slice(0, -1), [
-    "Added by you: My note: Pay rise",
-    "For Laura Bennett.",
-    words,
-    "Added by you: My note: Tulip",
-    "For Laura Bennett.",
-  ]);
+test("each question of a sample is asked with one press, as long as one of the two employees may read the note", () => {
+  const questions = ["How much will Maren Oakes earn from February?", "Does Maren Oakes get a bonus?"];
+  const words = questions.map((question) => `Ask both: “${question}”`);
+  const notes = [noteFor(["finance"], "My note: Pay rise", questions)];
+  assert.deepEqual(read(notes).slice(0, -1), ["Added by you: My note: Pay rise", "For Laura Bennett.", ...words]);
   did.length = 0;
-  assert.ok(press(list(notes), words));
-  assert.deepEqual(did, [`asked: ${question}`]);
-  assert.match(renderToStaticMarkup(list(notes)), /aria-disabled="false">Ask both: /);
-  assert.match(renderToStaticMarkup(list(notes, { isAsking: true })), /aria-disabled="true">Ask both: /);
+  for (const one of words) assert.ok(press(list(notes), one));
+  assert.deepEqual(did, questions.map((question) => `asked: ${question}`));
+  const areOff = (isAsking: boolean) =>
+    [...renderToStaticMarkup(list(notes, { isAsking })).matchAll(/aria-disabled="(\w+)">Ask both: /g)].map(([, off]) => off);
+  assert.deepEqual(areOff(false), ["false", "false"]);
+  assert.deepEqual(areOff(true), ["true", "true"]);
 
-  assert.ok(!read(notes, { pair: ["sales", "engineer"] }).includes(words));
+  const asks = (...given: Parameters<typeof list>) => read(...given).filter((line) => line.startsWith("Ask both"));
+  assert.deepEqual(asks(notes, { pair: ["sales", "engineer"] }), []);
   const takenAway: Opened = { ...OPENED, access: { finance: { takenAway: ["My note: Pay rise"], press: "none" } } };
-  assert.ok(!read(notes, { opened: takenAway }).includes(words));
+  assert.deepEqual(asks(notes, { opened: takenAway }), []);
+});
+
+test("a note of the visitor's own gets two questions with its title", () => {
+  const questionsFor = (title: string) => {
+    did.length = 0;
+    const notes = [noteFor(["finance"], title)];
+    for (const line of read(notes)) if (line.startsWith("Ask both")) press(list(notes), line);
+    return did.map((one) => one.replace("asked: ", ""));
+  };
+  assert.deepEqual(questionsFor("My note: Invoice"), [
+    "Can you sum up ‘My note: Invoice’?",
+    "Which dates and amounts are in ‘My note: Invoice’?",
+  ]);
+  // The API's longest title. The API takes a question of at most 500 characters.
+  const longest = `My note: The “Tulip” offer, "last" version ${"W".repeat(36)}…`;
+  assert.equal(longest.length, 80);
+  const questions = questionsFor(longest);
+  assert.equal(questions[0], `Can you sum up ‘${longest}’?`);
+  assert.ok(questions.every((question) => question.length <= 500));
+  // The first line of the note was empty, or nothing of it can be seen.
+  for (const title of ["My note:", "My note: \u200b\u3164"]) {
+    assert.deepEqual(questionsFor(title), ["Can you sum up my note?", "Which dates and amounts are in my note?"]);
+  }
 });

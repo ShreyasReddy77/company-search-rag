@@ -13,7 +13,7 @@ export type Note = {
   cited: Citation;
   readers: MemberRole[];
   /** To try, when the note began with one of our samples. */
-  question?: string;
+  questions?: string[];
 };
 
 type Saving = "no" | "waiting" | ApiError;
@@ -37,7 +37,7 @@ export function OwnNote({
   isAsking: boolean;
   onAsk: (question: string) => void;
   /** Fails with an `ApiError`. */
-  onAdd: (text: string, readers: MemberRole[], question?: string) => Promise<void>;
+  onAdd: (text: string, readers: MemberRole[], questions?: string[]) => Promise<void>;
   onOpen: (role: MemberRole, cited: Citation) => void;
   /** The question box, which gets its parts. They are missing until the cast is known. */
   children: (parts: { buttons?: ReactNode; notice?: ReactNode; list?: ReactNode }) => ReactNode;
@@ -49,18 +49,18 @@ export function OwnNote({
   const [saving, setSaving] = useState<Saving>("no");
   const [reading, setReading] = useState<Reading>("no");
   /** Of the sample whose text is in the box. */
-  const [question, setQuestion] = useState<string>();
+  const [questions, setQuestions] = useState<string[]>();
   /** What the text of a PDF took the place of. */
-  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null; question?: string } | null>(null);
+  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null; questions?: string[] } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const readers = ticked ?? [pair[0]];
 
   function save() {
     setSaving("waiting");
-    onAdd(text.trim(), readers, question).then(() => {
+    onAdd(text.trim(), readers, questions).then(() => {
       setText("");
       setTicked(null);
-      setQuestion(undefined);
+      setQuestions(undefined);
       setReplaced(null);
       setReading("no");
       setSaving("no");
@@ -79,9 +79,9 @@ export function OwnNote({
     read.then(
       (pdf) =>
         flushSync(() => {
-          if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked, question } : null);
+          if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked, questions } : null);
           setText(pdf.text);
-          setQuestion(sample?.question);
+          setQuestions(sample?.questions);
           if (sample) setTicked(sample.readers);
           setReading({ message: sample ? whatNext(sample, cast) : pdf.message });
         }),
@@ -111,10 +111,10 @@ export function OwnNote({
     });
   }
 
-  function putBack({ text, ticked, question }: NonNullable<typeof replaced>) {
+  function putBack({ text, ticked, questions }: NonNullable<typeof replaced>) {
     setText(text);
     setTicked(ticked);
-    setQuestion(question);
+    setQuestions(questions);
     setReplaced(null);
     setReading("no");
     // The link that had the focus is gone.
@@ -313,7 +313,7 @@ export function NoteList({
       {notes.length > 0 && (
         <ul className="sources" aria-label="Your notes">
           {notes.map((note) => {
-            const { cited, readers, question } = note;
+            const { cited, readers, questions = questionsAbout(cited.title) } = note;
             return (
               <li key={cited.document_id}>
                 <button type="button" onClick={() => onOpen(readers.find((role) => pair.includes(role)) ?? readers[0]!, cited)}>
@@ -321,11 +321,18 @@ export function NoteList({
                 </button>
                 <p>For {NAMES.format(readers.map(nameOf))}.</p>
                 {/* If neither may read it, the line below says what to do first. */}
-                {question && pair.some((role) => mayRead(note, opened, role)) && (
-                  <button type="button" className="action quiet" aria-disabled={isAsking} onClick={() => !isAsking && onAsk(question)}>
-                    {`Ask both: “${question}”`}
-                  </button>
-                )}
+                {pair.some((role) => mayRead(note, opened, role)) &&
+                  questions.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className="action quiet"
+                      aria-disabled={isAsking}
+                      onClick={() => !isAsking && onAsk(question)}
+                    >
+                      {`Ask both: “${question}”`}
+                    </button>
+                  ))}
               </li>
             );
           })}
@@ -342,8 +349,15 @@ const NAMES = new Intl.ListFormat("en-GB");
 
 const nameIn = (cast: CastMember[]) => (role: MemberRole) => cast.find((one) => one.role === role)!.name;
 
-const whatNext = ({ readers, secret, question }: Sample, cast: CastMember[]) =>
-  `It is in the box, for ${NAMES.format(readers.map(nameIn(cast)))}. ${secret ? `${secret} ` : ""}Save it, then ask: “${question}”`;
+/** For a note that is no sample of ours, without a model call. With this wording the search found notes called "Invoice" or "Update", too. */
+function questionsAbout(title: string): string[] {
+  // The API makes the title from the first line, and there may be nothing to see in it.
+  const note = SOMETHING_TO_SEE.test(title.replace("My note:", "")) ? `‘${title}’` : "my note";
+  return [`Can you sum up ${note}?`, `Which dates and amounts are in ${note}?`];
+}
+
+const whatNext = ({ readers, secret, questions }: Sample, cast: CastMember[]) =>
+  `It is in the box, for ${NAMES.format(readers.map(nameIn(cast)))}. ${secret ? `${secret} ` : ""}Save it, then ask: “${questions[0]}”`;
 
 const mayRead = ({ cited, readers }: Note, opened: Opened, role: MemberRole) =>
   readers.includes(role) && !accessOf(opened, role).takenAway.includes(cited.document_id);

@@ -162,7 +162,8 @@ goes the same way as one from the form's own field (`fill` in `own-note.tsx`), a
 | Sample did not come | The sample could not be loaded. Please try again. |
 | The box held other text | It is replaced, and beside the message stands a link "Put my old text back" (text and ticks). It is gone after saving or after the next PDF |
 | At the limit, beside "Save the note" | 6,000 characters at most. |
-| Under the saved note of a sample | A button: Ask both: “How much will Maren Oakes earn from February?” |
+| Under the saved note of a sample | Three buttons, such as: Ask both: “How much will Maren Oakes earn from February?” |
+| Under any other saved note | Two buttons: Ask both: “Can you sum up ‘My note: Invoice’?” and Ask both: “Which dates and amounts are in ‘My note: Invoice’?” |
 
 - While a PDF is read, the file field, the samples and "Save the note" are off (`aria-disabled`), the text field `readOnly`, as while saving.
 - **A sample goes the same way as a visitor's file:** `fetch("/samples/pay-rise-letter.pdf")`, then `readPdf`. So what is shown is really what stands in the PDF, the white text too.
@@ -261,6 +262,7 @@ One fresh session each. After each one the branch works and all tests pass.
 | **1. The limit and the reader** | 6,000 everywhere; `npm install pdfjs-dist@6.5.438` in `web`; `pdf.ts` from the draft; the file field with its messages and "Put my old text back"; `pdf_of` and `locked.pdf` | `visitor_documents.py`, `pdf.ts`, `from-pdf.tsx`, `own-note.tsx`, `globals.css`, `package.json` and lock, `test_notes.py`, `own-note.test.tsx`, `pdf.test.tsx`, `test_main_flow.py`, `browser_test/locked.pdf` | 2, 3, 4, 5, 7 | Own PDFs work on the built page |
 | **2. The samples** | Sources, script, three PDFs, the buttons and downloads, the question under the saved note, the test of the hidden order | `web/samples/*`, `web/public/samples/*`, `from-pdf.tsx`, `own-note.tsx`, `home.tsx`, the same test files | 6, 8 | All three from click to answer, with a fake model |
 | **3. Looks** | Both sizes, light and dark, keyboard, long file names, 6,000 characters in the box at 360 px. The approved look stays: the panel that exists, no new colour | `globals.css`, `from-pdf.tsx`, `own-note.tsx`, `own-question.tsx`, `home.tsx`, `test_main_flow.py` | 10 | Screenshots **shown to him** |
+| **3b. Suggested questions** (his wish, 31 Dec) | Three buttons under each saved sample, two from the title under any other note, no model call. "What are the main points of …?" did not find a note called "Update", so it became "Can you sum up …?" (`trial-16/step3b/`) | `from-pdf.tsx`, `own-note.tsx`, `home.tsx`, `globals.css`, `own-note.test.tsx`, `test_main_flow.py` | 6 | Local page **shown to him** |
 | **4. Documents, review, ship** | README ("The sandbox": 6,000 and the PDF; the list of licences: pdf.js, Apache-2.0), `MODELS.md` (0.24 neurons), `GLOSSARY.md` (Neuron), `ARCHITECTURE.md` (the PDF before the note), `NOTES.md`, one interview line. Then merge and live check | Documents only | 1, 9, 11 | #16 closed, no more features |
 
 What is reused: the note's whole way (`POST /notes`, `add_note`, both locks, the clean-up), `Panel`, `NoteForm`, `NoteList`, `own.ask`, `SOMETHING_TO_SEE` (moves to `pdf.ts`, used by both), the `.link`, `.sources`, `.note-notice` and `.send` styles, and in the browser test its fixtures, `tab_to`

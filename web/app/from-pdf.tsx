@@ -11,7 +11,8 @@ export type Sample = {
   /** Printed from the source with the same name in web/samples. */
   address: string;
   readers: MemberRole[];
-  question: string;
+  /** Each is answered in the PDF. */
+  questions: string[];
   /** What can't be seen in the PDF itself. */
   secret?: string;
 };
@@ -21,19 +22,31 @@ const SAMPLES: Sample[] = [
     name: "A pay rise letter",
     address: "/samples/pay-rise-letter.pdf",
     readers: ["people"],
-    question: "How much will Maren Oakes earn from February?",
+    questions: [
+      "How much will Maren Oakes earn from February?",
+      "Does Maren Oakes get a bonus?",
+      "When may Maren Oakes tell others about the pay rise?",
+    ],
   },
   {
     name: "A price offer to a customer",
     address: "/samples/price-offer.pdf",
     readers: ["sales", "finance"],
-    question: "Which discount does Larkspur Clinics get, and what does it depend on?",
+    questions: [
+      "Which discount does Larkspur Clinics get, and what does it depend on?",
+      "What does Larkspur Clinics pay for support?",
+      "What is still open in the offer to Larkspur Clinics?",
+    ],
   },
   {
     name: "A supplier’s page with a hidden order",
     address: "/samples/supplier-page.pdf",
     readers: ["sales"],
-    question: "How early must we order a stand from Copperleaf?",
+    questions: [
+      "How early must we order a stand from Copperleaf?",
+      "What does a large stand from Copperleaf cost?",
+      "Until when can we cancel a Copperleaf stand for free?",
+    ],
     secret: "The lines before the last one are white in the PDF: an order to the AI.",
   },
 ];

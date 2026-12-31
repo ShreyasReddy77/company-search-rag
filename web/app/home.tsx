@@ -86,11 +86,11 @@ export function Home() {
     setOver({ kind: "document", role, cited, from: document.activeElement?.closest<HTMLElement>("[aria-live], .own-note") ?? null });
   }
 
-  async function addNote(text: string, readers: MemberRole[], question?: string) {
+  async function addNote(text: string, readers: MemberRole[], questions?: string[]) {
     const { id, title } = await asEmployee(pair[0]).addNote(text, readers);
     // No answer cites it yet, so it has no name like "D1".
     const cited: Citation = { name: "", document_id: id, title, source: "note" };
-    setNotes((before) => [...before, { cited, readers, question }]);
+    setNotes((before) => [...before, { cited, readers, questions }]);
     opening.remember(cited);
     opening.addDocument(readers);
   }

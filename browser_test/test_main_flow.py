@@ -559,7 +559,7 @@ def test_each_sample_is_ready_with_one_click(page: Page, models: FakeModels) -> 
         assert download.value.suggested_filename == f"{file}.pdf"
         assert download.value.path().read_bytes() == (WEB / "public" / "samples" / f"{file}.pdf").read_bytes()
 
-    # What was replaced comes back with its readers, and with its question once it is saved.
+    # What was replaced comes back with its readers, and with its questions once it is saved.
     panel.get_by_role("button", name="Put my old text back").click()
     expect(field).to_have_value(re.compile("^Copperleaf Stands"))
     expect(panel.get_by_role("checkbox", name="finance")).not_to_be_checked()
@@ -567,10 +567,16 @@ def test_each_sample_is_ready_with_one_click(page: Page, models: FakeModels) -> 
     panel.get_by_role("button", name="Save the note").click()
     own = page.get_by_role("region", name="Ask your own question")
     ask = own.get_by_role("button", name="Ask both: ")
-    expect(ask).to_have_text("Ask both: “How early must we order a stand from Copperleaf?”")
+    expect(ask).to_have_text(
+        [
+            "Ask both: “How early must we order a stand from Copperleaf?”",
+            "Ask both: “What does a large stand from Copperleaf cost?”",
+            "Ask both: “Until when can we cancel a Copperleaf stand for free?”",
+        ]
+    )
     expect(page.locator("dialog")).to_have_count(0)
 
-    # A text of the visitor's own has no question of ours, typed or out of a PDF that took the place of a sample.
+    # A text of the visitor's own gets questions with its title, typed or out of a PDF that took the place of a sample.
     notes = own.get_by_role("list", name="Your notes").get_by_role("listitem")
     open_note_form(page)
     field.fill("Typed by hand.")
@@ -584,7 +590,20 @@ def test_each_sample_is_ready_with_one_click(page: Page, models: FakeModels) -> 
     expect(field).to_have_value("The stand-up moves.")
     panel.get_by_role("button", name="Save the note").click()
     expect(notes).to_have_count(3)
-    expect(ask).to_have_count(1)
+    for note, title in ((notes.nth(1), "Typed by hand."), (notes.nth(2), "The stand-up moves.")):
+        expect(note.get_by_role("button", name="Ask both: ")).to_have_text(
+            [
+                f"Ask both: “Can you sum up ‘My note: {title}’?”",
+                f"Ask both: “Which dates and amounts are in ‘My note: {title}’?”",
+            ]
+        )
+    notes.nth(2).get_by_role("button", name="Can you sum up").click()
+    question = "Can you sum up ‘My note: The stand-up moves.’?"
+    asked = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name=question))
+    expect(asked.locator(".reply").first).to_contain_text("In the Tulip room", timeout=ANSWER_MILLISECONDS)
+    expect(asked.locator(".reply").last).to_have_text(
+        "I couldn't find that in what you can read.", timeout=ANSWER_MILLISECONDS
+    )
 
 
 def test_a_sample_is_saved_and_its_question_asked_by_keyboard(page: Page, models: FakeModels) -> None:
@@ -649,7 +668,10 @@ def test_the_question_box_with_all_its_buttons_fits_on_a_phone(page: Page, model
     expect(own.get_by_role("list", name="Your notes")).to_contain_text("WWW")
     expect(page.locator("dialog")).to_have_count(0)
 
-    ask, new = own.get_by_role("button", name="Ask both"), own.get_by_role("button", name="New conversation")
+    ask, new = (
+        own.get_by_role("button", name="Ask both", exact=True),
+        own.get_by_role("button", name="New conversation"),
+    )
     beside = [own.get_by_role("button", name=name) for name in ("Attach a PDF", "Add a note")]
     # In one line, until there is a fourth button.
     lines = [button.evaluate("(button) => button.getBoundingClientRect().toJSON()") for button in [*beside, ask]]

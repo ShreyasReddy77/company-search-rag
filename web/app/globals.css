@@ -481,7 +481,9 @@ option {
 .sources .action.quiet {
   /* Two or three lines on a phone. */
   border-radius: 20px;
-  margin-top: 6px;
+  /* One under the other, and the ring of the keyboard touches nothing. */
+  display: block;
+  margin: 8px auto 0;
   text-decoration: none;
 }
 
