@@ -4,11 +4,7 @@ import { ApiError, type CastMember, type Citation, type MemberRole } from "./api
 import { accessOf, type Opened } from "./columns";
 import type { Pair } from "./conversations";
 import { Panel } from "./panel";
-
-// As in visitor_documents.py.
-const LONGEST_NOTE = 6000;
-// As in api.py: more than spaces, control characters and what no font shows, such as a zero-width space.
-const SOMETHING_TO_SEE = /[^\s\p{Cc}\p{DI}]/u;
+import { LONGEST_NOTE, SOMETHING_TO_SEE } from "./pdf";
 
 /** A note that the visitor added. */
 export type Note = { cited: Citation; readers: MemberRole[] };
