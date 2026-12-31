@@ -572,10 +572,9 @@ def test_each_sample_is_ready_with_one_click(page: Page, models: FakeModels) -> 
         assert download.value.suggested_filename == f"{file}.pdf"
         assert download.value.path().read_bytes() == (WEB / "public" / "samples" / f"{file}.pdf").read_bytes()
 
-    # What was replaced comes back with its readers, and with its questions once it is saved.
-    panel.get_by_role("button", name="Put my old text back").click()
+    # It keeps its questions once it is saved, for other readers too.
+    panel.get_by_role("button", name="A supplier’s page with a hidden order").click()
     expect(field).to_have_value(re.compile("^Copperleaf Stands"))
-    expect(panel.get_by_role("checkbox", name="finance")).not_to_be_checked()
     panel.get_by_role("checkbox", name="finance").check()
     panel.get_by_role("button", name="Save the note").click()
     own = page.get_by_role("region", name="Ask your own question")
@@ -617,6 +616,98 @@ def test_each_sample_is_ready_with_one_click(page: Page, models: FakeModels) -> 
     expect(asked.locator(".reply").last).to_have_text(
         "I couldn't find that in what you can read.", timeout=ANSWER_MILLISECONDS
     )
+
+
+def test_the_visitors_own_text_comes_back_whatever_took_its_place(page: Page) -> None:
+    panel = open_note_form(page)
+    pdf_field, field = panel.get_by_label("Start from a PDF"), panel.get_by_label("Your note")
+    sales, put_back = (
+        panel.get_by_role("checkbox", name="sales"),
+        panel.get_by_role("button", name="Put my old text back"),
+    )
+    one, two = panel.get_by_role("button", name="A pay rise letter"), panel.get_by_role("button", name="A price offer")
+
+    def take_both_samples() -> None:
+        one.click()
+        expect(field).to_have_value(re.compile("Maren Oakes"))
+        two.click()
+        expect(field).to_have_value(re.compile("Larkspur Clinics"))
+
+    def pick_two_pdfs() -> None:
+        for line in ("The first PDF.", "The second PDF."):
+            pdf_field.set_input_files(pdf_file(pdf_of(drawn(line))))
+            expect(field).to_have_value(line)
+
+    def empty_the_box_in_between() -> None:
+        one.click()
+        expect(field).to_have_value(re.compile("Maren Oakes"))
+        field.clear()
+        two.click()
+        expect(field).to_have_value(re.compile("Larkspur Clinics"))
+
+    # A text of ours that nobody changed is none of the visitor's own.
+    take_both_samples()
+    expect(put_back).to_have_count(0)
+    for replace in (take_both_samples, pick_two_pdfs, empty_the_box_in_between):
+        field.fill("Typed by hand.")
+        sales.check()
+        replace()
+        sales.uncheck()
+        put_back.click()
+        expect(field).to_have_value("Typed by hand.")
+        expect(sales).to_be_checked()
+        expect(put_back).to_have_count(0)
+
+    # But a changed one is, and it is newer than what was typed first.
+    for text_of_ours, begin in ((one.click, "Pay rise letter"), (pick_two_pdfs, "The second PDF.")):
+        text_of_ours()
+        expect(panel.get_by_text("in the box")).to_be_visible()
+        field.press("Control+End")
+        page.keyboard.type(" And a word of mine.")
+        changed = field.input_value()
+        assert re.match(f"{begin}.* And a word of mine[.]$", changed, re.DOTALL)
+        take_both_samples()
+        put_back.click()
+        expect(field).to_have_value(changed)
+
+
+def test_a_sample_brings_its_questions_only_while_its_text_is_unchanged(page: Page) -> None:
+    panel = open_note_form(page)
+    field, what_next = panel.get_by_label("Your note"), panel.get_by_text("It is in the box")
+    own = page.get_by_role("region", name="Ask your own question")
+    asks = (
+        own.get_by_role("list", name="Your notes").get_by_role("listitem").last.get_by_role("button", name="Ask both: ")
+    )
+    panel.get_by_role("button", name="A pay rise letter").click()
+    expect(what_next).to_be_visible()
+    field.press("Control+End")
+    page.keyboard.type("!")
+    expect(what_next).to_have_count(0)
+    page.keyboard.press("Backspace")
+    expect(what_next).to_be_visible()
+
+    field.fill("The Friday stand-up moves.")
+    expect(what_next).to_have_count(0)
+    panel.get_by_role("checkbox", name="finance").check()
+    panel.get_by_role("button", name="Save the note").click()
+    expect(page.locator("dialog")).to_have_count(0)
+    expect(asks).to_have_text(
+        [
+            "Ask both: “Can you sum up ‘My note: The Friday stand-up moves.’?”",
+            "Ask both: “Which dates and amounts are in ‘My note: The Friday stand-up moves.’?”",
+        ]
+    )
+
+
+def test_a_sample_takes_the_name_of_an_own_pdf_out_of_the_field(page: Page) -> None:
+    panel = open_note_form(page)
+    pdf_field = panel.get_by_label("Start from a PDF")
+    pdf_field.set_input_files(pdf_file(pdf_of(drawn("One line."))))
+    expect(panel.get_by_label("Your note")).to_have_value("One line.")
+    expect(pdf_field).to_have_value(re.compile("picked.pdf$"))
+    panel.get_by_role("button", name="A pay rise letter").click()
+    expect(panel).to_contain_text("It is in the box")
+    expect(pdf_field).to_have_value("")
 
 
 # The first script that is asked for once a PDF is picked belongs to the library. Its worker is only asked for after that.

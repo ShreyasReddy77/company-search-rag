@@ -48,19 +48,20 @@ export function OwnNote({
   const [ticked, setTicked] = useState<MemberRole[] | null>(null);
   const [saving, setSaving] = useState<Saving>("no");
   const [reading, setReading] = useState<Reading>("no");
-  /** Of the sample whose text is in the box. */
-  const [questions, setQuestions] = useState<string[]>();
-  /** What the text of a PDF took the place of. */
-  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null; questions?: string[] } | null>(null);
+  /** What a PDF or a sample last put into the box. Once it is changed there, it is the visitor's own text. */
+  const [filled, setFilled] = useState<{ text: string; sample?: Sample }>();
+  /** The visitor's own text that a PDF or a sample took the place of. */
+  const [replaced, setReplaced] = useState<{ text: string; ticked: MemberRole[] | null } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const readers = ticked ?? [pair[0]];
+  const isOwn = text !== filled?.text;
+  const sampleInBox = isOwn ? undefined : filled?.sample;
 
   function save() {
     setSaving("waiting");
-    onAdd(text.trim(), readers, questions).then(() => {
+    onAdd(text.trim(), readers, sampleInBox?.questions).then(() => {
       setText("");
       setTicked(null);
-      setQuestions(undefined);
       setReplaced(null);
       setReading("no");
       setSaving("no");
@@ -79,11 +80,15 @@ export function OwnNote({
     read.then(
       (pdf) =>
         flushSync(() => {
-          if (pdf.text !== text) setReplaced(SOMETHING_TO_SEE.test(text) ? { text, ticked, questions } : null);
+          if (isOwn && SOMETHING_TO_SEE.test(text)) setReplaced({ text, ticked });
           setText(pdf.text);
-          setQuestions(sample?.questions);
-          if (sample) setTicked(sample.readers);
-          setReading({ message: sample ? whatNext(sample, cast) : pdf.message });
+          setFilled({ text: pdf.text, sample });
+          setReading(sample ? "no" : { message: pdf.message });
+          if (!sample) return;
+          setTicked(sample.readers);
+          // Or it would go on naming the PDF that was picked before.
+          const field = form.current?.querySelector<HTMLInputElement>("[type=file]");
+          if (field) field.value = "";
         }),
       (error) => flushSync(() => setReading(error)),
     );
@@ -111,10 +116,9 @@ export function OwnNote({
     });
   }
 
-  function putBack({ text, ticked, questions }: NonNullable<typeof replaced>) {
+  function putBack({ text, ticked }: NonNullable<typeof replaced>) {
     setText(text);
     setTicked(ticked);
-    setQuestions(questions);
     setReplaced(null);
     setReading("no");
     // The link that had the focus is gone.
@@ -171,7 +175,7 @@ export function OwnNote({
             text={text}
             readers={readers}
             saving={saving}
-            reading={reading}
+            reading={reading === "no" && sampleInBox ? { message: whatNext(sampleInBox, cast) } : reading}
             onText={setText}
             onReaders={setTicked}
             onSave={save}
