@@ -322,7 +322,7 @@ export function NoteList({
                 <p>For {NAMES.format(readers.map(nameOf))}.</p>
                 {/* If neither may read it, the line below says what to do first. */}
                 {question && pair.some((role) => mayRead(note, opened, role)) && (
-                  <button type="button" aria-disabled={isAsking} onClick={() => !isAsking && onAsk(question)}>
+                  <button type="button" className="action quiet" aria-disabled={isAsking} onClick={() => !isAsking && onAsk(question)}>
                     {`Ask both: “${question}”`}
                   </button>
                 )}

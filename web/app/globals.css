@@ -477,6 +477,14 @@ option {
   text-wrap: balance;
 }
 
+/* It does something, where the title above it opens something. */
+.sources .action.quiet {
+  /* Two or three lines on a phone. */
+  border-radius: 20px;
+  margin-top: 6px;
+  text-decoration: none;
+}
+
 /* Not underlined with the title. */
 .sources .tool {
   display: inline-block;
@@ -584,6 +592,10 @@ option {
 .own-note p {
   color: var(--foam-soft);
   text-wrap: balance;
+}
+
+.own-note li + li {
+  margin-top: 10px;
 }
 
 /* So far apart that the ring of the keyboard touches nothing. */
@@ -850,7 +862,7 @@ dialog:has(.panel:focus-visible) {
 }
 
 .from-pdf [role]:not(:empty) {
-  margin-top: 8px;
+  margin-top: 20px;
 }
 
 /* Not the one in the question box, which stays hidden behind its button. */
