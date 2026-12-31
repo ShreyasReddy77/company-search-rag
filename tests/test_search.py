@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 from contextvars import copy_context
+from itertools import permutations
 from typing import Any
 from uuid import uuid4
 
@@ -103,6 +104,25 @@ def test_a_reworded_question_finds_its_document(app_database_url: str, ready: Ga
 def test_a_rare_word_counts_more_than_a_common_one(app_database_url: str, ready: Gateway) -> None:
     with asking(app_database_url, "engineer") as asker:
         assert keyword_search(asker, "Is there old paperwork about the login?")[0][0] == "engineering_page"
+
+
+def test_equally_good_passages_come_in_a_fixed_order(app_database_url: str, owner: psycopg.Connection) -> None:
+    # The same three scores, added up in another order for each passage. As fractions of the computer the sums would differ in the
+    # last digit, and that also depends on how Postgres shares its work.
+    texts = [
+        " ".join(["zebra"] * times[0] + ["yak"] * times[1] + ["walrus"] * times[2]) for times in permutations((1, 4, 7))
+    ]
+    for position, text in enumerate(texts, start=1):
+        owner.execute(
+            "INSERT INTO passages VALUES ('engineering_page', %(position)s, %(text)s, to_tsvector('english', %(text)s))",
+            {"position": position, "text": text},
+        )
+    try:
+        with asking(app_database_url, "engineer") as asker:
+            found = keyword_search(asker, "Is there a zebra, a yak or a walrus?")
+    finally:
+        owner.execute("DELETE FROM passages WHERE document_id = 'engineering_page' AND position > 0")
+    assert found == [("engineering_page", position) for position in range(1, 7)]
 
 
 @pytest.mark.parametrize(

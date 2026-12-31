@@ -694,6 +694,7 @@ with psycopg.connect('postgresql://postgres:postgres@localhost:54329/company_sea
 ```
 
 So a run "from the cache" can still buy a rerank and, if the 10 best change, an answer. Not fixed: it would change the search, and so the setup.
+**Fixed on 31 Dec (#8), when the setup changed anyway:** the scores are added up as `numeric`. The command above prints "the same order: False" with the code before and "True" now ("The big review").
 
 ## Speed (#14, 24 Dec): 50 fresh answers, 44 within 10 seconds, 38 read as right. Both miss
 

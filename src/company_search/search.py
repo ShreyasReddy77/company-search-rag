@@ -100,6 +100,8 @@ def keyword_search(employee: access.SignedInEmployee, question: str) -> list[Pas
     # Only readable passages are counted: otherwise the order would tell something about hidden ones.
     # The words are already in Postgres' own form, so they are quoted and cast, not parsed again.
     # `setweight` changes nothing (D is the default) but unpacks each word list once, not again for every word asked.
+    # Added up as `numeric`: a sum of floats depends on the order of its parts, which changes when Postgres shares its work, and
+    # then two equally good passages change places from one search to the next.
     # No index on `words`: Postgres can't use one behind row level security.
     return employee.connection.execute(
         f"""
@@ -116,7 +118,8 @@ def keyword_search(employee: access.SignedInEmployee, question: str) -> list[Pas
         )
         SELECT document_id, position FROM matches
         GROUP BY document_id, position
-        ORDER BY sum(rank * ln(1 + (SELECT count(*) FROM readable)::float / found_in)) DESC, document_id, position
+        ORDER BY sum((rank * ln(1 + (SELECT count(*) FROM readable)::float / found_in))::numeric) DESC,
+            document_id, position
         LIMIT %(limit)s
         """,
         {"question": question, "limit": FOUND, **employee.may_read_values},
