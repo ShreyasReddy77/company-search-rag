@@ -253,10 +253,8 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   its end. Search, answers, opening, taking away and deleting need no access rule of their own for it.
 - **Chosen:** Postgres adds it in one function, `add_note`: a whole new note or nothing, always for the visitor that lock 2 knows. An ID that exists stops it. So no request can add a reader to a
   company document, also when our own code is wrong.
-- **Chosen:** as soon as an employee may read a note of this visitor, the saved replies of the reranker and the answering model for them end with the sandbox, also when the search did not find the
-  note, because a follow-up can repeat it from an earlier answer. The clean-up empties those replies; the rows with the costs stay.
-- **Chosen (#16):** all saved replies to a suggested question and to every follow-up end with the sandbox, the question's embedding too, whoever asks: a suggested question carries the note's title also to the
-  employee who may not read the note. So no reply to a follow-up is kept for good any more, also without any note. The first typed question of a conversation is kept as before.
+- **Chosen (#16):** every saved model reply to a visitor's question ends with their sandbox, the question's embedding too, whoever asks and whatever they may read: any question can repeat a note's text, also as the
+  employee who may not read the note. The clean-up empties those replies; the rows with the costs stay. The price: a question that many visitors ask is paid again after a day. Before, only replies for a reader of a note ended.
 - **Given up:** tables of its own for notes (every query and both locks twice), and the right for the site's role to add readers.
 - **Limit:** nobody can read an ended note, but its text stays in the database until the next saved note or answered question. And when Postgres refuses a row, its own server log can hold the note; ours can't.
 - **Interview:** "A visitor can add a document, but the site still has no right to add a reader. One function in the database can, and only for a new note."

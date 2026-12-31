@@ -235,7 +235,7 @@ Nothing costs money every month (C17).
 - **Suggested questions:** under a saved note stand buttons that ask both employees, three written by us for a sample and two made from the title for a note of the visitor's own, without a
   model call. Each stands alone: it is asked in the conversation, but search and the model get nothing of what was asked before, so an earlier question can't lead the search away from its note.
 - **Private to the visitor, for 24 hours.** No other visitor can read, find or guess it. After that nobody can, and its text and
-  passages, and saved model replies made from it, are deleted from our database at the next clean-up.
+  passages, and all saved model replies to the visitor's questions, are deleted from our database at the next clean-up.
 - **"Nothing private"** stands next to it. That aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours, stands
   in the README, not on the page (his decision, 30 Dec).
 - Its text is treated as untrusted, like any document's: it can't give orders, end itself early in the prompt or bring in links. Limits on

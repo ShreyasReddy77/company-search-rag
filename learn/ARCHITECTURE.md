@@ -19,7 +19,7 @@ flowchart LR
     API -->|"a note of the visitor's own:<br/>text and readers"| NOTE["Own note<br/>counted against its daily caps,<br/>then split and embedded"]
     NOTE -.->|"its passages as vectors"| LLM
     NOTE -->|"add_note in Postgres: document, readers<br/>and passages, all or nothing,<br/>only for this visitor, until the sandbox ends"| DB
-    NOTE --> CLEAN["Clean-up, with each saved note or answered question<br/>deletes ended conversations and notes, and<br/>the saved model replies that could hold a note"]
+    NOTE --> CLEAN["Clean-up, with each saved note or answered question<br/>deletes ended conversations and notes, and<br/>the saved model replies to their visitors' questions"]
     CONV --> CLEAN
     CLEAN --> DB
     API -.->|"after a sign-in: warm-up,<br/>both searches, no model"| S

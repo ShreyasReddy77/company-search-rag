@@ -1282,6 +1282,10 @@ docker exec company-search-db psql -U postgres -c "DROP DATABASE trial16_step3c"
 - **The buttons as follow-ups:** the search also gets the question before, so after an unrelated one five of the six questions did not have their note among the results at all, and the sixth had it at place 31, before the
   reranker (`step3b/after-another.txt`). So they stand alone now.
 - **Chrome prints white text grey** unless the page says `print-color-adjust: exact`: the "hidden" order of the supplier's page was readable in the first try.
+- **A saved reply without an end, a third way:** a typed first question that repeats a note's text, asked as the employee who may not read the note, left its replies in the database for good. Now every reply to a
+  visitor's question ends with their sandbox, so no case has to be found one by one, and `_steady_reads` is gone. Read on Neon on 31 Dec, before this went live: 82 saved replies without an end, from 25 to 30 Dec. One
+  note had ever been saved there, our own test note of 30 Dec. Asked as the owner of that database: `SELECT count(*), min(started_at), max(started_at) FROM model_calls WHERE reply IS NOT NULL AND
+  reply_ends_at IS NULL` and `SELECT count(*), min(at) FROM audit_log WHERE action = 'add'`.
 
 **Known limit:** Chinese in a font that is not in the file, Arabic and Hindi come out incomplete or in the wrong order, and the page does not say so.
 

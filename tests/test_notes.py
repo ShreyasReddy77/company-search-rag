@@ -486,7 +486,7 @@ def ends_of_replies(owner: psycopg.Connection) -> list[tuple[str, datetime | Non
 
 
 @pytest.mark.usefixtures("site", "locks")
-def test_only_replies_made_for_a_reader_of_a_note_end(
+def test_every_reply_to_a_visitor_ends_with_their_sandbox(
     site: FastAPI,
     visitor: Browser,
     models: FakeModels,
@@ -496,8 +496,7 @@ def test_only_replies_made_for_a_reader_of_a_note_end(
 ) -> None:
     models.chat = citing_the_note
     end = fake_time.now + timedelta(hours=24)
-    never = [(llm.EMBEDDING_MODEL, None), (llm.RERANK_MODEL, None), (ANSWERING_MODEL, None)]
-    with_the_sandbox = [(llm.EMBEDDING_MODEL, None), (llm.RERANK_MODEL, end), (ANSWERING_MODEL, end)]
+    with_the_sandbox = [(model, end) for model in (llm.EMBEDDING_MODEL, llm.RERANK_MODEL, ANSWERING_MODEL)]
     # One copy, so that the search waits for this one.
     monkeypatch.setattr(llm, "QUESTION_COPIES", 1)
     question_comes_first = iter([True])
@@ -513,17 +512,18 @@ def test_only_replies_made_for_a_reader_of_a_note_end(
     assert first["outcome"] == "answered"
     assert ends_of_replies(owner) == with_the_sandbox
 
+    # One may not read the note and the other visitor has none, but their first question can repeat its text all the same.
     stranger = Browser(new_visitor(site), visitor.origin)
     for browser, employee in ((visitor, "people"), (stranger, "sales")):
-        assert browser.ask(ASKED, employee=employee).json()["outcome"] == "not_found"
-        assert ends_of_replies(owner) == never
+        assert browser.ask(f"Is this true: {TEXT}", employee=employee).json()["outcome"] == "not_found"
+        assert ends_of_replies(owner) == with_the_sandbox
 
     # A follow-up that does not find the note can still repeat what the earlier answer said of it.
     monkeypatch.setattr(search, "RERANKED", 1)
     follow_up = visitor.ask("Title of handbook: which title of which handbook?", first["conversation_id"], "sales")
     assert [one["title"] for one in follow_up.json()["behind"]["given"]] == ["Title of handbook"]
     assert "At gate 7" in blocks_sent(models.asked_of(ANSWERING_MODEL)[-1])[1]
-    assert ends_of_replies(owner) == [(model, end) for model, _ in never]
+    assert ends_of_replies(owner) == with_the_sandbox
 
 
 @pytest.mark.usefixtures("site", "locks")

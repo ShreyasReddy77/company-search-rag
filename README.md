@@ -241,7 +241,7 @@ request, only for that visitor.
 - **It ends 24 hours after the first visit**, with the cookie: a change or a note made late in the day lasts less than 24
   hours. The changes are deleted by the next visitor who changes something.
 - **An ended note can't be read by anyone.** The next saved note or answered question of any visitor, from 5 minutes later on, deletes its text,
-  its passages and the saved model replies that could hold it. Until then they are still in the database. aicredits.in keeps
+  its passages and all saved model replies to that visitor's questions. Until then they are still in the database. aicredits.in keeps
   what it is sent for 7 days and passes it to the model's maker, so the page says "Nothing private, please."
 - **The audit log** keeps every open, every change and every added note, and nothing removes old entries. Refusals are in it
   too, but not those of a note. Of a note it holds the ID, never the text. A visitor sees the newest 100 entries of their

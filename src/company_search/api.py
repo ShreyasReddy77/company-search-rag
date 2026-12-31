@@ -2,7 +2,6 @@
 
 import logging
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
@@ -12,7 +11,6 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Requ
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from psycopg import IsolationLevel
 from psycopg.errors import QueryCanceled
 from psycopg.rows import class_row
 from pydantic import BaseModel, Field, StringConstraints
@@ -304,15 +302,13 @@ def create_app(
         conversation_id = asked.conversation_id or uuid4().hex
         # Its clock starts here, and each step below gets only the seconds that are left.
         in_time = gateway.for_one_answer(ANSWER_LIMIT_SECONDS)
+        # Whoever asks and whatever they may read: any question can repeat a note's text, and a model can repeat the question.
+        in_time.end_replies(employee.visitor.expires_at)
         # From here on every look at the database is a transaction of its own: none may be open while a model is called.
         employee.connection.commit()
         try:
             with employee.transaction(in_time.seconds_left()):
                 earlier = read_conversation(employee, conversation_id)
-            if asked.stands_alone or earlier:
-                # For everyone: a suggested question holds the note's title, and what comes after it can repeat that or an
-                # earlier answer from the note, also when this employee may not read the note, or not any more.
-                in_time.end_replies(employee.visitor.expires_at)
             if asked.conversation_id and not earlier:
                 raise HTTPException(404, CONVERSATION_NOT_FOUND)
             followed = [] if asked.stands_alone else earlier
@@ -320,8 +316,7 @@ def create_app(
             require_money(in_time, asked.question, shown)
             with employee.transaction(in_time.seconds_left()):
                 count_answer(employee.connection, employee.visitor.id, clock())
-            with _steady_reads(employee.connection):
-                new_answer = answer(employee, in_time, asked.question, shown)
+            new_answer = answer(employee, in_time, asked.question, shown)
             if new_answer.outcome == "no_answer":
                 # No `Retry-After`: the saved reply would come again.
                 raise HTTPException(503, "The AI model gave no whole answer. Please ask in other words.")
@@ -396,17 +391,6 @@ def create_app(
         return audit_log.newest_entries(employee)
 
     return app
-
-
-@contextmanager
-def _steady_reads(connection: psycopg.Connection) -> Iterator[None]:
-    """Each transaction in it sees the database as it was at its start. Otherwise a note could be taken away after the search has
-    read its text for a model and before `reads_a_note` looks, and the saved reply would never end. For reading only: here Postgres
-    refuses to count what another request has just counted."""
-    connection.isolation_level = IsolationLevel.REPEATABLE_READ
-    yield
-    # Not after an error: the connection may be broken, and what is left to write then, one entry in the audit log, waits for nobody.
-    connection.isolation_level = None
 
 
 def _not_stored(response: Response) -> None:
