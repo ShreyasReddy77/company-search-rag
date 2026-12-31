@@ -3,11 +3,11 @@
 
 /** As in visitor_documents.py. */
 export const LONGEST_NOTE = 6000;
-export const LARGEST_PDF_MB = 5;
-export const MOST_PAGES = 20;
-export const LONGEST_READING_SECONDS = 10;
+const LARGEST_PDF_MB = 5;
+const MOST_PAGES = 20;
+const LONGEST_READING_SECONDS = 10;
 // For the library, and again for its worker. Both together are half a megabyte, so a slow phone has enough time.
-export const LONGEST_LOADING_SECONDS = 60;
+const LONGEST_LOADING_SECONDS = 60;
 
 // The first bytes of a PDF hold it, but not always the very first.
 const HEADER_BYTES = 1024;

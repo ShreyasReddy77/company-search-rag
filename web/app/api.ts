@@ -34,7 +34,7 @@ export type StarterAnswer = Answer & {
   /** Whether it was saved for an employee whose access to a document was taken away. */
   after_removal: boolean;
 };
-export type ReadableDocuments = {
+type ReadableDocuments = {
   count: number;
   /** The IDs of what this visitor took away from this employee and can give back. */
   taken_away: string[];

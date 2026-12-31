@@ -5,7 +5,7 @@ import { LIGHT_FRAGMENT, LIGHT_VERTEX, SEA_FRAGMENT, SEA_VERTEX } from "./shader
 
 /** The lights of one employee: one for each document that they may read, and a gold one when their answer cites one. */
 export type Cloud = { documents: number; holdsAnswer: boolean };
-export type Clouds = [Cloud, Cloud];
+type Clouds = [Cloud, Cloud];
 export type Sea = {
   /** The lights of a cloud that changed gather anew. */
   show(clouds: Clouds): void;
