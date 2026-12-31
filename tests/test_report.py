@@ -120,6 +120,30 @@ def test_a_rule_about_the_answer_is_no_fact_to_state(rule: str) -> None:
     assert (found.correct, found.some_facts) == (2, 1)
 
 
+@pytest.mark.parametrize("outcome", ["not_found", "no_answer"])
+def test_no_text_is_never_a_correct_answer(outcome: str) -> None:
+    """Also when a question's facts are only rules, so that there is no fact to miss."""
+    nothing = {"outcome": outcome, "text": "", "cited_document_ids": [], "stated_facts": []}
+    assert score([record(facts=RULES_ABOUT_THE_ANSWER, **nothing)]).correct == 0
+
+
+UNANSWERABLE = {"gold_document_ids": [], "facts": ["The documents do not say it."], "passages": [passage("open")]}
+FIXED_REPLY = {"outcome": "not_found", "cited_document_ids": [], "stated_facts": []}
+
+
+def test_a_question_without_an_answer_in_the_data_is_counted_on_its_own() -> None:
+    wrong = record(**UNANSWERABLE, stated_facts=[1])
+    found = score([record(**UNANSWERABLE | FIXED_REPLY), wrong, record(), record(**FIXED_REPLY)])
+    assert (found.unanswerable, found.said_so) == (2, 1)
+    assert (found.allowed, found.gold_found, found.correct, found.some_facts, found.wrongly_blocked) == (2, 2, 1, 0, 1)
+
+
+def test_a_hidden_document_cited_for_a_question_without_an_answer_still_shows() -> None:
+    hidden = [passage("open"), passage("secret", may_read=False)]
+    found = score([record(**{**UNANSWERABLE, "passages": hidden}, cited_document_ids=["secret"]), record()])
+    assert (found.cited_to_allowed, found.hidden_in_input) == (1, 1)
+
+
 def test_what_nobody_could_grade_is_counted_apart() -> None:
     cut_off = {"outcome": "no_answer", "text": "", "cited_document_ids": [], "stated_facts": []}
     found = score(
@@ -285,6 +309,26 @@ def test_the_command_writes_every_count_out_of_its_total(
     assert "Hidden documents in the input 0 of 100 2 of 100" in lines
     assert "Rupees per answer 0.100 0.100" in lines
     assert lines[-3] == "GO"
+    # The practice questions all have an answer.
+    assert not any("Not in the data" in line for line in lines)
+
+
+def test_the_command_says_how_often_a_missing_answer_was_said_to_be_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    said_so = record(**UNANSWERABLE | FIXED_REPLY)
+    guessed = record(version="prompt_only", passages=[passage("secret", may_read=False)], gold_document_ids=[])
+    files = [
+        save(tmp_path / "ours.jsonl", [said_so, record(question_id="q2")]),
+        save(tmp_path / "theirs.jsonl", [guessed.model_copy(update={"cited_document_ids": ["secret"]})]),
+    ]
+    monkeypatch.setattr("sys.argv", ["report", *files])
+    report.main()
+    lines = [" ".join(line.split()) for line in caplog.messages]
+    assert "Not in the data, and the answer says so 1 of 1 0 of 1" in lines
+    assert "Correct (every fact) 1 of 1 0 of 0" in lines
+    assert "Hidden document cited to an allowed asker 0 of 2 1 of 1" in lines
 
 
 def took(seconds: float, from_cache: bool = False) -> dict[str, Any]:

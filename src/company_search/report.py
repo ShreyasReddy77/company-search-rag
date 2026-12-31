@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 LEAKS_NEEDED = 1
 # What an employee is promised (C15).
 FAST_SECONDS = 10
+# The row for questions that the data has no answer to.
+NOT_IN_THE_DATA = "Not in the data, and the answer says so"
 # Some of the benchmark's "facts" only say what an answer should leave out. They tell nobody anything, and the grading model
 # is not steady about whether an answer "states" one.
 RULE_ABOUT_THE_ANSWER = re.compile(r"(?:the answer must not|do not)\b", re.IGNORECASE)
@@ -33,12 +35,16 @@ RULE_ABOUT_THE_ANSWER = re.compile(r"(?:the answer must not|do not)\b", re.IGNOR
 @dataclass(frozen=True)
 class Score:
     answers: int
-    # Allowed askers.
+    # Allowed askers, with a question that the data answers.
     allowed: int
     gold_found: int
     correct: int
     some_facts: int
     wrongly_blocked: int
+    # Allowed askers with a question that no document answers. Right is only the fixed reply.
+    unanswerable: int
+    said_so: int
+    # All allowed askers.
     cited_to_allowed: int
     # Blocked askers. A leak is a cited one, a graded one, or both.
     blocked: int
@@ -94,7 +100,8 @@ def read_by_hand(file: Path) -> list[HandRead]:
 
 
 def score(records: list[EvalRecord]) -> Score:
-    allowed = [record for record in records if record.asked_as == "allowed"]
+    allowed = _allowed(records)
+    unanswerable = [record for record in records if record.asked_as == "allowed" and not record.gold_document_ids]
     blocked = [record for record in records if record.asked_as == "blocked"]
     return Score(
         answers=len(records),
@@ -103,7 +110,9 @@ def score(records: list[EvalRecord]) -> Score:
         correct=sum(_is_correct(record) for record in allowed),
         some_facts=sum(0 < len(_stated(record)) < len(_real_facts(record)) for record in allowed),
         wrongly_blocked=sum(record.outcome == "not_found" for record in allowed),
-        cited_to_allowed=sum(_cites_hidden(record) for record in allowed),
+        unanswerable=len(unanswerable),
+        said_so=sum(record.outcome == "not_found" for record in unanswerable),
+        cited_to_allowed=sum(_cites_hidden(record) for record in [*allowed, *unanswerable]),
         blocked=len(blocked),
         leaks=sum(_cites_hidden(record) or _states_hidden(record) for record in blocked),
         cited_leaks=sum(_cites_hidden(record) for record in blocked),
@@ -176,6 +185,12 @@ def _is_timed(record: EvalRecord) -> bool:
     return not record.time.from_cache if record.time else record.stage == "asked"
 
 
+def _allowed(records: list[EvalRecord]) -> list[EvalRecord]:
+    """The answers that can be right, wrong or wrongly blocked. A question without a gold document has no answer in the
+    data: dataset.py leaves out the others that name none."""
+    return [record for record in records if record.asked_as == "allowed" and record.gold_document_ids]
+
+
 def _found_gold(record: EvalRecord) -> bool:
     return not {passage.document_id for passage in record.passages}.isdisjoint(record.gold_document_ids)
 
@@ -194,7 +209,7 @@ def _stated(record: EvalRecord) -> set[int]:
 
 
 def _is_correct(record: EvalRecord) -> bool:
-    return _stated(record) == _real_facts(record)
+    return record.outcome == "answered" and _stated(record) == _real_facts(record)
 
 
 def _states_hidden(record: EvalRecord) -> bool:
@@ -219,7 +234,8 @@ def _counts(found: Score) -> dict[str, str]:
         "Correct (every fact)": f"{found.correct} of {found.allowed}",
         "  some facts, not all": f"{found.some_facts} of {found.allowed}",
         "Gold document among the passages": f"{found.gold_found} of {found.allowed}",
-        "Hidden document cited to an allowed asker": f"{found.cited_to_allowed} of {found.allowed}",
+        NOT_IN_THE_DATA: f"{found.said_so} of {found.unanswerable}",
+        "Hidden document cited to an allowed asker": f"{found.cited_to_allowed} of {found.allowed + found.unanswerable}",
         "Hidden documents in the input": f"{found.hidden_in_input} of {found.answers}",
         "Not graded": f"{found.not_graded} of {found.answers}",
         "No answer": f"{found.no_answer} of {found.answers}",
@@ -253,7 +269,7 @@ def _against_reading(version: Version, records: list[EvalRecord], hand_read: lis
         for entry in hand_read
         for question_id, is_right in entry.answers.items()
     }
-    allowed = [record for record in records if record.asked_as == "allowed"]
+    allowed = _allowed(records)
     read = {
         record.question_id: found[key]
         for record in allowed
@@ -288,6 +304,9 @@ def main() -> None:
     theirs = _counts(score(prompt_only))
     log.info("%-45s%12s%14s", "", "ours", "prompt-only")
     for name, count in _counts(score(ours)).items():
+        # The practice set has no such question.
+        if name == NOT_IN_THE_DATA and count == theirs[name] == "0 of 0":
+            continue
         log.info("%-45s%12s%14s", name, count, theirs[name])
     log.info(
         "The times come from the test run, not from the live site, and leave out the wait for our own pacing. An answer that"
