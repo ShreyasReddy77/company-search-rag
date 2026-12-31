@@ -240,7 +240,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Limit:** those titles are shown to someone who may not read the documents. It is the one named exception to P2, labelled demo-only, and the list is as old as the last `make`.
 - **Interview:** "To show what was held back I did not give the live app a way around the locks. I worked it out in advance and saved only titles."
 
-## C25 - No PDF upload, and one review before the freeze (30 Dec)
+## C25 - No PDF upload (replaced by C27), and one review before the freeze (30 Dec)
 - **Chosen:** the PDF upload is dropped; a visitor can type a note (C16). The note proves the same rules: own text, chosen readers, nobody else sees it. Few visitors would upload a file, and
   after its text is taken out a PDF is the same as a note. Replaces the PDF in C16 and "nothing cut" in C17.
 - **Chosen:** the security review and the last review of the whole project are one, and it runs before the setup is frozen. A fix after the final run could mean paying for that run again.
@@ -258,3 +258,12 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** tables of its own for notes (every query and both locks twice), and the right for the site's role to add readers.
 - **Limit:** nobody can read an ended note, but its text stays in the database until the next saved note or answered question. And when Postgres refuses a row, its own server log can hold the note; ours can't.
 - **Interview:** "A visitor can add a document, but the site still has no right to add a reader. One function in the database can, and only for a new note."
+
+## C27 - A PDF fills the note's box, and three samples are ready (#16, 31 Dec)
+- **Chosen:** the PDF is back, because ready samples give every visitor something to test and change; C25 dropped it because few would bring a file. Its text appears in the note's box, the
+  visitor changes it, and what is saved is a note (C26). So there is no new access rule, endpoint or table.
+- **Chosen:** the visitor's browser reads the PDF. The file never reaches us, our server never opens a stranger's file, and Vercel's limits don't matter.
+- **Chosen:** a note holds 6,000 characters instead of 2,000, typed or not. What one answer reads stays limited to 25,000 characters.
+- **Given up:** a second library for the page, loaded only when a PDF is picked; scans; showing the PDF itself as the source.
+- **Limit:** layout and tables are lost, only the text counts. A long PDF is cut, and the page says so.
+- **Interview:** "The file never leaves the visitor's browser. You see the text we took out, a hidden order included, before you save it."
