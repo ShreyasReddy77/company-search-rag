@@ -1,6 +1,6 @@
 """Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
 stop: what is saved is never changed or asked again. No answer is stopped here, however slow it is, and a fresh one that failed
-stays in the count.
+is asked again, but its record says so.
 
 Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:
 uv run --env-file .env python -m company_search.run_eval practice --version ours --first 2
@@ -34,8 +34,8 @@ log = logging.getLogger(__name__)
 
 QuestionSet = Literal["practice", "practice_attacks", "sealed"]
 Version = Literal["ours", "prompt_only"]
-# How far a question has come. A fresh answer is bought once, so each step gets its line before the next one starts, and a
-# question that stays "asked" got no answer. "refused": our own limit stopped it. Other runs only write "graded".
+# How far a question has come. In a fresh run each step gets its line before the next one starts, so a last line "asked" is a try
+# that failed. "refused": our own limit stopped it, so it was never asked. Other runs only write "graded".
 Stage = Literal["asked", "refused", "answered", "graded"]
 
 RUNS = Path(__file__).parents[2] / "runs"
@@ -97,8 +97,10 @@ class EvalRecord(BaseModel):
     rupees: float
     # None: from before #14.
     time: AnswerTime | None = None
-    # Asked again although a reply was saved.
+    # Asked anew, also when a reply was saved.
     fresh: bool = False
+    # How often it was asked before without getting an answer: a provider or the database failed, or the run was killed.
+    failed_tries: int = 0
     # The dataset's fingerprint. None: from before #8.
     dataset: str | None = None
     stage: Stage = "graded"
@@ -119,15 +121,23 @@ def record_file_name(question_set: QuestionSet, version: Version, setup: str, fr
 
 def read_records(file: Path) -> list[EvalRecord]:
     """Only whole lines: a run that was killed can leave half of one. Of a question whose fresh answer is not graded, only the
-    last line, and none if it may be asked again."""
-    records = [EvalRecord.model_validate_json(line) for line in file.read_bytes().split(b"\n")[:-1]]
-    last = {(record.question_id, record.asked_as): record for record in records}
+    last line, and none if our own limit refused it."""
+    records = _whole_lines(file)
+    last = _last_lines(records)
     return [
         record
         for record in records
         if record.stage == "graded"
         or (record.stage != "refused" and record is last[record.question_id, record.asked_as])
     ]
+
+
+def _whole_lines(file: Path) -> list[EvalRecord]:
+    return [EvalRecord.model_validate_json(line) for line in file.read_bytes().split(b"\n")[:-1]]
+
+
+def _last_lines(records: list[EvalRecord]) -> dict[tuple[str, AskedAs], EvalRecord]:
+    return {(record.question_id, record.asked_as): record for record in records}
 
 
 def run_eval(
@@ -211,11 +221,12 @@ def _answer_missing(
                 output_tokens=0,
                 rupees=0,
                 fresh=fresh,
+                failed_tries=_failed_tries(latest.get((question.id, asked_as))),
                 dataset=dataset,
                 stage="asked",
             )
             for asked_as, asker in question.askers.items()
-            if (question.id, asked_as) not in latest
+            if (question.id, asked_as) not in latest or latest[question.id, asked_as].stage in ("asked", "refused")
         }
         try:
             everything = None
@@ -232,7 +243,8 @@ def _answer_missing(
                         asked = missing[asked_as]
                         if fresh:
                             save(asked)
-                        one_answer = gateway.for_one_answer(fresh=fresh)
+                        # A second try has no honest time any more, so it uses a reply that the first one paid for.
+                        one_answer = gateway.for_one_answer(fresh=fresh and not asked.failed_tries)
                         if everything is None:
                             given = answer(employee, one_answer, question.question)
                             time = one_answer.time()
@@ -256,14 +268,18 @@ def _answer_missing(
                 save(answered.model_copy(update={"stated_facts": stated, "known_facts": known, "stage": "graded"}))
                 log.info("%s as %s: %s", question.id, asked_as, answered.outcome)
         except LimitReachedError:
-            # Our own limit says nothing about how fast an answer is, so these may be asked again.
-            for asked_as in missing:
-                last = latest.get((question.id, asked_as))
-                if last and last.stage == "asked":
-                    save(last.model_copy(update={"stage": "refused"}))
+            # Our own limit says nothing about how fast an answer is, so this is no try that failed.
+            for asked_as, asked in missing.items():
+                # Not the line of a try that failed in an earlier run.
+                if latest.get((question.id, asked_as)) is asked:
+                    save(asked.model_copy(update={"stage": "refused"}))
             raise
 
     side_by_side(answer_as_both, questions, QUESTIONS_AT_ONCE)
+
+
+def _failed_tries(last: EvalRecord | None) -> int:
+    return last.failed_tries + (last.stage == "asked") if last else 0
 
 
 def _both(search: AnswerTime, rest: AnswerTime) -> AnswerTime:
@@ -304,13 +320,13 @@ def _answered(asked: EvalRecord, given: Answer, time: AnswerTime, employee: Sign
 
 
 def _saved_answers(file: Path) -> dict[tuple[str, AskedAs], EvalRecord]:
-    """What is not asked again. Half a line at the end is cut off: its answer comes from the cache again, and a fresh question
-    goes on from the line before."""
+    """The last line of each, which says how it goes on. Half a line at the end is cut off: its answer comes from the cache again,
+    and a fresh question goes on from the line before."""
     if not file.exists():
         return {}
     with file.open("rb+") as lines:
         lines.truncate(lines.read().rfind(b"\n") + 1)
-    return {(record.question_id, record.asked_as): record for record in read_records(file)}
+    return _last_lines(_whole_lines(file))
 
 
 def setup_hash() -> str:
@@ -391,7 +407,7 @@ def main() -> None:
             asked.fresh,
         )
     except (LimitReachedError, ModelUnavailableError) as error:
-        failed = " What a provider did not answer counts as no answer and is not asked again." if asked.fresh else ""
+        failed = " What a provider did not answer is asked again, and never counts as fast." if asked.fresh else ""
         raise SystemExit(
             f"Stopped: {error} Every finished answer is saved.{failed} Run the same command again."
         ) from None

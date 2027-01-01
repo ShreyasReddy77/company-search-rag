@@ -386,6 +386,16 @@ def test_an_answer_that_never_came_is_not_a_fast_one(printed: Callable[..., list
     assert "No answer 3 of 4 1 of 2" in lines
 
 
+def test_an_answer_whose_first_try_failed_is_timed_but_never_as_a_fast_one(printed: Callable[..., list[str]]) -> None:
+    again = [record(**took(seconds, from_cache=True), fresh=True, failed_tries=1) for seconds in (1, 21)]
+    lines = printed([record(**took(2)), *again], [])
+    assert "Timed, not from the cache 3 of 3 0 of 0" in lines
+    assert "Within 10 seconds 1 of 3 not timed" in lines
+    assert "19 of 20 stay under (seconds) no answer not timed" in lines
+    # Its time is that of the second try, so nobody knows whether the first would have been stopped.
+    assert "The site would have stopped at 20 seconds 0 of 3 not timed" in lines
+
+
 def test_old_records_can_still_be_read(printed: Callable[..., list[str]]) -> None:
     old = [read_records(RUNS / f"practice-{version}-e18ef513.jsonl") for version in ("ours", "prompt_only")]
     lines = printed(*old)

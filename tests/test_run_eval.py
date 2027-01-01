@@ -204,6 +204,7 @@ def test_every_answer_is_one_record(run: Callable[..., Path], owner: psycopg.Con
         "output_tokens": 20,
         "rupees": 0.04,
         "fresh": False,
+        "failed_tries": 0,
         "dataset": dataset_fingerprint(owner),
         "stage": "graded",
     }
@@ -299,28 +300,26 @@ def fresh_records(folder: Path) -> list[run_eval.EvalRecord]:
     return run_eval.read_records(file)
 
 
-def test_a_fresh_answer_that_failed_is_not_asked_again(
+def test_a_fresh_answer_that_failed_is_asked_again_and_never_counts_as_fast(
     run: Callable[..., Path], models: FakeModels, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(llm, "RETRY_WAITS_SECONDS", (0, 0))
     write = models.chat
     models.chat = chat(answer=(503, {}))
-    with pytest.raises(SystemExit, match="did not answer counts as no answer and is not asked again"):
+    with pytest.raises(SystemExit, match="did not answer is asked again, and never counts as fast"):
         run(*FRESH, "--first", "1")
     models.chat = write
     asked = Counter(str(body) for body in models.asked_of(ANSWERING_MODEL))
     assert [*asked.values()] == [3]
-    models.asked.clear()
     saved = fresh_records(run(*FRESH))
-    assert not asked.keys() & {str(body) for body in models.asked_of(ANSWERING_MODEL)}
-    assert [(line.outcome, line.stage, line.time is None) for line in saved] == [
-        ("no_answer", "asked", True),
-        ("answered", "graded", False),
-        ("answered", "graded", False),
+    assert [(line.outcome, line.stage, line.failed_tries) for line in saved] == [
+        ("answered", "graded", 1),
+        ("answered", "graded", 0),
+        ("answered", "graded", 0),
     ]
     # It is there for the report too.
     found = score(saved)
-    assert (found.no_answer, [seconds <= FAST_SECONDS for seconds in found.seconds]) == (1, [True, True, False])
+    assert (found.no_answer, [seconds <= FAST_SECONDS for seconds in found.seconds]) == (0, [True, True, False])
 
 
 @pytest.mark.parametrize("cut_off", [False, True])
@@ -373,6 +372,30 @@ def test_a_fresh_question_that_our_own_limit_refused_can_be_asked_again(
             run(*command)
     folder = run(*command)
     assert [(line.outcome, line.stage) for line in fresh_records(folder)] == [("answered", "graded")] * 6
+
+
+def test_a_question_our_own_limit_refused_gets_a_clock_of_its_own(
+    run: Callable[..., Path], models: FakeModels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = models.chat
+    one_question = ("practice", "--version", "ours", "--fresh", "--first", "1")
+    models.chat = chat(answer=(500, {}))
+    with pytest.raises(SystemExit, match="answered HTTP 500"):
+        run(*one_question, "--asked-as", "blocked")
+    models.chat = write
+    with monkeypatch.context() as patch:
+        patch.setattr(eval_gateway, "SPENDING_CAP_RUPEES", 0)
+        # First the allowed asker is refused, before the blocked one's turn, then the blocked one too.
+        for only in ([], ["--asked-as", "blocked"]):
+            with pytest.raises(SystemExit, match="could pass the spending cap"):
+                run(*one_question, *only)
+    saved = fresh_records(run(*one_question))
+    assert [(line.asked_as, line.stage, line.failed_tries) for line in saved] == [
+        ("allowed", "graded", 0),
+        ("blocked", "graded", 1),
+    ]
+    assert saved[0].time and not saved[0].time.from_cache
+    assert [seconds <= FAST_SECONDS for seconds in score(saved).seconds] == [True, False]
 
 
 @pytest.mark.parametrize("version", VERSIONS)

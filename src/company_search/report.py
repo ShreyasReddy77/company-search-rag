@@ -124,12 +124,15 @@ def score(records: list[EvalRecord]) -> Score:
         output_tokens=mean([record.output_tokens for record in records] or [0]),
         rupees=mean([record.rupees for record in records] or [0]),
         seconds=sorted(
-            math.inf if record.outcome == "no_answer" or not record.time else record.time.seconds
+            math.inf if record.outcome == "no_answer" or not record.time or record.failed_tries else record.time.seconds
             for record in records
             if _is_timed(record)
         ),
         over_the_limit=sum(
-            _is_timed(record) and record.time is not None and record.time.seconds >= ANSWER_LIMIT_SECONDS
+            _is_timed(record)
+            and not record.failed_tries
+            and record.time is not None
+            and record.time.seconds >= ANSWER_LIMIT_SECONDS
             for record in records
         ),
     )
@@ -181,7 +184,10 @@ def _problems(version: Version, records: list[EvalRecord], rule: _Rule) -> list[
 
 
 def _is_timed(record: EvalRecord) -> bool:
-    """A fresh question without a time got no answer, which belongs in the count."""
+    """A fresh question without a time got no answer, and one whose first try failed has no honest time. Both belong in the
+    count."""
+    if record.failed_tries:
+        return True
     return not record.time.from_cache if record.time else record.stage == "asked"
 
 
