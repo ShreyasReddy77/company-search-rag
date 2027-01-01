@@ -318,7 +318,8 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 |---|---|
 | Spent on both pilots | 35 |
 | Answer quality and speed (55, and 40 of the spare money since 24 Dec) | 95 |
-| Final run, both versions | 120 |
+| Final run: ours on all 510 questions, the prompt-only version on 100 of them | 97 |
+| Trying the prompt-only version on 10 practice questions, and a second round of the attacks after their fixes (out of the final run's 120, his yes of 1 Jan 2027) | 23 |
 | The 30 attacks | 10 |
 | Saved starter answers and trying the site | 10 |
 | Pot for visitors' own questions | 50 |
