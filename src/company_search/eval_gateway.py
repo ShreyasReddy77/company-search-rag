@@ -6,7 +6,7 @@ from company_search.llm import Gateway
 from company_search.settings import setting
 
 # The live site has its own key and its own cap: the pot for visitors' questions, in llm.py.
-SPENDING_CAP_RUPEES = 260.0
+SPENDING_CAP_RUPEES = 268.0
 
 
 def gateway_from_settings(database_url: str) -> Gateway:

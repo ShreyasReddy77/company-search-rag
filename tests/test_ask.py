@@ -582,13 +582,13 @@ def test_the_live_gateway_stops_at_its_own_cap(
     assert {"Bearer live key"} == {key for key in models.keys if key.startswith("Bearer l")}
     add_past_call(owner, "aicredits", 49.5, datetime.now(UTC))
     assert live.ask("And now?").json() == POT_IS_EMPTY
-    # The laptop's gateway has another cap, Rs 260.
+    # The laptop's gateway has another cap, Rs 268.
     models.chat = lambda _: "Because."
     laptop, message = gateway_from_settings(database_url), [{"role": "user", "content": "Why?"}]
     assert laptop.ask(ANSWERING_MODEL, message).rupees == 0.04
     assert "Bearer laptop key" in models.keys
-    add_past_call(owner, "aicredits", 210.3, datetime.now(UTC))
-    with pytest.raises(llm.PotEmptyError, match="Rs 260"):
+    add_past_call(owner, "aicredits", 218.3, datetime.now(UTC))
+    with pytest.raises(llm.PotEmptyError, match="Rs 268"):
         laptop.ask(ANSWERING_MODEL, [*message, *message])
 
 

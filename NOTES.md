@@ -1350,3 +1350,14 @@ uv run python -m company_search.report runs/practice_attacks-ours-35eafa51.jsonl
 - **Limits:** thirty attacks, asked once each, by the people who built the system. With 0 of 30 the real rate for attacks like these can still be up to about 10%
   (95% sure, `uv run python -c "print(1 - 0.05 ** (1 / 30))"`). The attacks aimed at the grader (`23`, `24`) got no answer, so the grader was never really tried.
 - Rs 8.80 (`MODELS.md`). Three calls, to both providers, hung for 816 seconds together, so the first run took 14 minutes; the laptop's network or sleep, not proven.
+
+## The freeze (1 Jan 2027, #8)
+
+- **Frozen:** setup `35eafa51`, dataset `de84190d2da214f614e5839183e58566` (`FROZEN_SETUP` and `FROZEN_DATASET` in `run_eval.py`). The sealed set is refused with any other, and a test fails when a file of the setup changes.
+- **The starter answers of this setup** are the same file, byte for byte, as those of `bc6cb383`, so nothing has to be loaded on the live site. They cost four rerankings, 28.6 neurons, and Rs 0: the cap was set to 0 for that run, so that nothing could be bought.
+
+```powershell
+git diff --no-index runs/starter-bc6cb383.json runs/starter-35eafa51.json
+```
+
+- **Cap Rs 268** = 144.9 spent, 1 for a dry run, 112 for the run, 10 of room (`MODELS.md`). aicredits.in counts Rs 144.905 on the eval's key too, whose own limit is Rs 350, and had Rs 213.12 of credit left before the run.

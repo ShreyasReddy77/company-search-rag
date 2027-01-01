@@ -57,10 +57,10 @@ SETUP_FILES = [
     "prompt_only.py",
     "search.py",
 ]
-# What the sealed set may be asked with: `setup_hash()` and `dataset_fingerprint()` on the day of the freeze (#8). Empty: not
-# frozen yet. Here and not in a setup file, because a file can't hold its own hash.
-FROZEN_SETUP = ""
-FROZEN_DATASET = ""
+# What the sealed set may be asked with: `setup_hash()` and `dataset_fingerprint()` on the day of the freeze, 1 Jan 2027
+# (#8). Here and not in a setup file, because a file can't hold its own hash.
+FROZEN_SETUP = "35eafa51"
+FROZEN_DATASET = "de84190d2da214f614e5839183e58566"
 # What the prompt-only version is asked of the sealed set, drawn by lot before the run: a question and how it is asked per line.
 PROMPT_ONLY_DRAW = CODE / "prompt_only_draw.txt"
 # At most one answer per question is under way.

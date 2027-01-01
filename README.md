@@ -262,7 +262,7 @@ A passage the employee may not read never reaches a model. It also can't change 
 only in passages they may read.
 
 **One way to a model:** [`llm.py`](src/company_search/llm.py). It refuses a model that is not on its list ([`MODELS.md`](MODELS.md)),
-answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or a spending cap: Rs 260 for the
+answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or a spending cap: Rs 268 for the
 eval, the laptop and the final run together, Rs 50 for the live site. Its log and traces hold no question or document text.
 
 Measured with the 50 practice questions, without a model, on a laptop with the full dataset (22 Dec 2026):
@@ -398,8 +398,9 @@ Not done yet. It asks the 510 sealed questions once, with a button on GitHub ([`
 
 - **Ours answers all 510, the prompt-only version 100 of them,** because of the money. The 100 were drawn by lot before the run
   ([`prompt_only_draw.txt`](src/company_search/prompt_only_draw.txt)), and the two are compared on the same 100.
-- **Refused until the freeze.** The code that decides an answer or its grade and the dataset must be exactly the frozen ones.
-- **On a throwaway Postgres,** filled from a release of this repo with the dataset and its vectors. That release is planned and not published yet.
+- **Refused with anything but the frozen setup** (`35eafa51`, 1 Jan 2027). The code that decides an answer or its grade and the dataset must be exactly the frozen ones.
+- **On a throwaway Postgres,** filled from a release of this repo with the dataset and its vectors:
+  [`final-run-data`](https://github.com/ShreyasReddy77/company-search-rag/releases/tag/final-run-data). It also holds the list of model calls until then, with costs and without replies.
 - **One practice question first.** A wrong key or a provider that is down stops the run before a sealed question is asked.
 - **It can stop and go on.** Each run saves every model call, with its cost and its reply, and every answer. The next one starts from there, so the limits
   go on counting and no saved answer is paid twice. If a run left nothing behind, the next one stops, because nobody knows what was spent.

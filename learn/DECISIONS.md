@@ -281,7 +281,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
   says how many there were. Before, one error of a provider lost a question of ours for good.
 - **Chosen:** it runs on GitHub, on a throwaway Postgres. What was spent, the replies and the answers go from one run to the next as an artifact, saved also when a step fails. A run that finds no state from the one before stops: a
   forgotten counter could spend the money twice.
-- **Planned, waits for his yes:** the dataset with its vectors as a release of this public repo (197 MiB, MIT, synthetic, with source and licence). Git takes no file over 100 MB.
+- **His yes (1 Jan 2027):** the dataset with its vectors as the release `final-run-data` of this public repo (197 MiB, MIT, synthetic, with source and licence). Git takes no file over 100 MB.
 - **Given up:** GitHub's cache (it can be deleted at any time, and a pull request from a fork may read it), a hidden draft release (reading it needs the right to write), a time for the prompt-only version (its searches wait for each other).
 - **Limit:** the release's list of calls counts only for the first press of the button. After that a paid call on the laptop is not in the counter on GitHub. And 0 of 30 leaks is weak evidence: a version that leaks 1 time in 10 would
   still get it about 4 times in 100.

@@ -36,7 +36,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
   `anthropic-version: 2023-06-01`, because only there `"output_config": {"effort": "low"}` changes anything: the first one accepts it and ignores it
   (`learn/plans/slice-08.md`). Its `input_tokens` leave out what a cache wrote or read, so we add those; hidden thinking is inside `output_tokens`.
   Any `stop_reason` other than `end_turn`, such as `refusal` or `max_tokens`, is no answer.
-- **Spending cap Rs 260** for the eval (134 until #8) and **Rs 50**, the pot, for the live site, which has a key of its own. Each is counted over all calls in one database: for the
+- **Spending cap Rs 268** for the eval (134 until #8, 260 until the freeze) and **Rs 50**, the pot, for the live site, which has a key of its own. Each is counted over all calls in one database: for the
   eval the dataset's, also when the attacks run on their copy. The final run on GitHub loads the calls so far first (`eval_state.py`), so it goes on counting from there.
   The eval's cap stands in `eval_gateway.py`, which is no part of the frozen setup: raising it changes no answer and buys nothing again (#8). The pot stands in `llm.py`.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
@@ -173,7 +173,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
 
 **Sizes worked out from this**
 
-- **Final run (#8): about Rs 96.7, an estimate,** and its row in `SPEC.md` is 97, so nothing is left for surprises. 610 answers: ours on all 510, the
+- **Final run (#8): about Rs 96.7, an estimate,** and its row in `SPEC.md` is 112 (97 until the freeze), so 15 are left for surprises. 610 answers: ours on all 510, the
   prompt-only version on 100 of them. Worked out from saved practice records by `money.py` in folder `trial-26` outside the repo:
 
 | | Answers | Rs each | Answers, Rs | Checks by the grader, Rs | Together, Rs |
@@ -188,8 +188,8 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
   that states a fact costs about Rs 0.30 more (worked out from 9,500 tokens in), because the grader then also reads the asker's documents. In practice that was 0 of 50; after a
   removal nobody knows.
 - **The cap also needs room.** A call in progress counts at the most it can cost: about Rs 0.8 for an answer, 1.3 for a check, 2.6 for a check with
-  documents (`room.py`, same folder). With eight at once a run stops about Rs 10 before the cap. With every row before it used up
-  (133 spent, 23, 10, 3 for starter answers, 1 for a dry run) and 97 for the run, today's 260 would stop it near its end, so the cap is looked at again on the day of the freeze.
+  documents (`room.py`, same folder). With eight at once a run stops about Rs 10 before the cap. So the cap was set at the
+  freeze (1 Jan 2027) to 144.9 spent, 1 for a dry run, 112 for the run and 10 that are never spent: Rs 268.
 - Its 587 different reranks (510 for ours, 77 for the prompt-only version, one per drawn question) use about 4,250 neurons (587 x 7.24, the most one
   took, below): one day under our 7,500 if no other eval runs that day. The 30 attacks run on another day.
 - Its time: one aicredits call a second, so about 1,035 calls (610 answers, 425 checks) = at least 17 minutes. That is for GitHub Actions.
@@ -245,7 +245,7 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT roun
 ```
 
 **Ticket #8 (1 Jan 2027), so far:** the prompt-only version on ten practice questions, Rs 3.10 (out of the row of 23), and the 30 attacks on both versions, Rs 8.80 of their row of 10
-and 44 neurons, after 435 to check their searches. **All calls to aicredits.in until then: Rs 144.905** of the cap of 260, the last one number 6043:
+and 44 neurons, after 435 to check their searches. **All calls to aicredits.in until then: Rs 144.905** of the cap of 260 at that time, the last one number 6043:
 
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT CASE WHEN started_at < '2027-01-01 13:00Z' THEN 'ten practice questions' ELSE 'attacks' END AS part, round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id BETWEEN 5843 AND 6043 GROUP BY ROLLUP (1)"

@@ -318,12 +318,12 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 |---|---|
 | Spent on both pilots | 35 |
 | Answer quality and speed (55, and 40 of the spare money since 24 Dec) | 95 |
-| Final run: ours on all 510 questions, the prompt-only version on 100 of them | 97 |
+| Final run: ours on all 510 questions, the prompt-only version on 100 of them (97, and 15 of the spare money since 1 Jan 2027) | 112 |
 | Trying the prompt-only version on 10 practice questions, and a second round of the attacks after their fixes (out of the final run's 120, his yes of 1 Jan 2027) | 23 |
 | The 30 attacks | 10 |
 | Saved starter answers and trying the site | 10 |
 | Pot for visitors' own questions | 50 |
-| Spare | 30 |
+| Spare | 15 |
 | **All** | **350** |
 
 ### The eval
@@ -360,7 +360,7 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   the number of correct practice answers. **Result (25 Dec 2026): 49 of 50 within 10 seconds, 19 of 20 under 8.5** (24 Dec: 44 of 50), on the laptop, not on the live site.
   **On the live site, the same day: 20 of 20 within 10 seconds, the slowest 7.5** (one after the other, `NOTES.md`).
   The gain is all in the question's embedding, and Cloudflare may simply have been faster that day: with the embedding times of 24 Dec it would be 42 of 50 (`NOTES.md`).
-- **Final run (at most Rs 97; sealed set, 610 answers): ours on all 510 questions, the prompt-only version on 100 of them,** 70 allowed, 15 blocked
+- **Final run (at most Rs 112; sealed set, 610 answers): ours on all 510 questions, the prompt-only version on 100 of them,** 70 allowed, 15 blocked
   and 15 right after a removal. The 100 were drawn by lot before the run, and both versions are compared on them. The 510 are:
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.

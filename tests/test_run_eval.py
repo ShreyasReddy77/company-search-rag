@@ -129,8 +129,8 @@ def test_the_sealed_set_is_refused(
 
 
 def test_the_frozen_setup_is_still_todays() -> None:
-    """Empty until the freeze. After it, a change to a setup file fails here, and not only when the sealed set is asked."""
-    assert run_eval.FROZEN_SETUP in ("", run_eval.setup_hash())
+    """A change to a setup file fails here, and not only when the sealed set is asked."""
+    assert run_eval.FROZEN_SETUP == run_eval.setup_hash()
 
 
 def test_the_sealed_set_is_refused_without_the_command_too(
