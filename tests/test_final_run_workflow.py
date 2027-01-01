@@ -46,7 +46,7 @@ def test_it_may_only_read() -> None:
 
 def test_every_action_is_pinned_to_a_commit() -> None:
     actions = [step["uses"] for step in STEPS if "uses" in step]
-    assert len(actions) == 4
+    assert len(actions) == 5
     for action in actions:
         assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action), action
 
@@ -76,18 +76,30 @@ def test_each_version_is_stopped_before_the_state_is_saved() -> None:
 
 def test_the_state_is_kept_also_when_a_step_failed_but_never_an_old_one() -> None:
     assert step("save")["if"] == "always() && steps.fill.outcome == 'success'"
-    keep = STEPS[-1]
+    keep = step("keep")
     assert keep["uses"].startswith("actions/upload-artifact@")
     assert keep["if"] == (
         "always() && (steps.save.outcome == 'success'"
         " || steps.state.outcome == 'success' && steps.fill.outcome != 'success')"
     )
     assert keep["with"]["name"] == "state"
+    once_more = STEPS[-1]
+    assert once_more["uses"] == keep["uses"]
+    assert once_more["if"] == "always() && steps.keep.outcome == 'failure'"
+    assert once_more["with"] == {**keep["with"], "overwrite": True}
+
+
+def test_a_list_of_runs_without_this_one_is_not_read_as_no_run_before() -> None:
+    """Read as text, because the stand-in for `gh` ignores the filter. Tried with the real `gh` against the runs of ci.yml (#8)."""
+    assert (
+        "if any(.number == $GITHUB_RUN_NUMBER) then map(select(.number < $GITHUB_RUN_NUMBER)) | max_by(.number) | .databaseId // empty"
+        ' else error(\\"this run is not in the list\\") end'
+    ) in step("state")["run"]
 
 
 def test_answers_without_their_calls_are_kept_under_another_name() -> None:
     """The next run looks for `state` only, so it stops instead of going on without knowing what was spent."""
-    keep, records = STEPS[-1], STEPS[-2]
+    keep, records = step("keep"), STEPS[-3]
     assert records["uses"] == keep["uses"]
     assert records["if"] == "always() && steps.fill.outcome == 'success' && steps.save.outcome != 'success'"
     assert records["with"] == {"name": "records", "path": "runs", "retention-days": 90}

@@ -59,8 +59,9 @@ jobs:
           }
           # This run leaves no state, so the next one must not find it.
           again="GitHub did not give what this run needs, and nothing was asked. Delete only this run and press again. Keep the run before: it can hold the only copy of paid answers."
+          # A list without this run itself is no proof that there was none before it.
           before=$(try gh run list --workflow final-run.yml --json databaseId,number \
-            --jq "map(select(.number < $GITHUB_RUN_NUMBER)) | max_by(.number) | .databaseId // empty") || stop "$again"
+            --jq "if any(.number == $GITHUB_RUN_NUMBER) then map(select(.number < $GITHUB_RUN_NUMBER)) | max_by(.number) | .databaseId // empty else error(\"this run is not in the list\") end") || stop "$again"
           if [ -z "$before" ]; then
             echo "No run before this one: starting from the release's calls."
             try gh release download final-run-data --pattern calls.csv.gz --dir "$RUNNER_TEMP/state" || stop "$again"
@@ -125,10 +126,21 @@ jobs:
       # Also when the database was never filled: then it is the state that came in, and nothing was bought. Not when writing it down
       # failed: an old state would hide what this run spent.
       - name: Keep the state for the next run
+        id: keep
         if: always() && (steps.save.outcome == 'success' || steps.state.outcome == 'success' && steps.fill.outcome != 'success')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: state
           path: ${{ runner.temp }}/state
           if-no-files-found: error
+          retention-days: 90
+      # The machine is gone after this, and with it what was paid.
+      - name: Try once more when the state could not be uploaded
+        if: always() && steps.keep.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: state
+          path: ${{ runner.temp }}/state
+          if-no-files-found: error
+          overwrite: true
           retention-days: 90

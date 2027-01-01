@@ -130,7 +130,7 @@ Refused unless ours is 360 allowed (340 with an answer, 20 without), 75 blocked 
 | 5. Save | `always()`: calls and records into one artifact `state`, kept 90 days. When step 2 failed it passes on the state it got. When the calls can't be written down (Postgres is gone), the records alone go into an artifact `records`, which the next run does not take for a state, so it stops |
 
 - **Limits:** the gateway already stops at 7,500 neurons and at the cap, counted from the loaded calls. So the counters go on from the laptop's Rs 133.007 and not from 0. Pressing the button again goes on, the same day or the next one.
-- **Times are limited per step, not per job:** after a step's limit the state is still saved. Only if GitHub loses the whole machine, or Postgres is gone, is there none; then the next start stops, as above. The key's own budget at aicredits.in is the last stop.
+- **Times are limited per step, not per job:** after a step's limit the state is still saved. Only if GitHub loses the whole machine, refuses the upload twice, or Postgres is gone, is there none; then the next start stops, as above. The key's own budget at aicredits.in is the last stop.
 - **Dry run before the sealed one:** press `practice` twice. The first buys 1 question per version (about Rs 1 in all). The second must ask nothing new: that proves that state and counters came back. It also shows whether both providers accept calls from GitHub.
 - **Afterwards:** `gh run download`, the two files into `runs/` and committed, `eval_state load` into the laptop's database, so its counter knows what was spent.
 - **Langfuse is off:** no key in the workflow, so `tracing.py` does nothing and slows nothing. Each call's reply, cost and time is in the state, and each answer in its record.
