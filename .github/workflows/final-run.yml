@@ -44,14 +44,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          before=$(gh run list --workflow final-run.yml --json databaseId,number \
-            --jq "map(select(.number < $GITHUB_RUN_NUMBER)) | max_by(.number) | .databaseId // empty")
+          # Three times, because GitHub can fail for a moment. gh writes over no file that a try before left half.
+          try() {
+            for pause in 0 10 30; do
+              sleep "$pause"
+              rm -rf "$RUNNER_TEMP/state"
+              if "$@"; then return; fi
+            done
+            return 1
+          }
+          stop() {
+            echo "::error::$1"
+            exit 1
+          }
+          # This run leaves no state, so the next one must not find it.
+          again="GitHub did not give what this run needs, and nothing was asked. Delete only this run and press again. Keep the run before: it can hold the only copy of paid answers."
+          before=$(try gh run list --workflow final-run.yml --json databaseId,number \
+            --jq "map(select(.number < $GITHUB_RUN_NUMBER)) | max_by(.number) | .databaseId // empty") || stop "$again"
           if [ -z "$before" ]; then
             echo "No run before this one: starting from the release's calls."
-            gh release download final-run-data --pattern calls.csv.gz --dir "$RUNNER_TEMP/state"
-          elif ! gh run download "$before" --name state --dir "$RUNNER_TEMP/state"; then
-            echo "::error::No state from run $before, so nobody knows what it spent. Look at aicredits.in, then delete that run and this one, and start again."
-            exit 1
+            try gh release download final-run-data --pattern calls.csv.gz --dir "$RUNNER_TEMP/state" || stop "$again"
+          elif ! try gh run download "$before" --name state --dir "$RUNNER_TEMP/state"; then
+            states=$(gh api "repos/$GH_REPO/actions/runs/$before/artifacts?name=state" \
+              --jq '[.artifacts[] | select(.expired | not)] | length') || stop "$again"
+            [ "$states" = 0 ] || stop "$again"
+            stop "Run $before left no state, so nobody knows what it spent. If it has an artifact records, download that first: it holds paid answers. Look at aicredits.in what the run spent, and take that off SPENDING_CAP_RUPEES in eval_gateway.py, because the count will not hold it. Then delete that run and this one, and start again."
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
@@ -97,6 +114,14 @@ jobs:
           rm "$RUNNER_TEMP/state/calls.csv.gz"
           uv run python -m company_search.eval_state save "$RUNNER_TEMP/state/calls.csv.gz"
           cp -r runs "$RUNNER_TEMP/state"
+      # The database can be gone, and the answers on disk are paid. Not as a state, so the next run stops: what was spent is not in it.
+      - name: Keep the answers when the state could not be written down
+        if: always() && steps.fill.outcome == 'success' && steps.save.outcome != 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: records
+          path: runs
+          retention-days: 90
       # Also when the database was never filled: then it is the state that came in, and nothing was bought. Not when writing it down
       # failed: an old state would hide what this run spent.
       - name: Keep the state for the next run

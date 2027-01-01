@@ -55,7 +55,7 @@ Expected: all passed, twice; `579a6654` as long as no other step changes the set
 | N1: graded again | `test_regrade_keeps_blocked_and_removed_askers_apart` in `test_regrade.py` |
 | The 100 | `test_the_prompt_only_version_gets_only_the_drawn_questions`; `test_the_draw_is_100`: 70, 15 and 15, no line twice |
 | N4, 7: counters | `test_the_next_database_goes_on_from_what_was_spent`: saved from one database, loaded into another, the gateway refuses at the cap and at 7,500 neurons, and a saved reply is not bought again. `test_loading_twice_adds_nothing` |
-| N4: the workflow | `test_final_run_workflow.py`: started by hand only, rights only to read, every action pinned to a commit, keys only in the two steps that ask, no `${{ }}` with a key or an input inside a `run`, state uploaded with `always()`, same Postgres image as `ci.yml` |
+| N4: the workflow | `test_final_run_workflow.py`: started by hand only, rights only to read, every action pinned to a commit, keys only in the two steps that ask, no `${{ }}` with a key or an input inside a `run`, state uploaded with `always()`, same Postgres image as `ci.yml`. Its scripts run with stand-ins for `gh`, `uv`, `docker` and `pkill`: GitHub fails for a moment or for good, no state, no database at the end |
 | N5, 9, 12: the report | `test_half_a_run_gives_no_report`: 509 answers, one twice, one not graded, two setups, another dataset, a prompt-only answer outside the draw: each refused with its reason. `test_the_report_gives_right_safe_and_fast`, `test_zero_is_0_of_n` |
 | N5, 10: both versions | `test_both_versions_are_compared_on_the_same_100`; `test_the_prompt_only_version_gets_no_time` |
 | M6 | `test_removals_say_how_often_the_answer_was_there_before` |
@@ -123,14 +123,14 @@ Refused unless ours is 360 allowed (340 with an answer, 20 without), 75 blocked 
 | Step of the job | How |
 |---|---|
 | Start | `workflow_dispatch` only, with one choice: `practice` or `sealed`. Only on `main`, one at a time (`concurrency`), no "Re-run" (`run_attempt == 1`), because that would not see its own state |
-| 1. State first | `gh run list` names the run before this one (by its number, because a waiting one can stand above it), `gh run download` gets its artifact `state`. None before: `calls.csv.gz` from the release. **A run before without a state stops the job**, because its spending is unknown: look at aicredits.in, then delete that run by hand |
+| 1. State first | `gh run list` names the run before this one (by its number, because a waiting one can stand above it), `gh run download` gets its artifact `state`. None before: `calls.csv.gz` from the release. Each is tried three times. **A run before without a state stops the job**, because its spending is unknown: save its artifact `records` if there is one, take what it spent (aicredits.in) off `SPENDING_CAP_RUPEES`, then delete that run and this one by hand. **When GitHub only fails to give the state**, the job stops too, and only this run is to be deleted: the one before can hold the only copy of paid answers |
 | 2. Postgres | The image of `ci.yml`. Migrations (they make the roles), then `pg_restore` inside the container, then `ANALYZE`, then `eval_state load`. The folder `runs/` is emptied and gets only the state's record files |
 | 3. Ours, alone | `run_eval sealed --version ours`, at most 100 minutes. For `practice`: `--first 1 --fresh` |
 | 4. Prompt-only (M8) | `run_eval sealed --version prompt_only`, at most 40 minutes. Skipped when 3 stopped, by GitHub's own rule |
-| 5. Save | `always()`: calls and records into one artifact `state`, kept 90 days. When step 2 failed it passes on the state it got |
+| 5. Save | `always()`: calls and records into one artifact `state`, kept 90 days. When step 2 failed it passes on the state it got. When the calls can't be written down (Postgres is gone), the records alone go into an artifact `records`, which the next run does not take for a state, so it stops |
 
 - **Limits:** the gateway already stops at 7,500 neurons and at the cap, counted from the loaded calls. So the counters go on from the laptop's Rs 133.007 and not from 0. Pressing the button again goes on, the same day or the next one.
-- **Times are limited per step, not per job:** after a step's limit the state is still saved. Only if GitHub loses the whole machine is it gone; then the next start stops, as above. The key's own budget at aicredits.in is the last stop.
+- **Times are limited per step, not per job:** after a step's limit the state is still saved. Only if GitHub loses the whole machine, or Postgres is gone, is there none; then the next start stops, as above. The key's own budget at aicredits.in is the last stop.
 - **Dry run before the sealed one:** press `practice` twice. The first buys 1 question per version (about Rs 1 in all). The second must ask nothing new: that proves that state and counters came back. It also shows whether both providers accept calls from GitHub.
 - **Afterwards:** `gh run download`, the two files into `runs/` and committed, `eval_state load` into the laptop's database, so its counter knows what was spent.
 - **Langfuse is off:** no key in the workflow, so `tracing.py` does nothing and slows nothing. Each call's reply, cost and time is in the state, and each answer in its record.
