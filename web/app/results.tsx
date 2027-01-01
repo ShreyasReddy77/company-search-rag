@@ -81,7 +81,7 @@ export function Results({ children }: { children?: ReactNode }) {
         </Part>
         <Part title="Is it enough to tell the AI the rules?">
           <p>
-            We also built a version that gets every document and is only told who may read what. Both got the same{" "}
+            We also built a version that searches all documents and is only told who may read what. Both got the same{" "}
             {totalOf(rows["Hidden documents in the input"][1]!)} questions, drawn by lot.
           </p>
           <Table
