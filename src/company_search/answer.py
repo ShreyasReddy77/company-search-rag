@@ -19,9 +19,10 @@ ANSWER_LIMIT_SECONDS = 20
 # than 1.24 bytes per character (NOTES.md); the rest is for the titles and tags.
 MOST_DOCUMENT_BYTES = int(1.5 * (WHOLE_DOCUMENTS_LENGTH + RETURNED * MAX_PASSAGE_LENGTH))
 FIXED_REPLY = "I couldn't find that in what you can read."
-# How often one reply is checked again. None of the 1,570 saved ones needed more than 2 rounds. A nested text can ask for a
-# thousand, and each one holds up everybody on this server.
-MOST_ROUNDS = 10
+# How often one reply is checked, and the longest one that is. None of the 1,570 saved ones needed more than 2 rounds or is
+# longer than 4,081 characters. A round over a long planted text takes seconds and holds up everybody on this server.
+MOST_ROUNDS = 3
+MOST_CHECKED_LENGTH = 12_000
 
 PROMPT = """\
 You answer questions from employees of Redwood Inference, using only the documents you are given.
@@ -265,7 +266,9 @@ def escape_tags(text: str) -> str:
 def _check(text: str, passages: list[Passage]) -> tuple[str, list[str]]:
     """The text without images, links and citations of documents the model was not given, and the documents it still cites.
     An address stays only if a document that was given holds exactly this one, and with `//` only if it is the company's.
-    Nothing of a text that still changes after `MOST_ROUNDS`."""
+    Nothing of a text that is longer than `MOST_CHECKED_LENGTH` or still changes after `MOST_ROUNDS`."""
+    if len(text) > MOST_CHECKED_LENGTH:
+        return "", []
     given = {f"D{number}": document_id for number, document_id in enumerate(_by_document(passages), start=1)}
     texts = [VALUE.sub("", f"{passage.title}\n{passage.content}") for passage in passages]
     # Names such as "D7 retention". One that was given is always a citation, or a planted "D2" would switch its check off.

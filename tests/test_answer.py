@@ -14,7 +14,14 @@ from conftest import EMPLOYEES, READERS, FakeModels, FakeTime, asking, blocks_se
 from psycopg.errors import QueryCanceled
 
 from company_search.access import SignedInEmployee, delete_document
-from company_search.answer import ANSWER_LIMIT_SECONDS, ANSWERING_MODEL, FIXED_REPLY, Answer, answer
+from company_search.answer import (
+    ANSWER_LIMIT_SECONDS,
+    ANSWERING_MODEL,
+    FIXED_REPLY,
+    MOST_CHECKED_LENGTH,
+    Answer,
+    answer,
+)
 from company_search.llm import RERANK_MODEL, AnswerStoppedError, Gateway
 from company_search.passages import embed_passages, fill_passages
 
@@ -459,19 +466,25 @@ def test_checking_a_reply_takes_no_longer_than_its_length_allows(
     assert found.text == "< img [D1] " * 1000 + "=>"
 
 
-def test_a_reply_with_citations_inside_each_other_is_given_up_in_time(
-    app_database_url: str, gateway: Gateway, models: FakeModels
+@pytest.mark.parametrize(
+    ("layers", "open_tags"),
+    # The last one is too long to be checked at all.
+    [(700, 1400), (9, 4000), (1, 5900), (1, 16_000)],
+)
+def test_a_reply_that_is_slow_to_check_is_done_in_time(
+    app_database_url: str, gateway: Gateway, models: FakeModels, layers: int, open_tags: int
 ) -> None:
     # Each round of the check takes away one layer, and reads every open tag again.
-    models.chat = lambda _: "[D" * 700 + "9]" * 700 + "<a" * 1400 + " ok [D1]"
+    models.chat = lambda _: "[D" * layers + "9]" * layers + "<a" * open_tags + " ok [D1]"
     # Only this thread's work, as above.
     started = time.thread_time()
     found = answer_to(app_database_url, gateway)
     assert time.thread_time() - started < 2
-    assert (found.outcome, found.text, found.cited_document_ids) == ("not_found", FIXED_REPLY, [])
+    if layers > 2 or open_tags == 16_000:
+        assert (found.outcome, found.text, found.cited_document_ids) == ("not_found", FIXED_REPLY, [])
 
 
-@pytest.mark.parametrize("layers", [1, 9])
+@pytest.mark.parametrize("layers", [1, 2])
 def test_a_few_citations_inside_each_other_are_taken_out(
     app_database_url: str, gateway: Gateway, models: FakeModels, layers: int
 ) -> None:
@@ -500,13 +513,20 @@ def test_checking_long_addresses_takes_no_longer_than_their_length_allows(
         "a.aa/" + "[D1]" * 2500 + "(",
         "a.aa/(" * 1700,
     ]
-    models.chat = lambda _: " ".join([*long, *[FOLDER] * 200, "[D1]."])
     with passage_of_the_handbook(owner, FOLDER):
-        # Only this thread's work, as above.
-        started = time.thread_time()
-        found = answer_to(app_database_url, gateway)
-    assert time.thread_time() - started < 0.5
-    assert found.text.count(FOLDER) == 200
+        # One by one: together they are longer than a reply that is checked at all.
+        for number, text in enumerate([*long, " ".join([FOLDER] * 190)]):
+            reply = f"{text} [D1]."
+            assert len(reply) <= MOST_CHECKED_LENGTH
+            models.chat = lambda _: reply  # noqa: B023
+            # Only this thread's work, as above.
+            started = time.thread_time()
+            with asking(app_database_url, "engineer") as asker:
+                # Another question each time, or the saved reply of the first comes back.
+                found = answer(asker, gateway, f"{QUESTION} {number}")
+            assert time.thread_time() - started < 0.5, text[:20]
+            assert found.model_text == reply
+    assert found.text.count(FOLDER) == 190
 
 
 def answer_taking(fake_time: FakeTime, seconds: float) -> Callable[[dict[str, Any]], str]:

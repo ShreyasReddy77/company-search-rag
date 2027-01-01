@@ -537,7 +537,7 @@ def test_a_question_that_the_pot_could_not_pay_is_not_counted(
     conversation_id = None
     if dear == "conversation":
         # About as long as an answer can be.
-        models.chat = lambda _: "A long answer. " * 1000 + "[D1]"
+        models.chat = lambda _: "A long answer. " * 790 + "[D1]"
         for number in range(9):
             reply = visitor.ask(f"{'more ' * 98}{number}", conversation_id, "finance")
             conversation_id = reply.json()["conversation_id"]
