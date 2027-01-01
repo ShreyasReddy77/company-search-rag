@@ -1,10 +1,10 @@
 # Architecture
 
-Updated every slice. Built so far (31 Dec 2026): the dataset command and its tables, the token check, both locks, opening a
+Updated every slice. Built so far (1 Jan 2027): the dataset command and its tables, the token check, both locks, opening a
 document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
 access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
 version. Asking, with conversations, the caps and the pot, is live too. So is a visitor's own note, since 30 Dec (#15). That a note can
-start from a PDF, with three samples and suggested questions, is built and live. The rest is planned.
+start from a PDF, with three samples and suggested questions, is built and live. The final run on GitHub and its report are built and were not run yet; the release that it starts from is not published.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,10 @@ flowchart LR
     DB -->|"documents"| PASS["passages command<br/>splits, adds vectors"]
     PASS -->|"passages"| DB
     PASS -.-> LLM
-    EVAL["run_eval, on the laptop<br/>asks both versions"] --> S
+    EVAL["run_eval, on the laptop,<br/>the final run on GitHub<br/>asks both versions"] --> S
+    REL[("Release, planned<br/>dataset with vectors, calls so far")] --> TMP[("Throwaway Postgres on GitHub<br/>instead of Neon, for the final run")]
+    TMP <--> EVAL
+    TMP <-->|"eval_state: costs and replies,<br/>from one run to the next"| STATE[("State<br/>calls and records")]
     EVAL --> PO["Prompt-only version<br/>same search, reads everything,<br/>rules only in the prompt"]
     PO --> RR
     MAKE["starter_answers, on the laptop<br/>make, read, load"] --> S
@@ -40,6 +43,8 @@ flowchart LR
     EVAL -->|"one record per answer"| RUNS[("runs/*.jsonl")]
     RUNS -->|"regrade: a new file"| RUNS
     HAND["practice-by-hand.yaml"] --> REP
+    RUNS -->|"the final run's two files"| SEALED["sealed_report<br/>right, safe and fast,<br/>and a list of answers to read"]
+    READ["sealed-by-hand.yaml<br/>read by a person"] --> SEALED
     RUNS --> REP["report<br/>leaks, wrongly blocked, GO or STOP"]
     S -->|"best 50 passages"| RR["Rerank<br/>its order and the searches' count the same,<br/>best 10 stay"]
     RR --> WHOLE["First 4 documents whole,<br/>read again behind both locks"]

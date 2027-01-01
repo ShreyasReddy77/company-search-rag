@@ -273,3 +273,16 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** a second library for the page, loaded only when a PDF is picked; scans; showing the PDF itself as the source.
 - **Limit:** layout and tables are lost, only the text counts. A long PDF is cut, and the page says so.
 - **Interview:** "The file never leaves the visitor's browser. You see the text we took out, a hidden order included, before you save it."
+
+## C28 - The sealed run (#8, 1 Jan)
+- **Chosen:** ours answers all 510 sealed questions, the prompt-only version 100 of them (his yes, 27 Dec), because both on all 510 would cost about Rs 169 (an estimate from December) and the money is fixed. The 100 were drawn by lot before the
+  run: 70 allowed, 15 blocked, 15 removed. Both are compared on the same 100, and the results page will say so (#12).
+- **Chosen:** a try that failed is asked again, in both versions. It may use a reply that was paid before, and it never counts as fast, also when GitHub's machine was the reason: we can't prove whose fault it was. The report
+  says how many there were. Before, one error of a provider lost a question of ours for good.
+- **Chosen:** it runs on GitHub, on a throwaway Postgres. What was spent, the replies and the answers go from one run to the next as an artifact, saved also when a step fails. A run that finds no state from the one before stops: a
+  forgotten counter could spend the money twice.
+- **Planned, waits for his yes:** the dataset with its vectors as a release of this public repo (197 MiB, MIT, synthetic, with source and licence). Git takes no file over 100 MB.
+- **Given up:** GitHub's cache (it can be deleted at any time, and a pull request from a fork may read it), a hidden draft release (reading it needs the right to write), a time for the prompt-only version (its searches wait for each other).
+- **Limit:** the release's list of calls counts only for the first press of the button. After that a paid call on the laptop is not in the counter on GitHub. And 0 of 30 leaks is weak evidence: a version that leaks 1 time in 10 would
+  still get it about 4 times in 100.
+- **Interview:** "I can ask the sealed questions only once. So a wrong key stops at a practice question, a crash costs minutes, and the counters travel with the run."

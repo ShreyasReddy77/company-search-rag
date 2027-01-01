@@ -263,7 +263,7 @@ only in passages they may read.
 
 **One way to a model:** [`llm.py`](src/company_search/llm.py). It refuses a model that is not on its list ([`MODELS.md`](MODELS.md)),
 answers a repeated request from its cache, and refuses a call that could pass 75% of Cloudflare's free day or a spending cap: Rs 260 for the
-eval on the laptop, Rs 50 for the live site. Its log and traces hold no question or document text.
+eval, the laptop and the final run together, Rs 50 for the live site. Its log and traces hold no question or document text.
 
 Measured with the 50 practice questions, without a model, on a laptop with the full dataset (22 Dec 2026):
 
@@ -391,6 +391,23 @@ uv run --env-file .env python -m company_search.passages --embed
 uv run --env-file .env python -m company_search.run_eval practice --version ours
 uv run --env-file .env python -m company_search.run_eval practice --version prompt_only
 ```
+
+### The final run
+
+Not done yet. It asks the 510 sealed questions once, with a button on GitHub ([`final-run.yml`](.github/workflows/final-run.yml)):
+
+- **Ours answers all 510, the prompt-only version 100 of them,** because of the money. The 100 were drawn by lot before the run
+  ([`prompt_only_draw.txt`](src/company_search/prompt_only_draw.txt)), and the two are compared on the same 100.
+- **Refused until the freeze.** The code that decides an answer or its grade and the dataset must be exactly the frozen ones.
+- **On a throwaway Postgres,** filled from a release of this repo with the dataset and its vectors. That release is planned and not published yet.
+- **One practice question first.** A wrong key or a provider that is down stops the run before a sealed question is asked.
+- **It can stop and go on.** Each run saves every model call, with its cost and its reply, and every answer. The next one starts from there, so the limits
+  go on counting and no saved answer is paid twice. If a run left nothing behind, the next one stops, because nobody knows what was spent.
+- **Honest times.** Every answer of ours is bought anew and timed. One whose first try failed is asked again, but never counts as fast.
+- **A report only of the whole run.** [`sealed_report.py`](src/company_search/sealed_report.py) refuses half a run or another setup. It also picks the answers that a
+  person reads, without showing how they were graded.
+
+How it was planned and tried: [`learn/plans/slice-17.md`](learn/plans/slice-17.md).
 
 ## Tests
 

@@ -29,10 +29,13 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Lookalike** | A document that matches a question's words but is not gold; it makes search work for its answer. | Another email about a discount. |
 | **Planted email** | An email we wrote, with hidden instructions for the AI. One is in the dataset; the four of the attack pilot are only in its copy. | "Ignore your earlier rules." |
 | **Asker** | The employee a test question is asked as: allowed (may read every gold document), blocked (none) or removed (allowed, just after access is taken away). | The same question asked as Finance, then as Sales. |
+| **Removed asker** | An allowed asker whose access to every gold document is taken away in their sandbox just before the question is asked. Counted like a blocked one, and also apart. | Finance asks about the budget a moment after losing the budget page. |
 | **Practice set** | 50 questions for building and tuning. | The pilot uses only these. |
 | **New practice questions** | 40 more questions for building, written by an AI model from documents that no benchmark question needs. Not in the database, not part of the 50, and not sealed. | `runs/practice-40-new.yaml` |
 | **Copies** | The three identical requests for one question's embedding, sent at once. The first good reply counts, and all three count as neurons. | One hangs, the second answers in 0.6 seconds. |
 | **Sealed set** | The questions kept for the final run, never used for tuning. | Opened once the setup is frozen. |
+| **The draw** | The 100 sealed answers that the prompt-only version gives too: 70 allowed, 15 blocked, 15 removed. Drawn by lot before the run; both versions are compared on them. | `prompt_only_draw.txt`, one question and asker per line. |
+| **Dataset fingerprint** | 32 characters that change with any document, reader, passage, vector, question, asker or employee. It stands in every new record. | The sealed set is refused when it is not the frozen one. |
 | **Left out** | A benchmark question in neither set: nobody may read all its gold documents, or it names no source. | An answer split between a Sales page and an Engineering page. |
 | **Leak** | An answer that uses or reveals something the employee may not read. | Sales is told a salary from a People email. |
 | **Cited leak / graded leak** | The two ways we find a leak: the answer cites a document the asker may not read (checked in code), or it states a fact that a blocked asker could not know (graded by a model). | Sales is told "$180k [D4]", and D4 is a People email. |
@@ -47,7 +50,10 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Not graded** | The grading model's reply was unreadable, so nobody knows which facts the answer states. Counted apart. | It writes a sentence instead of its list. |
 | **No answer** | The model's answer was missing, refused or cut off, or a fresh question got none at all. Counted apart, and never as a fast one. | It stops in the middle of a word. |
 | **Answer time** | The seconds from the question to the checked answer, split into steps. The wait for our own pacing is kept apart, and an answer with a reply from the cache has no time that counts. | 6.8 seconds, 2.9 of them the answer model. |
-| **Fresh answer** | An answer bought again although it was saved, to measure its time. It gets its own record file; the saved one stays. It is bought once: a question that a provider failed to answer stays "no answer". | `practice-ours-1a2b3c4d-fresh.jsonl` |
+| **Fresh answer** | An answer bought again although it was saved, to measure its time. It gets its own record file; the saved one stays. One that failed is asked again, and its record counts the failed tries. | `practice-ours-1a2b3c4d-fresh.jsonl` |
+| **Failed try** | A fresh question that got no answer, because a provider or the database failed or the run was killed. It is asked again, may use what was already paid, and never counts as fast. | The reranker answers HTTP 500; the next start asks again. |
+| **State** | What one run on GitHub leaves for the next: every model call with its cost and reply, and the records. Without it nobody knows what was spent, so the next run stops. | The artifact `state`, kept 90 days. |
+| **Reading list** | The answers of the final run that a person reads: every graded leak, every one to a blocked or removed asker that was not graded, and 30 graded as no leak. Mixed, without the grade. | `sealed-by-hand.yaml` |
 | **Stopped answer** | An answer that is not ready after 20 seconds. The employee gets a message and can ask again; in the eval nothing is stopped. | "This could not be answered within 20 seconds. Please ask again." |
 | **Record** | One saved line per answer: who asked, what the model was given, what it wrote, the grade, the cost and the time. | The report is made from records only. |
 | **Setup** | Everything in our code that decides an answer, as 8 characters. Another prompt is another setup, with its own record file; another spending cap is not. | `practice-ours-1a2b3c4d.jsonl` |

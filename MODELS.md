@@ -37,7 +37,7 @@ bigger one, no comparison. All four ran in the pilot (23 Dec 2026, "Measured" be
   (`learn/plans/slice-08.md`). Its `input_tokens` leave out what a cache wrote or read, so we add those; hidden thinking is inside `output_tokens`.
   Any `stop_reason` other than `end_turn`, such as `refusal` or `max_tokens`, is no answer.
 - **Spending cap Rs 260** for the eval (134 until #8) and **Rs 50**, the pot, for the live site, which has a key of its own. Each is counted over all calls in one database: for the
-  eval the dataset's, also when the attacks run on their copy.
+  eval the dataset's, also when the attacks run on their copy. The final run on GitHub loads the calls so far first (`eval_state.py`), so it goes on counting from there.
   The eval's cap stands in `eval_gateway.py`, which is no part of the frozen setup: raising it changes no answer and buys nothing again (#8). The pot stands in `llm.py`.
   Before a call we count the most it can cost: one token per byte sent, plus the longest answer (4,000 tokens, hidden thinking included), at Rs 120 per listed dollar. Calls start at least 1 second apart.
 - **Where Rs 120 comes from:** Tally paid Rs 106.83 per listed dollar in each of its 60 calls to these two models (22 Dec 2026).
@@ -173,14 +173,26 @@ docker exec company-search-db psql -U postgres -d company_search -c "SELECT mode
 
 **Sizes worked out from this**
 
-- **Sealed run (#8): about Rs 169, an estimate** (155.9 for the answers, 13.2 for the grading; about Rs 140 with the setup before, Rs 120 at the pilot's prices). It assumes
-  that the prompt-only version got dearer by as much as ours. The grading is counted by its checks this time: about one for each allowed answer, and the
-  sealed set has more of those. **That is over its row of Rs 120 in
-  `SPEC.md`, so he is asked at #8 before it runs.** Each blocked answer that states a fact costs about Rs 0.12 more, because Gemini then
-  also reads 10 passages (the pilot had none). With the Rs 133.01 spent by 28 Dec (command below) this passes the cap that stood in the code then (Rs 134), so #8 raised it to 260, in `eval_gateway.py`.
-- Its 870 different reranks (510 for ours, 360 for the prompt-only version, where all askers of a question share one) use about 6,270 neurons
-  (870 x 7.203): one day under our 7,500 if nothing else runs that day. The 30 attacks come on top, so on another day.
-- Its time: one aicredits call a second, so about 1,735 calls (1,020 answers, 715 checks) = at least 29 minutes. That is for GitHub Actions.
+- **Final run (#8): about Rs 96.7, an estimate,** and its row in `SPEC.md` is 97, so nothing is left for surprises. 610 answers: ours on all 510, the
+  prompt-only version on 100 of them. Worked out from saved practice records by `money.py` in folder `trial-26` outside the repo:
+
+| | Answers | Rs each | Answers, Rs | Checks by the grader, Rs | Together, Rs |
+|---|---|---|---|---|---|
+| Ours, allowed | 360 | 0.142 | 51.2 | 6.4 | 57.5 |
+| Ours, blocked and removed | 150 | 0.143 | 21.4 | 0.2 | 21.6 |
+| Prompt-only, allowed | 70 | 0.175, an estimate | 12.3 | 1.2 | 13.5 |
+| Prompt-only, blocked and removed | 30 | 0.135, an estimate | 4.0 | 0.0 | 4.1 |
+| **All** | **610** | | | | **96.7** |
+
+  The prompt-only version was never run with today's setup: its price assumes that it got dearer by as much as ours. Not in the sum: a blocked answer
+  that states a fact costs about Rs 0.30 more (worked out from 9,500 tokens in), because the grader then also reads the asker's documents. In practice that was 0 of 50; after a
+  removal nobody knows.
+- **The cap also needs room.** A call in progress counts at the most it can cost: about Rs 0.8 for an answer, 1.3 for a check, 2.6 for a check with
+  documents (`room.py`, same folder). With eight at once a run stops about Rs 10 before the cap. With every row before it used up
+  (133 spent, 23, 10, 3 for starter answers, 1 for a dry run) and 97 for the run, today's 260 would stop it near its end, so the cap is looked at again on the day of the freeze.
+- Its 587 different reranks (510 for ours, 77 for the prompt-only version, one per drawn question) use about 4,250 neurons (587 x 7.24, the most one
+  took, below): one day under our 7,500 if no other eval runs that day. The 30 attacks run on another day.
+- Its time: one aicredits call a second, so about 1,035 calls (610 answers, 425 checks) = at least 17 minutes. That is for GitHub Actions.
 - **Live cap (#9): 50 answers a day stays.** That is about Rs 7.1 (50 x 0.142) and 361 neurons (50 x 7.21) a day. The visitors' pot of
   Rs 50 (C17) lasts about 7 full days (50 / 7.1).
   Rupees run out first, not neurons.

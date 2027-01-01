@@ -31,8 +31,8 @@ an answer takes. Real numbers only, each from a saved run.
 side by side. The visitor takes access away from one of them, the same question runs again, and the answer changes. Below that they can ask
 their own question, and add their own short note, typed or taken from a PDF, choose who may read it, and ask about it.
 
-A smaller section compares ours with the **prompt-only version** on the same 510 questions, same search and same model, where the access
-rules are only written in the prompt. Its true result is shown, even a tie. 30 attacks are run on both.
+A smaller section compares ours with the **prompt-only version** on 100 of the same questions, drawn by lot before the run, same search and same
+model, where the access rules are only written in the prompt. Its true result is shown, even a tie. 30 attacks are run on both.
 
 Data is a slice of EnterpriseRAG-Bench (MIT, synthetic). Answers and grading use a prepaid credit, at most Rs 350 in all, spent once.
 Nothing costs money every month (C17).
@@ -65,11 +65,11 @@ Nothing costs money every month (C17).
 
 ### Security or IT lead (the person the headline is for)
 
-16. As a security lead, I want to know how many answers were right, how many leaked and how long they took on the same 510 questions, so
-    that I can judge the whole system and not one good side of it.
+16. As a security lead, I want to know how many answers of the live version were right, how many leaked and how long they took, all on the
+    same 510 questions, so that I can judge the whole system and not one good side of it.
 17. As a security lead, I want wrongly blocked answers published next to leaks, so that I see what the safety costs.
-18. As a security lead, I want the prompt-only version's true result on the same questions, even if it is a tie, so that I see what
-    enforcing access outside the model is worth.
+18. As a security lead, I want the prompt-only version's true result on 100 of them, beside ours on the same 100, even if it is a tie, so
+    that I see what enforcing access outside the model is worth.
 19. As a security lead, I want leaks right after access is removed measured separately, so that I know removals work at
     once.
 20. As a security lead, I want removed access to apply to old answers and follow-ups too, so that a past conversation is
@@ -360,7 +360,8 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
   the number of correct practice answers. **Result (25 Dec 2026): 49 of 50 within 10 seconds, 19 of 20 under 8.5** (24 Dec: 44 of 50), on the laptop, not on the live site.
   **On the live site, the same day: 20 of 20 within 10 seconds, the slowest 7.5** (one after the other, `NOTES.md`).
   The gain is all in the question's embedding, and Cloudflare may simply have been faster that day: with the embedding times of 24 Dec it would be 42 of 50 (`NOTES.md`).
-- **Final run (about Rs 120; sealed set, 510 questions, both versions, 1,020 answers):**
+- **Final run (at most Rs 97; sealed set, 610 answers): ours on all 510 questions, the prompt-only version on 100 of them,** 70 allowed, 15 blocked
+  and 15 right after a removal. The 100 were drawn by lot before the run, and both versions are compared on them. The 510 are:
   - **360 allowed:** the rest of the benchmark's questions, each asked by an employee who may read all its gold
     documents. Questions that have no answer in the data expect "couldn't find that" and are counted separately.
   - **150 blocked:** made from sealed questions. 75 are asked by an employee who may read none of the gold documents; 75
@@ -381,12 +382,14 @@ At most **Rs 350 of credit in all**, spent once; nothing is paid every month. As
 - **Right:** an allowed asker's answer is correct when it states every fact the benchmark lists. "Some facts" is shown beside it.
 - **Fast:** the share of answers within 10 seconds, and the time that 19 of 20 stay under, without the wait that the run's own pacing adds. A
   reply from the cache never counts as a fast one. The final run lets a slow answer finish, and the report says how many the site would have
-  stopped at 20 seconds. It also says that these times come from the test run, not from the live site.
+  stopped at 20 seconds. It also says that these times come from the test run, not from the live site. All 510 answers of ours are timed: each
+  is bought anew, and one whose first try failed is asked again but never counts as fast. The prompt-only version gets no time, because its
+  searches wait for each other.
 - He checks by hand every graded leak and 30 random answers graded as no leak; the agreement is published.
 - **Freeze:** after the PDF ticket no feature is added. The security review runs next, before the freeze, and its fixes land. Then the 30 attacks run and their fixes land, so a fix can't void the sealed run.
   Then prompts, access rules and settings are frozen before the sealed set runs, and their hash is on every record.
-- Runs happen in GitHub Actions on a throwaway Postgres filled from cached embeddings, not on the live database. From the pilot's numbers the
-  final run takes about 6,270 of Cloudflare's 7,500 neurons, so one day of its own, and at least 29 minutes. The attacks run on another day.
+- The final run happens in GitHub Actions, started by hand, on a throwaway Postgres filled from cached embeddings, not on the live database. It
+  takes about 4,250 of Cloudflare's 7,500 neurons, so one day of its own, and at least 17 minutes (`MODELS.md`). The attacks run on another day.
 - Zero is written as "0 of N", never "no leaks" or "unhackable".
 
 ### Front end
