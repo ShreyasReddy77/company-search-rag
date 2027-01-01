@@ -1,5 +1,6 @@
-"""The gateway of everything that runs on the laptop, the eval above all: its own key and its spending cap. Apart from `llm.py`, so
-that raising the cap changes no file of the setup, and a run that stopped at it goes on without buying anything again."""
+"""The gateway of everything that runs on the laptop, and of the final run on GitHub: its own key and its spending cap. Apart from
+`llm.py`, so that raising the cap changes no file of the setup, and a run that stopped at it goes on without buying anything
+again."""
 
 from company_search.llm import Gateway
 from company_search.settings import setting
