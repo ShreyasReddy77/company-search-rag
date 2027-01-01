@@ -131,6 +131,17 @@ def test_a_wrong_key_stops_before_a_sealed_question(
     assert [*(tmp_path / "runs").iterdir()] == []
 
 
+def test_every_start_asks_the_provider_anew(run: Callable[..., Path], frozen: None, models: FakeModels) -> None:
+    """The reply to the practice question is among the calls that the run before left. Taken from there, it would say nothing
+    about today's key."""
+    run("sealed", "--version", "prompt_only")
+    models.asked.clear()
+    models.chat = chat(answer=(401, {}))
+    with pytest.raises(SystemExit, match="answered HTTP 401"):
+        run("sealed", "--version", "ours")
+    assert questions_answered(models) == ["q3"]
+
+
 @pytest.mark.parametrize("version", VERSIONS)
 @pytest.mark.parametrize("failure", ["search", "answer", "database"])
 def test_a_failed_try_is_asked_again_and_stays_in_the_record(

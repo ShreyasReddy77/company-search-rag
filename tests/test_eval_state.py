@@ -6,7 +6,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from conftest import FakeModels, FakeTime, add_past_call, new_database
+from conftest import FakeModels, FakeTime, add_past_call, message_reply, new_database
 
 from company_search import eval_state
 from company_search.database import migrate
@@ -76,6 +76,28 @@ def test_the_next_database_goes_on_from_what_was_spent(
     with pytest.raises(LimitReachedError, match="75%"):
         following.rerank("New?", ["a", "b"], 1)
     assert models.asked == []
+
+
+def test_the_next_database_answers_with_the_oldest_reply(
+    command: Command,
+    gateway: Gateway,
+    models: FakeModels,
+    owner: psycopg.Connection,
+    database_url: str,
+    next_database_url: str,
+    tmp_path: Path,
+) -> None:
+    """Also when a later one was written down first, as after calls were brought over from another database."""
+    for text in ("Later.", "Oldest."):
+        models.next.append(message_reply(text))
+        gateway.for_one_answer(fresh=True).ask(HAIKU, messages("Paid?"))
+    owner.execute(
+        "UPDATE model_calls SET started_at = started_at - interval '1 hour' WHERE reply::text LIKE '%Oldest.%'"
+    )
+    command("save", database_url, tmp_path / "calls.csv.gz")
+    command("load", next_database_url, tmp_path / "calls.csv.gz")
+    following = Gateway(next_database_url, "", "", "", spending_cap=1)
+    assert following.ask(HAIKU, messages("Paid?")).text == "Oldest."
 
 
 def test_loading_twice_adds_nothing(
