@@ -4,7 +4,8 @@ Updated every slice. Built so far (1 Jan 2027): the dataset command and its tabl
 document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
 access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
 version. Asking, with conversations, the caps and the pot, is live too. So is a visitor's own note, since 30 Dec (#15). That a note can
-start from a PDF, with three samples and suggested questions, is built and live. The final run on GitHub was done once, on 1 Jan 2027, from the release `final-run-data`, and its report is saved.
+start from a PDF, with three samples and suggested questions, is built and live. The final run on GitHub was done once, on 1 Jan 2027, from the release `final-run-data`, and its report is saved. The scores on
+the home page and the results page are built from that report (#12).
 
 ```mermaid
 flowchart LR
@@ -45,6 +46,9 @@ flowchart LR
     HAND["practice-by-hand.yaml"] --> REP
     RUNS -->|"the final run's two files"| SEALED["sealed_report<br/>right, safe and fast,<br/>and a list of answers to read"]
     READ["sealed-by-hand.yaml<br/>read by a person"] --> SEALED
+    SEALED -->|"its saved report"| NUMBERS["page_results, on the laptop<br/>no model, no database"]
+    RUNS -->|"the attacks and both pilots"| NUMBERS
+    NUMBERS -->|"web/app/results.json,<br/>built into the page"| SCORES["Scores on the home page,<br/>and the results page"]
     RUNS --> REP["report<br/>leaks, wrongly blocked, GO or STOP"]
     S -->|"best 50 passages"| RR["Rerank<br/>its order and the searches' count the same,<br/>best 10 stay"]
     RR --> WHOLE["First 4 documents whole,<br/>read again behind both locks"]

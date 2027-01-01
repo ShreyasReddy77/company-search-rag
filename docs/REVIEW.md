@@ -34,7 +34,7 @@ Medium: can hold up or stop the site, or make a published number wrong. Low: sma
 | 13 | **Two wrong numbers in the documents:** the number of browser tests in the README, and a cost query in the notes that has no end date | Low | `b372242` |
 | 14 | **Limits are written twice,** in the page and in the server, and no test compares them | Low | `01dbec0`: a test compares them |
 | 15 | **A provider's error in the final run loses questions of our version for good,** and those of the prompt-only version not | Medium | `795b972`: a question that failed is asked again, and its record counts the failed tries |
-| 16 | **The prompt-only version in its present form was never tried with the real model.** A mistake seen only after the freeze would spoil the comparison | Medium | Open, before the freeze |
+| 16 | **The prompt-only version in its present form was never tried with the real model.** A mistake seen only after the freeze would spoil the comparison | Medium | `075b5cb`: tried before the freeze on ten practice questions, each asked by somebody with and somebody without access (cost: [`MODELS.md`](../MODELS.md)) |
 | 17 | **Parts of the final run are not built yet:** asking right after access is removed, the check that the setup is frozen, the run on GitHub, its report, and drawing the answers that a person reads | Known, not a fault | `c519b86`, `a81b391`, `a7407d2` and `977a00c`: built, with the run on GitHub not started yet |
 | 18 | **A blocked answer whose grade can't be read may hide a leak.** Every such answer has to be read by a person | Low | `a7407d2`: each one is on the list of answers that a person reads |
 
