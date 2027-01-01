@@ -43,7 +43,7 @@ from company_search.visitor import Visitor
 # No test reaches a real provider, not even one that forgets the `models` below.
 llm.CLOUDFLARE_URL = llm.AICREDITS_URL = "http://127.0.0.1:1"
 
-# The throwaway Postgres from README.md; CI sets its own.
+# The throwaway Postgres from docs/HOW-IT-WORKS.md; CI sets its own.
 SERVER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:54329")
 
 

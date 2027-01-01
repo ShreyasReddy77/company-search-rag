@@ -24,6 +24,7 @@ with "take away access" as the live proof. The same system with the rules only i
 | `PROGRESS.md` | Where the work is, open questions, next step (private, gitignored) | `resume`, every session start | - |
 | `SPEC.md` | What to build (GitHub issue #1 mirrors it; edit here first) | Planning or building any ticket | - |
 | `CODING_STANDARDS.md` | How code is written and proven; permission rules in section P | Before writing or reviewing code | - |
+| `docs/HOW-IT-WORKS.md` | The long description: the data and who may read what, how to build it, each part, the pilots, the final run, the tests (was the README until #12) | How a part works, or a change to what it describes | Otherwise |
 | `docs/RESEARCH.md` | Checked facts: dataset, permissions data, limits, Munito terms, Neon Auth tokens | `/to-spec`, data, login or model work | Otherwise |
 | `docs/REVIEW.md` | The review before the freeze: findings, and where each was fixed | Security questions, the results page | Otherwise |
 | `docs/DESIGN-REFS.md` | His two style references and the agreed direction | The design ticket | Not touching the UI |

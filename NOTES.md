@@ -166,7 +166,7 @@ uv run --env-file .env python -m company_search.check_live_site https://company-
 ## Search and the model gateway (#6, 22 Dec)
 
 - No model has run. Everything below is Postgres on the laptop, or fake models.
-- The full local dataset (`DATABASE_URL` as in README.md), 36,912 passages, no tests running at the same time:
+- The full local dataset (`DATABASE_URL` as in `docs/HOW-IT-WORKS.md`), 36,912 passages, no tests running at the same time:
 
 ```powershell
 uv run python -m company_search.measure_search
@@ -1161,7 +1161,7 @@ print('slowest', max(float(took) for took, *_ in rows), 'new', len(new), 'answer
 
 ## A visitor's own note (30 Dec, #15): the trial and the build
 
-A visitor types a short note, picks its readers among the five cast members and asks about it. How it works: `README.md`, "The sandbox"; why: C26. Raw files are in folder `trial-25` outside
+A visitor types a short note, picks its readers among the five cast members and asks about it. How it works: `docs/HOW-IT-WORKS.md`, "The sandbox"; why: C26. Raw files are in folder `trial-25` outside
 the repo (`report.md` lists them), those of the finished code in `step1` to `step3`, those of the live site in `live`. **The trial and "With the finished code" are from this laptop only.** The answers
 in all walks and tests there came from a fake model that repeats the note; embedding and reranking in the trial and the walks were real.
 
@@ -1222,7 +1222,7 @@ git diff --no-index runs/starter-87187442.json runs/starter-bc6cb383.json
 - **One give-back took 10.2 s,** cause not found: the change was written down only about 10 s after the press (`live/spell.txt`). The other seven changes of access took 0.17 to 0.25 s. It looks like the slow spell above;
   a change of access is sent once, so the page waits.
 - **At 360 x 800** the form does not scroll sideways, and "aicredits" is nowhere on the page (`live/free2.txt`).
-- **That aicredits.in keeps what it is sent for 7 days** went from the page to the README. That was the owner's decision, for looks. "Nothing private, please." stays beside the note.
+- **That aicredits.in keeps what it is sent for 7 days** went from the page to the README (now `docs/HOW-IT-WORKS.md`, "The sandbox"). That was the owner's decision, for looks. "Nothing private, please." stays beside the note.
 
 The scripts are in `trial-25/live`. `ask.sh` spends real money. These only read:
 
@@ -1260,7 +1260,7 @@ restoring keep of a note, and for how long; what Cloudflare keeps of the text it
 
 ## A note from a PDF, three samples and suggested questions (31 Dec, #16): the trial and the build
 
-A note can start from a PDF or one of three samples, and buttons under a saved note suggest questions. How it works: `README.md`, "The page" and "The sandbox"; why: C27; the tables: `learn/plans/slice-16.md`. Raw files are in
+A note can start from a PDF or one of three samples, and buttons under a saved note suggest questions. How it works: `docs/HOW-IT-WORKS.md`, "The page" and "The sandbox"; why: C27; the tables: `learn/plans/slice-16.md`. Raw files are in
 folder `trial-16` outside the repo. **All of it is from this laptop, before the merge, and every answer came from a fake model.** Embedding and reranking were real where a place or neurons are given.
 
 - **Reading a PDF in the browser works under the page's policy as it is:** no violation in Chrome, Firefox and WebKit (`out/draft-chrome.txt`, `out/draft-firefox.txt`, `out/draft-webkit.txt`). In Chrome it took 0.3 to 0.7 s

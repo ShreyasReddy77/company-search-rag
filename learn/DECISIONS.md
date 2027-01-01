@@ -4,7 +4,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 
 ## C1 - Permissions follow the source (D68)
 - **Chosen:** a slice of EnterpriseRAG-Bench (MIT, synthetic) holding every gold document. Email is readable by the people
-  on it, Slack by channel members, the rest by team plus a restricted label. The parts we assign are named in the README.
+  on it, Slack by channel members, the rest by team plus a restricted label. The parts we assign are named in `docs/HOW-IT-WORKS.md`.
 - **Given up:** scores comparable with the public leaderboard.
 - **Interview:** "Who can read an email is already written on the email, so I took permissions from the source instead of
   inventing department labels."
@@ -94,7 +94,7 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** speed. An index can't be used for the words behind lock 2. One for vectors picks its candidates before the access rule
   drops the hidden ones. pgvector can go on looking until it has enough (iterative scans), but it stops at a limit, so an
   employee who may read little could still get too few.
-- **Limit:** the time grows with what one employee may read; measured for at most 2,221 documents (README.md).
+- **Limit:** the time grows with what one employee may read; measured for at most 2,221 documents (`docs/HOW-IT-WORKS.md`).
 - **Interview:** "Even the word statistics come only from what you may read, so a hidden document can't change your order."
 
 ## C13 - The pilot compares with a fair opponent, and it says stop (#7)

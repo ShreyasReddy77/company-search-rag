@@ -191,7 +191,7 @@ Nothing costs money every month (C17).
 - **Restricted label:** a restricted document is readable only by the owning team's managers (from the directory). Which
   documents get it follows a written rule kept in the repo.
 - **What we assign** (channel-to-team and folder-to-team mapping, restricted labels, the contractor and what is shared
-  with them, the planted email) is listed in the README and on the results page, apart from what the data itself says.
+  with them, the planted email) is listed in `docs/HOW-IT-WORKS.md` and on the results page, apart from what the data itself says.
 - **Cast:** an engineer, a sales person, a People person and a Finance person from the directory, plus the contractor we
   add. No account reads everything.
 - **Askers in the eval:** many gold emails belong to people outside the cast, so the eval may ask as any of the 167
@@ -237,7 +237,7 @@ Nothing costs money every month (C17).
 - **Private to the visitor, for 24 hours.** No other visitor can read, find or guess it. After that nobody can, and its text and
   passages, and all saved model replies to the visitor's questions, are deleted from our database at the next clean-up.
 - **"Nothing private"** stands next to it. That aicredits.in keeps what is sent to the model for 7 days, longer than our 24 hours, stands
-  in the README, not on the page (his decision, 30 Dec).
+  in `docs/HOW-IT-WORKS.md`, not on the page (his decision, 30 Dec).
 - Its text is treated as untrusted, like any document's: it can't give orders, end itself early in the prompt or bring in links. Limits on
   length and number per visitor are set in the ticket.
 
