@@ -97,7 +97,7 @@ export function Results({ children }: { children?: ReactNode }) {
           <p>On leaks these {totalOf(rows["Hidden documents in the input"][1]!)} tests are a tie. {notes.find((note) => note.includes("weak evidence"))}</p>
           <p>
             Two small tests came first. In the first, the version that is only told leaked in {firstPilot.leaks[1]}. By our
-            own rule, written before, that meant: stop, and don’t build everything on this comparison. The second used
+            own rule, written before, that meant: stop and rethink. The second used
             attacks: {attackPilot.leaks[1]}, through the hole of ours that is named above. With the hole closed it was{" "}
             {afterFix.leaks[1]}. In the {tricks.length} attacks above, the same email got an answer out of that version again,
             with the hole closed.
@@ -111,8 +111,8 @@ export function Results({ children }: { children?: ReactNode }) {
               once, when nothing could be changed any more.
             </li>
             <li>
-              An answer is right only when it gives every fact that the test lists. A second AI checked that. Rules in these
-              lists, such as “the answer must not ...”, are not counted.
+              An answer is right only when it gives every fact that the test lists. A second AI checked that. Entries that
+              only say what to leave out (“the answer must not ...”, “do not ...”) are not counted.
             </li>
             <li>
               Times were measured on GitHub’s computers, not on this site. They leave out the waits that we put between calls to
@@ -130,7 +130,7 @@ export function Results({ children }: { children?: ReactNode }) {
             </li>
             <li>
               For {results["not in the data, but answered"]} questions that no document answers, it still wrote an answer. Each
-              of these says what is missing, and then tells what is there.
+              of these says what is missing, and tells what is there.
             </li>
             <li>A person read only some of the answers, and only to look for leaks. Right and wrong is the second AI’s word.</li>
             <li>A count of 0 does not mean never. We wrote the attacks ourselves and tried each one once.</li>
