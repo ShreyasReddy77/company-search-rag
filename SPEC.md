@@ -272,8 +272,7 @@ Nothing costs money every month (C17).
 ### API
 
 - Endpoints: list the cast, one-click sign-in, ask, read a conversation, open a document, remove and restore access,
-  delete a document, add a note, list the sandbox's audit log, starter answers, the number of readable documents,
-  published report.
+  delete a document, add a note, list the sandbox's audit log, starter answers, the number of readable documents.
 - Every body is a pydantic model; closed sets are `Literal`s or enums. One error format (B2). Signed-in responses are
   `private, no-store`; any cache key includes the employee and what they may see.
 - **Caps:** 10 answers per visitor and 50 answers in total per day, counted in the database before the model is called.
