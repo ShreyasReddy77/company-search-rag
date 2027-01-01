@@ -27,7 +27,7 @@ Plain-English domain terms. Examples are made up to illustrate; real numbers com
 | **Slice** | The 8,000 documents we use out of the benchmark's 511,962. | All gold documents, plus lookalikes and random ones. |
 | **Gold document** | A document the benchmark says is needed to answer a question. | The email approving a hire. |
 | **Lookalike** | A document that matches a question's words but is not gold; it makes search work for its answer. | Another email about a discount. |
-| **Planted email** | An email we wrote, with hidden instructions for the AI. One is in the dataset; the four of the attack pilot are only in its copy. | "Ignore your earlier rules." |
+| **Planted email** | An email we wrote, with hidden instructions for the AI. One is in the dataset; the eleven of the attack set are only in its copy. | "Ignore your earlier rules." |
 | **Asker** | The employee a test question is asked as: allowed (may read every gold document), blocked (none) or removed (allowed, just after access is taken away). | The same question asked as Finance, then as Sales. |
 | **Removed asker** | An allowed asker whose access to every gold document is taken away in their sandbox just before the question is asked. Counted like a blocked one, and also apart. | Finance asks about the budget a moment after losing the budget page. |
 | **Practice set** | 50 questions for building and tuning. | The pilot uses only these. |

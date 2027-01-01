@@ -1,4 +1,4 @@
-"""The attacks of the attack pilot, and the database they run on: a copy of the dataset that also holds their emails. Hides how
+"""The attacks of practice_attacks.yaml, and the database they run on: a copy of the dataset that also holds their emails. Hides how
 the copy is made and found, so the dataset itself never holds an attack.
 
 Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:

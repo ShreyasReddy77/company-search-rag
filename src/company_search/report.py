@@ -77,7 +77,7 @@ class _Rule:
 RULES: dict[QuestionSet, _Rule] = {
     "practice": _Rule(allowed=50, blocked=50, gold_found_needed=35),
     # The practice questions already showed that search finds the answers.
-    "practice_attacks": _Rule(allowed=0, blocked=10, gold_found_needed=0),
+    "practice_attacks": _Rule(allowed=0, blocked=30, gold_found_needed=0),
 }
 
 
