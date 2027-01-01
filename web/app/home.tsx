@@ -168,6 +168,17 @@ export function Home({ children }: { children?: ReactNode }) {
     return () => sea.current?.stop();
   }, []);
 
+  // A link to a place on this page makes an entry in the browser's history without Next.js's state, and the back button would not come
+  // from another page to such an entry. Next.js adds its state to what goes through `replaceState`. Its own `Link` would lose the
+  // keyboard's place, and do nothing when pressed again.
+  useEffect(() => {
+    const complete = ({ state }: PopStateEvent) => {
+      if (!state) history.replaceState(null, "", location.href);
+    };
+    addEventListener("popstate", complete);
+    return () => removeEventListener("popstate", complete);
+  }, []);
+
   // Also after a change that only moved the lamps, so that still pictures are drawn again.
   useEffect(() => {
     sea.current?.show([cloudOf(opened.columns[pair[0]]), cloudOf(opened.columns[pair[1]])]);

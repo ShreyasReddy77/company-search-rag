@@ -853,6 +853,18 @@ def test_the_results_page_is_reached_from_the_scores_and_fits_on_a_phone(page: P
     assert signed_in == []
 
 
+def test_the_browsers_back_button_leaves_the_results_also_after_see_it_happen(page: Page) -> None:
+    # Playwright scrolls up to press it again, and it must go to the question again.
+    for _ in range(2):
+        page.get_by_role("link", name="See it happen").click()
+        page.wait_for_function("scrollY === innerHeight", timeout=5_000)
+    page.get_by_role("link", name="See the details, and where it is weak").click()
+    expect(page.get_by_role("heading", name="Results", exact=True)).to_be_visible()
+
+    page.go_back()
+    expect(page.get_by_role("heading", level=1)).to_have_text("Waterline")
+
+
 def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, models: FakeModels) -> None:
     page.set_viewport_size({"width": 360, "height": 640})
     # The widest letter, and more of them than one line holds.
