@@ -49,8 +49,8 @@ COUNTS = """
 # One hash per table, over its rows in a fixed order, and one over these. COLLATE "C": the same order on every server.
 FINGERPRINT = """
     SELECT md5(string_agg(part, ',' ORDER BY part)) FROM (
-        SELECT 'documents' || md5(string_agg(md5(ROW(id, title, content, restricted)::text), ''
-            ORDER BY id COLLATE "C")) AS part FROM documents WHERE visitor_id IS NULL
+        SELECT 'documents' || md5(string_agg(md5(ROW(id, source, path, title, content, restricted)::text), ''
+            ORDER BY id COLLATE "C")) AS part FROM documents
         UNION ALL SELECT 'readers' || md5(string_agg(md5(document_id || ' ' || employee_id), ''
             ORDER BY document_id COLLATE "C", employee_id COLLATE "C")) FROM document_readers
         UNION ALL SELECT 'passages' || md5(string_agg(

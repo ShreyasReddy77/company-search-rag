@@ -95,6 +95,13 @@ def questions_answered(models: FakeModels) -> list[str]:
     "change",
     [
         "UPDATE documents SET content = 'Changed.' WHERE id = 'handbook'",
+        "UPDATE documents SET source = 'slack' WHERE id = 'handbook'",
+        "UPDATE documents SET path = 'another/file' WHERE id = 'handbook'",
+        # A visitor's note.
+        (
+            "INSERT INTO documents (id, source, path, title, content, restricted, visitor_id, expires_at)"
+            " VALUES ('note', 'note', '', '', '', false, 'a visitor', now())"
+        ),
         "DELETE FROM document_readers WHERE document_id = 'handbook' AND employee_id = 'sales'",
         "UPDATE passages SET content = 'Changed.' WHERE document_id = 'handbook'",
         "UPDATE passages SET embedding = NULL WHERE document_id = 'handbook'",

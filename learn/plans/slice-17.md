@@ -22,7 +22,7 @@ Scripts, results (`out/`) and a draft of the code (`draft/`) are in `C:/Users/ra
 |---|---|---|
 | How big is the dataset with its vectors? | **206,423,763 bytes** (197 MiB), written in 7 s. Too big for git (100 MB a file), fine for a release (2 GB a file) | `export.sh` |
 | How long until a fresh Postgres is ready? | **21 s**: migrations with roles 2.1, restore 15.8, `ANALYZE` 1.3, fingerprint 1.8 | `fresh.sh` |
-| Is it the same dataset? | Yes: fingerprint `3f31576337c00a75f25ffaafad7f9c7e` on both, over documents, readers, passages, vectors, questions, askers and employees | `fingerprint.sql` |
+| Is it the same dataset? | Yes: fingerprint `de84190d2da214f614e5839183e58566` on both, over documents, readers, passages, vectors, questions, askers and employees | `fingerprint.sql` |
 | Does it find the same? | Yes: for 50 of 50 practice questions the same passages in the same order, also 8 at once | `searches.py` |
 | How fast is search there? | Ours: median 0.35 s alone, 0.85 s with 8 at once (slowest 1.9). Prompt-only: 24 searches took 64 s, because they wait for each other, so its times mean nothing (M3) | `searches.py` |
 | Can all 75 removals be made? | Yes: 90 documents, every `remove_access` True, 0 still readable, 0 rows left after the rollback, slowest 23 ms | `removals.py` |
