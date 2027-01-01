@@ -3,8 +3,8 @@
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document, to remove, restore or delete it in a private sandbox, to add a note of your own there and to ask questions, and the
-first screen of the page, called Waterline, with a box for your own question. A pilot of 50 questions ran, and its rule says stop; ten
-attacks after it got one leak out of the prompt-only version, through a hole in our own code (NOTES.md).
+first screen of the page, called Waterline, with a box for your own question. A pilot of 50 questions ran, and its rule says stop. Of
+30 attacks, each asked once, 0 got a leak out of this system and 2 out of the version with the rules only in the prompt (NOTES.md).
 
 ## The data
 

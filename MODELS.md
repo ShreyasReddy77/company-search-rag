@@ -243,3 +243,11 @@ the last one number 5842:
 ```powershell
 docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 3) AS rupees, max(id) AS last_call FROM model_calls WHERE provider = 'aicredits' AND id <= 5842"
 ```
+
+**Ticket #8 (1 Jan 2027), so far:** the prompt-only version on ten practice questions, Rs 3.10 (out of the row of 23), and the 30 attacks on both versions, Rs 8.80 of their row of 10
+and 44 neurons, after 435 to check their searches. **All calls to aicredits.in until then: Rs 144.905** of the cap of 260, the last one number 6043:
+
+```powershell
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT CASE WHEN started_at < '2027-01-01 13:00Z' THEN 'ten practice questions' ELSE 'attacks' END AS part, round(sum(cost)::numeric, 2) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id BETWEEN 5843 AND 6043 GROUP BY ROLLUP (1)"
+docker exec company-search-db psql -U postgres -d company_search -c "SELECT round(sum(cost)::numeric, 3) AS rupees FROM model_calls WHERE provider = 'aicredits' AND id <= 6043"
+```
