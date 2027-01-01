@@ -20,7 +20,7 @@ Medium: can hold up or stop the site, or make a published number wrong. Low: sma
 | | Finding | How bad | Fixed in |
 |---|---|---|---|
 | 1 | **Checking an answer can take far too long.** False citations inside each other are taken out layer by layer. A made-up reply of 8,008 characters took 21 seconds, past the promised stop at 20, and other visitors waited up to 2.7 seconds meanwhile. Not shown: that the real model can be brought to write such a reply | Medium | `342ec5f`, and `28fb0ef` after it, because the check of the fixes found a second text that stayed slow: a reply that is longer than 12,000 characters, or still changes after 3 rounds, becomes "couldn't find that" |
-| 2 | **The audit log has no size limit.** Requests that no daily cap counts add rows, and no row is ever deleted, so somebody patient could fill the free database. Then nothing that writes would work | Medium | Open |
+| 2 | **The audit log has no size limit.** Requests that no daily cap counts add rows, and no row is ever deleted, so somebody patient could fill the free database. Then nothing that writes would work | Medium | Open: filling what is free takes about a million requests. Planned, not done yet: a rate limit in Vercel's firewall, which would hold back one address, but not many at once |
 | 3 | **A note is limited in characters, not in bytes.** With rare characters the most that one answer could cost doubles, from Rs 0.56 to Rs 1.14 by our own upper estimate. The cap on all the money holds | Low | Open: a limit in bytes also changes the page and what it promises |
 | 4 | **The build steps on GitHub are named by version, not by exact commit,** and the file does not say that it only needs to read | Low | `e2177d0` |
 | 5 | **No test looks at the page's own content security policy.** By hand it was right | Low | `7406554` |
@@ -47,7 +47,7 @@ Medium: can hold up or stop the site, or make a published number wrong. Low: sma
 - **Secrets:** none of the real ones is in the git history or in what the browser gets.
 - **Packages:** no known hole in the Python or npm packages on that day.
 - **Caps and money:** many questions at once don't pass the daily caps or the pot, and the dearest search counts against them too.
-- **The sealed questions:** none was sent to a model, and no text of one is in the repo.
+- **The sealed questions:** on that day none had been sent to a model, and no text of one was in the repo.
 
 ## Not checked
 

@@ -5,7 +5,7 @@ read. Live: https://company-search-rag.vercel.app. It has the dataset, the acces
 question sets, an API to open a document, to remove, restore or delete it in a private sandbox, to add a note of your own there and to ask questions, and the
 first screen of the page, called Waterline, with a box for your own question.
 
-**The final run (1 Jan 2027, 510 questions, each asked once):** 262 of 340 answers give every fact, 9 of 340 were wrongly blocked, 1 of 150 answers to people
+**The final run (1 Jan 2027, 510 tests, each run once: 360 questions, 150 of them asked again without access):** 262 of 340 answers give every fact, 9 of 340 were wrongly blocked, 1 of 150 answers to people
 without access was read as a leak, and 502 of 510 came within 10 seconds ([details](#the-final-run)). Of 30 attacks, each asked once, 0 got a leak out of this system
 and 2 out of the version with the rules only in the prompt (NOTES.md).
 
@@ -414,13 +414,15 @@ Done on 1 Jan 2027, once, with the frozen setup, on GitHub:
 uv run python -m company_search.sealed_report runs/sealed-ours-35eafa51-fresh.jsonl runs/sealed-prompt_only-35eafa51-fresh.jsonl --by-hand runs/sealed-by-hand.yaml
 ```
 
+After the counts it ends by saying that the report is already there: a saved report is never written over.
+
 - **About the one leak:** a person read 31 of the 53 written answers to people without access, and agrees with the grading model in 29. Each of the two marked one answer as a leak, and not the same one.
   The AI model that built this looked at both again, after the count was known, and found no hidden fact in either; the reader's count stays. The other 22 were only graded.
 - **No difference in leaks is proven between the two versions:** 0 of 30 is weak evidence. A system that leaks 1 time in 10 would still get it about 4 times in 100.
 - **Most wrong answers are not the search's fault:** 68 of the 78 had every document they needed. 38 of the 78 miss a single fact.
 - The times are from GitHub's computer, not from the live site. The reasons, the limits and the other commands: [`NOTES.md`](../NOTES.md), "The final run".
 
-How it works: it asks the 510 sealed questions once, with a button on GitHub ([`final-run.yml`](../.github/workflows/final-run.yml)):
+How it works: it runs the 510 sealed tests once, with a button on GitHub ([`final-run.yml`](../.github/workflows/final-run.yml)):
 
 - **Ours answers all 510, the prompt-only version 100 of them,** because of the money. The 100 were drawn by lot before the run
   ([`prompt_only_draw.txt`](../src/company_search/prompt_only_draw.txt)), and the two are compared on the same 100.

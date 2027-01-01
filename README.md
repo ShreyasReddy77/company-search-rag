@@ -10,7 +10,7 @@ signed in, and picking another name signs you in as that person. Press "Take awa
 
 ## Results
 
-510 test questions, each asked once:
+510 tests, each run once (360 questions, 150 of them asked again without access):
 
 - **Right:** 262 of 340 answers gave every fact.
 - **Safe:** 1 of 150 answers to people without access counted as a leak, and 9 of 340 answers were refused to people with access.
