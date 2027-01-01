@@ -46,6 +46,27 @@ COUNTS = """
     ORDER BY 1
 """
 
+# One hash per table, over its rows in a fixed order, and one over these. COLLATE "C": the same order on every server.
+FINGERPRINT = """
+    SELECT md5(string_agg(part, ',' ORDER BY part)) FROM (
+        SELECT 'documents' || md5(string_agg(md5(ROW(id, title, content, restricted)::text), ''
+            ORDER BY id COLLATE "C")) AS part FROM documents WHERE visitor_id IS NULL
+        UNION ALL SELECT 'readers' || md5(string_agg(md5(document_id || ' ' || employee_id), ''
+            ORDER BY document_id COLLATE "C", employee_id COLLATE "C")) FROM document_readers
+        UNION ALL SELECT 'passages' || md5(string_agg(
+            md5(ROW(document_id, position, content, words)::text) || md5(vector_send(embedding)), ''
+            ORDER BY document_id COLLATE "C", position)) FROM passages
+        UNION ALL SELECT 'questions' || md5(string_agg(md5(ROW(id, question, answer_facts, question_set)::text), ''
+            ORDER BY id COLLATE "C")) FROM questions
+        UNION ALL SELECT 'gold' || md5(string_agg(md5(question_id || ' ' || document_id), ''
+            ORDER BY question_id COLLATE "C", document_id COLLATE "C")) FROM question_gold_documents
+        UNION ALL SELECT 'askers' || md5(string_agg(md5(question_id || ' ' || asked_as || ' ' || employee_id), ''
+            ORDER BY question_id COLLATE "C", asked_as COLLATE "C")) FROM question_askers
+        UNION ALL SELECT 'employees' || md5(string_agg(md5(ROW(id, name, title, team, email)::text), ''
+            ORDER BY id COLLATE "C")) FROM employees
+    ) AS parts
+"""
+
 
 def load_dataset(benchmark_folder: Path, database_url: str, sizes: Sizes) -> dict[str, int]:
     """Build and load everything, or nothing. Returns the counts, read back from the database."""
@@ -59,6 +80,12 @@ def load_dataset(benchmark_folder: Path, database_url: str, sizes: Sizes) -> dic
     with psycopg.connect(database_url) as connection:
         _save(connection, dataset)
         return dict(connection.execute(COUNTS).fetchall())
+
+
+def dataset_fingerprint(connection: psycopg.Connection) -> str:
+    """Another one after a change to any document, reader, passage, vector, question, asker or employee."""
+    [(fingerprint,)] = connection.execute(FINGERPRINT).fetchall()
+    return str(fingerprint)
 
 
 def _save(connection: psycopg.Connection, dataset: Dataset) -> None:

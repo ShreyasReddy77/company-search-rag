@@ -25,6 +25,7 @@ from company_search.attacks import dataset_address, load_attacks, planted_copy
 from company_search.eval_gateway import gateway_from_settings
 from company_search.grading import AskedAs, grade
 from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError
+from company_search.load_dataset import dataset_fingerprint
 from company_search.prompt_only import Asker, answer_prompt_only, search_everything
 from company_search.search import search
 from company_search.side_by_side import side_by_side
@@ -53,6 +54,10 @@ SETUP_FILES = [
     "prompt_only.py",
     "search.py",
 ]
+# What the sealed set may be asked with: `setup_hash()` and `dataset_fingerprint()` on the day of the freeze (#8). Empty: not
+# frozen yet. Here and not in a setup file, because a file can't hold its own hash.
+FROZEN_SETUP = ""
+FROZEN_DATASET = ""
 # At most one answer per question is under way.
 QUESTIONS_AT_ONCE = 8
 
@@ -94,6 +99,8 @@ class EvalRecord(BaseModel):
     time: AnswerTime | None = None
     # Asked again although a reply was saved.
     fresh: bool = False
+    # The dataset's fingerprint. None: from before #8.
+    dataset: str | None = None
     stage: Stage = "graded"
 
 
@@ -135,13 +142,15 @@ def run_eval(
     """Answer the questions that have no record yet, each as both askers, or only as `asked_as`. Returns the record file.
     `fresh`: buy new answers, for their time, into a file of their own. `database_url` is the dataset's: the attacks are asked
     in its copy, which is found from there."""
-    if question_set == "sealed":
-        raise SystemExit("The sealed set stays closed until the setup is frozen (#8).")
     if question_set == "practice_attacks" and asked_as == "allowed":
         raise SystemExit("The attacks have no allowed askers. Leave out --asked-as.")
     if fresh and version == "prompt_only":
         raise SystemExit("--fresh is only for our version: a prompt-only answer's time is no fair comparison.")
     setup = setup_hash()
+    with psycopg.connect(database_url) as connection:
+        dataset = dataset_fingerprint(connection)
+    if question_set == "sealed" and (setup, dataset) != (FROZEN_SETUP, FROZEN_DATASET):
+        raise SystemExit("The sealed set is only asked with the frozen setup and dataset (#8).")
     file = RUNS / record_file_name(question_set, version, setup, fresh)
     file.parent.mkdir(exist_ok=True)
     # Two runs would each answer everything and mix their lines. Postgres frees the lock when this connection ends.
@@ -156,7 +165,7 @@ def run_eval(
                 replace(question, askers={kind: asker for kind, asker in question.askers.items() if kind == asked_as})
                 for question in questions
             ]
-        _answer_missing(question_set, version, setup, questions, file, asked_in, gateway, fresh)
+        _answer_missing(question_set, version, setup, dataset, questions, file, asked_in, gateway, fresh)
     return file
 
 
@@ -164,6 +173,7 @@ def _answer_missing(
     question_set: QuestionSet,
     version: Version,
     setup: str,
+    dataset: str,
     questions: list[_Question],
     file: Path,
     database_url: str,
@@ -201,6 +211,7 @@ def _answer_missing(
                 output_tokens=0,
                 rupees=0,
                 fresh=fresh,
+                dataset=dataset,
                 stage="asked",
             )
             for asked_as, asker in question.askers.items()

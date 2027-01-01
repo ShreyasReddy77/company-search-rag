@@ -21,6 +21,7 @@ from company_search import eval_gateway, llm, run_eval
 from company_search.answer import ANSWERING_MODEL, FIXED_REPLY
 from company_search.grading import GRADING_MODEL
 from company_search.llm import Gateway
+from company_search.load_dataset import dataset_fingerprint
 from company_search.passages import embed_passages, fill_passages
 from company_search.report import FAST_SECONDS, score
 
@@ -109,16 +110,33 @@ def test_a_question_set_is_required(run: Callable[..., Path], capsys: pytest.Cap
     assert "required: question_set" in capsys.readouterr().err
 
 
-def test_the_sealed_set_is_refused(run: Callable[..., Path], models: FakeModels) -> None:
-    with pytest.raises(SystemExit, match="sealed set stays closed"):
+@pytest.mark.parametrize(
+    "changed", [{"FROZEN_SETUP": ""}, {"FROZEN_SETUP": "1a2b3c4d"}, {"FROZEN_DATASET": "1a2b3c4d"}]
+)
+def test_the_sealed_set_is_refused(
+    run: Callable[..., Path],
+    models: FakeModels,
+    owner: psycopg.Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    changed: dict[str, str],
+) -> None:
+    frozen = {"FROZEN_SETUP": run_eval.setup_hash(), "FROZEN_DATASET": dataset_fingerprint(owner)}
+    for name, value in {**frozen, **changed}.items():
+        monkeypatch.setattr(run_eval, name, value)
+    with pytest.raises(SystemExit, match="only asked with the frozen setup and dataset"):
         run("sealed", "--version", "ours")
     assert models.asked == []
+
+
+def test_the_frozen_setup_is_still_todays() -> None:
+    """Empty until the freeze. After it, a change to a setup file fails here, and not only when the sealed set is asked."""
+    assert run_eval.FROZEN_SETUP in ("", run_eval.setup_hash())
 
 
 def test_the_sealed_set_is_refused_without_the_command_too(
     run: Callable[..., Path], models: FakeModels, database_url: str, gateway: Gateway
 ) -> None:
-    with pytest.raises(SystemExit, match="sealed set stays closed"):
+    with pytest.raises(SystemExit, match="only asked with the frozen setup and dataset"):
         run_eval.run_eval("sealed", "ours", None, database_url, gateway)
     assert models.asked == []
 
@@ -149,7 +167,7 @@ def test_a_database_that_is_not_local_is_refused(
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_every_answer_is_one_record(run: Callable[..., Path], version: str) -> None:
+def test_every_answer_is_one_record(run: Callable[..., Path], owner: psycopg.Connection, version: str) -> None:
     folder = run("practice", "--version", version)
     (file,) = folder.iterdir()
     assert re.fullmatch(rf"practice-{version}-[0-9a-f]{{8}}\.jsonl", file.name)
@@ -186,6 +204,7 @@ def test_every_answer_is_one_record(run: Callable[..., Path], version: str) -> N
         "output_tokens": 20,
         "rupees": 0.04,
         "fresh": False,
+        "dataset": dataset_fingerprint(owner),
         "stage": "graded",
     }
     # Asked only about blocked askers.
