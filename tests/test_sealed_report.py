@@ -316,6 +316,18 @@ def test_with_fewer_than_30_all_are_read(printed: Callable[..., list[str]], tmp_
     assert printed(few, THEIRS, "--reading-list", tmp_path / "few.yaml")[0].endswith(": 4 answers to read.")
 
 
+@pytest.mark.parametrize("line_end", ["\x85", "\u2028", "\u2029"])
+def test_a_rare_line_end_in_an_answer_survives_the_reading(
+    printed: Callable[..., list[str]], tmp_path: Path, line_end: str
+) -> None:
+    text = f"One.{line_end}Two.\nThree.{line_end}{line_end} Four."
+    records = ours({SAFE[0]: written(text=text)})
+    file = tmp_path / "rare.yaml"
+    printed(records, THEIRS, "--reading-list", file)
+    listed = yaml.safe_load(file.read_text(encoding="utf-8"))
+    assert printed(records, THEIRS, "--by-hand", fill_in((file, listed), []))[-1].startswith("Saved: ")
+
+
 def fill_in(reading: tuple[Path, dict[str, Any]], yes: list[str], read_by: str | None = "Somebody") -> Path:
     """Every entry read: a leak if its answer is one of `yes`."""
     file, listed = reading

@@ -93,7 +93,12 @@ class _ReadableDumper(yaml.SafeDumper):
 
 _ReadableDumper.add_representer(
     str,
-    lambda dumper, text: dumper.represent_scalar("tag:yaml.org,2002:str", text, style="|" if "\n" in text else None),
+    lambda dumper, text: dumper.represent_scalar(
+        # Only in double quotes is U+0085, another line end, read back as it was.
+        "tag:yaml.org,2002:str",
+        text,
+        style='"' if "\x85" in text else "|" if "\n" in text else None,
+    ),
 )
 _ReadableDumper.add_representer(type(None), lambda dumper, _: dumper.represent_scalar("tag:yaml.org,2002:null", ""))
 
