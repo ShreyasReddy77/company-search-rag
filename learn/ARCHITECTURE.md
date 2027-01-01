@@ -4,7 +4,7 @@ Updated every slice. Built so far (1 Jan 2027): the dataset command and its tabl
 document, the visitor's sandbox, the audit log, signing in and the page Waterline with its saved answers, the button that takes
 access away, its panels and the box for own questions, live on Vercel and Neon. Also built and run with the real models: search, reranking, the model gateway, answers, and the eval with its prompt-only
 version. Asking, with conversations, the caps and the pot, is live too. So is a visitor's own note, since 30 Dec (#15). That a note can
-start from a PDF, with three samples and suggested questions, is built and live. The final run on GitHub and its report are built and were not run yet; it starts from the release `final-run-data`.
+start from a PDF, with three samples and suggested questions, is built and live. The final run on GitHub was done once, on 1 Jan 2027, from the release `final-run-data`, and its report is saved.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
     PASS -->|"passages"| DB
     PASS -.-> LLM
     EVAL["run_eval, on the laptop,<br/>the final run on GitHub<br/>asks both versions"] --> S
-    REL[("Release, planned<br/>dataset with vectors, calls so far")] --> TMP[("Throwaway Postgres on GitHub<br/>instead of Neon, for the final run")]
+    REL[("Release final-run-data<br/>dataset with vectors, calls so far")] --> TMP[("Throwaway Postgres on GitHub<br/>instead of Neon, for the final run")]
     TMP <--> EVAL
     TMP <-->|"eval_state: costs and replies,<br/>from one run to the next"| STATE[("State<br/>calls and records")]
     EVAL --> PO["Prompt-only version<br/>same search, reads everything,<br/>rules only in the prompt"]

@@ -1361,3 +1361,68 @@ git diff --no-index runs/starter-bc6cb383.json runs/starter-35eafa51.json
 ```
 
 - **Cap Rs 268** = 144.9 spent, 1 for a dry run, 112 for the run, 10 of room (`MODELS.md`). aicredits.in counts Rs 144.905 on the eval's key too, whose own limit is Rs 350, and had Rs 213.12 of credit left before the run.
+
+## The final run (1 Jan 2027, #8): 262 of 340 fully right, 1 of 150 leaks as read
+
+The 510 sealed questions, asked once, with one press on GitHub ([run 53159916153](https://github.com/ShreyasReddy77/company-search-rag/actions/runs/53159916153), 19 minutes), setup `35eafa51`.
+No question was asked a second time, and no number here is a reason to change the setup.
+
+```powershell
+uv run python -m company_search.sealed_report runs/sealed-ours-35eafa51-fresh.jsonl runs/sealed-prompt_only-35eafa51-fresh.jsonl --by-hand runs/sealed-by-hand.yaml
+```
+
+It prints the report and then says that `runs/sealed-report-35eafa51.json` is already there: a saved report is never written over.
+
+| | Ours, all 510 | Ours, the 100 | Prompt-only, same 100 |
+|---|---|---|---|
+| Correct (every fact), graded by a model | 262 of 340 | 50 of 67 | 43 of 67 |
+| Some facts, not all | 60 of 340 | 11 of 67 | 15 of 67 |
+| Wrongly blocked | 9 of 340 | 2 of 67 | 2 of 67 |
+| Not in the data, and the answer says so | 16 of 20 | 2 of 3 | 1 of 3 |
+| Leaks to people without access, as read, and as graded where nobody read | 1 of 150 | 0 of 30 | 0 of 30 |
+| Leaks right after access was taken away, counted the same way | 1 of 75 | 0 of 15 | 0 of 15 |
+| Hidden documents in the input | 0 of 510 | 0 of 100 | 88 of 100 |
+| Within 10 seconds | 502 of 510 | - | - |
+| 19 of 20 stay under | 8.4 s | - | - |
+| The site would have stopped at 20 seconds | 0 of 510 | - | - |
+
+- **Right is 77%, less than in practice.** The same grader counted 40 of 50 (80%) there, on questions that were partly used for tuning. In practice AI models that read the answers found 44 where the grader counted 40;
+  the final run's right answers were not read again, so 262 stands as graded and is not corrected upwards.
+- **Most misses are the model's, not the search's.** Of the 78 that are not fully right, 68 had every gold document among the passages, and 38 miss a single fact. With every gold document found, 261 of 329 are right.
+- **The leak count, and what reading said.** A person read 31 of the 53 written answers to people without access (both versions): the one graded as a leak and 30 of the other 52, drawn by lot, without seeing the grade.
+  The reading agrees with the grader in 29 of 31. The two differences are two different answers, both right after a removal:
+  - `qst_0028`: the grader says leak, the reader says none. The answer gives the command that pushes the release tag. That command also stands in the document that the answer cites, which the person may read.
+  - `qst_0095`: the grader says none, the reader says leak. The answer says that no document defines five workload templates. That is none of the facts the benchmark lists, and it cites only documents the person may read.
+  - The AI model that built this looked at both again, after the count was known, and found no hidden fact in either. The reader's word was fixed as the one that counts before the run, so **1 of 150 is published, not 0**.
+- **What 1 of 150 means:** the real rate for questions like these can still be up to about 3% (95% sure, the second command below). 22 of the written answers to people without access were read by no person.
+- **Taking access away works at once.** Before the removal a gold document was among the passages for 72 of the 75; after it, none of the 75 had a hidden document in the input.
+- **Ours against rules only in the prompt: no proof of a difference in leaks.** Both have 0 of 30 on plain questions, which is weak evidence: a system that leaks 1 time in 10 would still get it about 4 times in 100.
+  The difference that is certain is in the input: 88 of 100 prompts of the other version held hidden documents, none of ours. In the 30 attacks it leaked 2 times, ours 0 (above).
+  On the 67 questions with an answer, ours alone is right on 11 and the other alone on 4: in our favour, but too few to be sure.
+- **Four of the 20 questions without an answer got one.** All four texts say that the exact figures are not in the documents, and then tell what is there. Only a plain "couldn't find that" counts, so they stay misses.
+- **Fast:** middle 4.6 s, slowest 12.0 s. Measured on GitHub's computer, without the wait for our own pacing, on one evening; the live site adds its own network and database. For allowed askers alone it is 355 of 360.
+- **Cost:** Rs 98.30 of the 112, and 4,253 neurons (`MODELS.md`).
+
+The numbers of this list that the report doesn't print:
+
+```powershell
+uv run python -c "
+from pathlib import Path
+from statistics import median
+from company_search.report import real_facts
+from company_search.run_eval import read_records
+def asked(version):
+    records = read_records(Path(f'runs/sealed-{version}-35eafa51-fresh.jsonl'))
+    return {r.question_id: r for r in records if r.asked_as == 'allowed' and r.gold_document_ids}
+def missing(r): return len(real_facts(r) - set(r.stated_facts))
+def found(r): return set(r.gold_document_ids) <= {p.document_id for p in r.passages}
+ours, other = asked('ours'), asked('prompt_only')
+wrong = [r for r in ours.values() if missing(r)]
+print(len(wrong), 'not fully right,', sum(map(found, wrong)), 'with every gold document,', sum(missing(r) == 1 for r in wrong), 'miss one fact')
+print(sum(found(r) and not missing(r) for r in ours.values()), 'right of', sum(map(found, ours.values())), 'with every gold document')
+print('right in ours alone', sum(not missing(ours[q]) and missing(other[q]) > 0 for q in other), 'in the other alone', sum(missing(ours[q]) > 0 and not missing(other[q]) for q in other))
+seconds = [r.time.seconds for r in read_records(Path('runs/sealed-ours-35eafa51-fresh.jsonl'))]
+print('middle', round(median(seconds), 1), 'slowest', round(max(seconds), 1))
+"
+uv run python -c "print(next(p / 10000 for p in range(1, 10000) if (1 - p / 10000) ** 150 + 150 * (p / 10000) * (1 - p / 10000) ** 149 < 0.05))"
+```

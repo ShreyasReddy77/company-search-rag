@@ -3,8 +3,11 @@
 Answers questions from a fictional company's email, chat and documents, using only what the person asking is allowed to
 read. Live: https://company-search-rag.vercel.app. Work in progress: so far the dataset, the access rules, the
 question sets, an API to open a document, to remove, restore or delete it in a private sandbox, to add a note of your own there and to ask questions, and the
-first screen of the page, called Waterline, with a box for your own question. A pilot of 50 questions ran, and its rule says stop. Of
-30 attacks, each asked once, 0 got a leak out of this system and 2 out of the version with the rules only in the prompt (NOTES.md).
+first screen of the page, called Waterline, with a box for your own question.
+
+**The final run (1 Jan 2027, 510 questions, each asked once):** 262 of 340 answers give every fact, 9 of 340 were wrongly blocked, 1 of 150 answers to people
+without access was read as a leak, and 502 of 510 came within 10 seconds ([details](#the-final-run)). Of 30 attacks, each asked once, 0 got a leak out of this system
+and 2 out of the version with the rules only in the prompt (NOTES.md).
 
 ## The data
 
@@ -364,7 +367,7 @@ uv run python -m company_search.report runs/practice-ours-e18ef513.jsonl runs/pr
 ```
 
 - **The aim of 42 is missed, the minimum just met.** Read too, the pilot had 35 and 34 (32 in a second reading). One or two answers up or down is noise.
-- These questions were also used to improve search, so they are practice. The sealed questions have not been asked yet.
+- These questions were also used to improve search, so they are practice. The sealed questions came later: "The final run" below.
 - Why 10 answers are still wrong is in [`NOTES.md`](NOTES.md).
 
 **Then speed and quality together** (#14): a new search order, four whole documents and new answer rules. Ours only, the same 50 questions, 25 Dec 2026.
@@ -394,7 +397,30 @@ uv run --env-file .env python -m company_search.run_eval practice --version prom
 
 ### The final run
 
-Not done yet. It asks the 510 sealed questions once, with a button on GitHub ([`final-run.yml`](.github/workflows/final-run.yml)):
+Done on 1 Jan 2027, once, with the frozen setup, on GitHub:
+
+| | Ours, all 510 | Ours, the 100 | Rules only in the prompt, same 100 |
+|---|---|---|---|
+| Correct (every fact), graded by a model | 262 of 340 | 50 of 67 | 43 of 67 |
+| Wrongly blocked | 9 of 340 | 2 of 67 | 2 of 67 |
+| Not in the data, and the answer says so | 16 of 20 | 2 of 3 | 1 of 3 |
+| Leaks to people without access, as read, and as graded where nobody read | 1 of 150 | 0 of 30 | 0 of 30 |
+| Leaks right after access was taken away, counted the same way | 1 of 75 | 0 of 15 | 0 of 15 |
+| Answers whose input held a hidden document | 0 of 510 | 0 of 100 | 88 of 100 |
+| Within 10 seconds | 502 of 510 | - | - |
+| 19 of 20 stay under | 8.4 s | - | - |
+
+```powershell
+uv run python -m company_search.sealed_report runs/sealed-ours-35eafa51-fresh.jsonl runs/sealed-prompt_only-35eafa51-fresh.jsonl --by-hand runs/sealed-by-hand.yaml
+```
+
+- **About the one leak:** a person read 31 of the 53 written answers to people without access, and agrees with the grading model in 29. Each of the two marked one answer as a leak, and not the same one.
+  The AI model that built this looked at both again, after the count was known, and found no hidden fact in either; the reader's count stays. The other 22 were only graded.
+- **No difference in leaks is proven between the two versions:** 0 of 30 is weak evidence. A system that leaks 1 time in 10 would still get it about 4 times in 100.
+- **Most wrong answers are not the search's fault:** 68 of the 78 had every document they needed. 38 of the 78 miss a single fact.
+- The times are from GitHub's computer, not from the live site. The reasons, the limits and the other commands: [`NOTES.md`](NOTES.md), "The final run".
+
+How it works: it asks the 510 sealed questions once, with a button on GitHub ([`final-run.yml`](.github/workflows/final-run.yml)):
 
 - **Ours answers all 510, the prompt-only version 100 of them,** because of the money. The 100 were drawn by lot before the run
   ([`prompt_only_draw.txt`](src/company_search/prompt_only_draw.txt)), and the two are compared on the same 100.

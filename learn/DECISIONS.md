@@ -285,4 +285,6 @@ Short versions of portfolio decisions D68-D72 (`C:\My-Portfolio\DECISIONS.md` ha
 - **Given up:** GitHub's cache (it can be deleted at any time, and a pull request from a fork may read it), a hidden draft release (reading it needs the right to write), a time for the prompt-only version (its searches wait for each other).
 - **Limit:** the release's list of calls counts only for the first press of the button. After that a paid call on the laptop is not in the counter on GitHub. And 0 of 30 leaks is weak evidence: a version that leaks 1 time in 10 would
   still get it about 4 times in 100.
+- **His decision (1 Jan 2027, after the run):** his own reading counts, so 1 of 150 leaks is published, not 0, although a second look found no hidden fact in the answer he marked or in the one the grader marked. That look came after the
+  count was known, so it is told beside the number and changes nothing (`NOTES.md`, "The final run").
 - **Interview:** "I can ask the sealed questions only once. So a wrong key stops at a practice question, a crash costs minutes, and the counters travel with the run."
