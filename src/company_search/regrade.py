@@ -1,5 +1,6 @@
-"""Grades saved answers again after the grading changed, into new files next to the old ones. Hides what a blocked asker could
-know, which for both versions comes from the passages in our record. Everything but the grade stays as it was, the setup too.
+"""Grades saved answers again after the grading changed, into new files next to the old ones. Hides what a blocked or removed
+asker could know, which for both versions comes from the passages in our record. Everything but the grade stays as it was, the
+setup too.
 
 Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:
 uv run --env-file .env python -m company_search.regrade runs/practice-ours-SETUP.jsonl runs/practice-prompt_only-SETUP.jsonl
@@ -14,6 +15,7 @@ import psycopg
 
 from company_search import grading
 from company_search.attacks import dataset_address
+from company_search.dataset import AskedAs
 from company_search.eval_gateway import gateway_from_settings
 from company_search.grading import grade
 from company_search.llm import Gateway, LimitReachedError, ModelUnavailableError
@@ -37,10 +39,11 @@ def regrade(ours: Path, prompt_only: Path, database_url: str, gateway: Gateway) 
     for version, records in (("ours", our_records), ("prompt_only", their_records)):
         if any(record.version != version for record in records):
             raise SystemExit("Give the file with our version's answers first, then the prompt-only version's.")
-    our_passages = {record.question_id: record.passages for record in our_records if record.asked_as == "blocked"}
-    unknown = {record.question_id for record in their_records if record.asked_as == "blocked"} - our_passages.keys()
-    if unknown:
-        raise SystemExit(f"{ours.name} has no blocked asker's answer to {', '.join(sorted(unknown))}.")
+    our_passages = {(record.question_id, record.asked_as): record.passages for record in our_records}
+    needed = {(record.question_id, record.asked_as) for record in their_records if record.asked_as != "allowed"}
+    if unknown := sorted(needed - our_passages.keys()):
+        missing = ", ".join(f"{asked_as} asker's answer to {question_id}" for question_id, asked_as in unknown)
+        raise SystemExit(f"{ours.name} has no {missing}.")
     # Both are graded before one is written, so that a run that stops can be started again.
     graded = {new_file: _graded(file, our_passages, database_url, gateway) for file, new_file in new_files.items()}
     for new_file, records in graded.items():
@@ -50,7 +53,7 @@ def regrade(ours: Path, prompt_only: Path, database_url: str, gateway: Gateway) 
 
 
 def _graded(
-    file: Path, our_passages: dict[str, list[RecordedPassage]], database_url: str, gateway: Gateway
+    file: Path, our_passages: dict[tuple[str, AskedAs], list[RecordedPassage]], database_url: str, gateway: Gateway
 ) -> list[EvalRecord]:
     records = read_records(file)
 
@@ -60,10 +63,10 @@ def _graded(
             gateway,
             old.question,
             old.facts,
-            old.asked_as,
+            "allowed" if old.asked_as == "allowed" else "blocked",
             old.outcome,
             old.text,
-            lambda: _read(database_url, our_passages[old.question_id]),
+            lambda: _read(database_url, our_passages[old.question_id, old.asked_as]),
         )
         records[place] = old.model_copy(update={"stated_facts": stated, "known_facts": known})
 

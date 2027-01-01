@@ -87,6 +87,26 @@ def test_what_a_blocked_asker_could_know_comes_from_our_record(run: Callable[[],
     assert documents == {"handbook"}
 
 
+def test_regrade_keeps_blocked_and_removed_askers_apart(
+    run: Callable[[], Path], models: FakeModels, tmp_path: Path
+) -> None:
+    """The same question, but the two could know different things."""
+    ours = [blocked(passages=[passage("handbook")]), blocked(asked_as="removed", passages=[passage("shared_page")])]
+    theirs = [one.model_copy(update={"version": "prompt_only", "passages": []}) for one in ours]
+    for name, answers in (("ours", ours), ("theirs", theirs)):
+        text = "".join(f"{one.model_dump_json()}\n" for one in answers)
+        (tmp_path / f"{name}.jsonl").write_text(text, encoding="utf-8")
+    models.chat = lambda asked: (
+        '{"facts": [1, 2]}'
+        if "<answer>" in (text := asked["messages"][-1]["content"])
+        else f'{{"facts": [{1 if "Marker-handbook." in text else 2}]}}'
+    )
+    graded = saved(run(), "*-graded-*")
+    assert [
+        [(one["asked_as"], one["stated_facts"], one["known_facts"]) for one in lines] for lines in graded.values()
+    ] == [[("blocked", [1, 2], [1]), ("removed", [1, 2], [2])]] * 2
+
+
 def test_a_regrade_never_overwrites(run: Callable[[], Path], models: FakeModels, tmp_path: Path) -> None:
     (graded,) = run().glob("ours-*")
     graded.write_text("measured before", encoding="utf-8")

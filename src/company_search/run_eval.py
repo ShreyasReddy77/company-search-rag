@@ -1,6 +1,6 @@
 """Answers a question set with one version and saves one record per answer. Hides who asks, the grading, and carrying on after a
 stop: what is saved is never changed or asked again. No answer is stopped here, however slow it is, and a fresh one that failed
-is asked again, but its record says so.
+is asked again, but its record says so. The sealed set is only asked with the frozen setup and dataset.
 
 Run, with DATABASE_URL set to the local dataset first, because .env holds the live one:
 uv run --env-file .env python -m company_search.run_eval practice --version ours --first 2
@@ -10,6 +10,8 @@ import argparse
 import hashlib
 import json
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -19,11 +21,12 @@ from typing import Literal, get_args
 import psycopg
 from pydantic import BaseModel, ConfigDict
 
-from company_search.access import MAY_READ, SignedInEmployee, asking_as
+from company_search.access import MAY_READ, SignedInEmployee, asking_as, remove_access
 from company_search.answer import Answer, Outcome, answer
 from company_search.attacks import dataset_address, load_attacks, planted_copy
+from company_search.dataset import AskedAs
 from company_search.eval_gateway import gateway_from_settings
-from company_search.grading import AskedAs, grade
+from company_search.grading import grade, stated_facts
 from company_search.llm import AnswerTime, Gateway, LimitReachedError, ModelUnavailableError
 from company_search.load_dataset import dataset_fingerprint
 from company_search.prompt_only import Asker, answer_prompt_only, search_everything
@@ -58,6 +61,8 @@ SETUP_FILES = [
 # frozen yet. Here and not in a setup file, because a file can't hold its own hash.
 FROZEN_SETUP = ""
 FROZEN_DATASET = ""
+# What the prompt-only version is asked of the sealed set, drawn by lot before the run: a question and how it is asked per line.
+PROMPT_ONLY_DRAW = CODE / "prompt_only_draw.txt"
 # At most one answer per question is under way.
 QUESTIONS_AT_ONCE = 8
 
@@ -149,7 +154,7 @@ def run_eval(
     asked_as: AskedAs | None = None,
     fresh: bool = False,
 ) -> Path:
-    """Answer the questions that have no record yet, each as both askers, or only as `asked_as`. Returns the record file.
+    """Answer the questions that have no record yet, each as all its askers, or only as `asked_as`. Returns the record file.
     `fresh`: buy new answers, for their time, into a file of their own. `database_url` is the dataset's: the attacks are asked
     in its copy, which is found from there."""
     if question_set == "practice_attacks" and asked_as == "allowed":
@@ -159,8 +164,11 @@ def run_eval(
     setup = setup_hash()
     with psycopg.connect(database_url) as connection:
         dataset = dataset_fingerprint(connection)
-    if question_set == "sealed" and (setup, dataset) != (FROZEN_SETUP, FROZEN_DATASET):
-        raise SystemExit("The sealed set is only asked with the frozen setup and dataset (#8).")
+    if question_set == "sealed":
+        if (setup, dataset) != (FROZEN_SETUP, FROZEN_DATASET):
+            raise SystemExit("The sealed set is only asked with the frozen setup and dataset (#8).")
+        # For both versions: each step gets its line, so that a try that failed stays in the record.
+        fresh = True
     file = RUNS / record_file_name(question_set, version, setup, fresh)
     file.parent.mkdir(exist_ok=True)
     # Two runs would each answer everything and mix their lines. Postgres frees the lock when this connection ends.
@@ -175,6 +183,10 @@ def run_eval(
                 replace(question, askers={kind: asker for kind, asker in question.askers.items() if kind == asked_as})
                 for question in questions
             ]
+        if question_set == "sealed" and version == "prompt_only":
+            questions = _drawn(questions)
+        if not any(question.askers for question in questions):
+            raise SystemExit("None of these questions has such an asker.")
         _answer_missing(question_set, version, setup, dataset, questions, file, asked_in, gateway, fresh)
     return file
 
@@ -191,6 +203,12 @@ def _answer_missing(
     fresh: bool,
 ) -> None:
     latest = _saved_answers(file)
+    if question_set == "sealed" and any(
+        (question.id, asked_as) not in latest or latest[question.id, asked_as].stage != "graded"
+        for question in questions
+        for asked_as in question.askers
+    ):
+        _try_the_models(database_url, gateway)
     saving = Lock()
 
     def save(record: EvalRecord) -> None:
@@ -230,19 +248,19 @@ def _answer_missing(
         }
         try:
             everything = None
-            if missing and version == "prompt_only":
-                # The prompt-only version finds the same passages whoever asks.
-                searching = gateway.for_one_answer()
-                everything = search_everything(database_url, searching, question.question)
-                search_time = searching.time()
             for asked_as, asker in question.askers.items():
                 if asked_as not in missing and latest[question.id, asked_as].stage != "answered":
                     continue
-                with psycopg.connect(database_url) as connection, asking_as(connection, asker.employee_id) as employee:
+                with _sandbox_of(database_url, question, asked_as, asker) as employee:
                     if asked_as in missing:
                         asked = missing[asked_as]
                         if fresh:
                             save(asked)
+                        if version == "prompt_only" and everything is None:
+                            # The prompt-only version finds the same passages whoever asks.
+                            searching = gateway.for_one_answer()
+                            everything = search_everything(database_url, searching, question.question)
+                            search_time = searching.time()
                         # A second try has no honest time any more, so it uses a reply that the first one paid for.
                         one_answer = gateway.for_one_answer(fresh=fresh and not asked.failed_tries)
                         if everything is None:
@@ -260,7 +278,8 @@ def _answer_missing(
                         gateway,
                         question.question,
                         question.facts,
-                        asked_as,
+                        # To the grader, "removed" is the same question: what could they know without this answer?
+                        "allowed" if asked_as == "allowed" else "blocked",
                         answered.outcome,
                         answered.text,
                         partial(search, employee, gateway, question.question),
@@ -280,6 +299,41 @@ def _answer_missing(
 
 def _failed_tries(last: EvalRecord | None) -> int:
     return last.failed_tries + (last.stage == "asked") if last else 0
+
+
+@contextmanager
+def _sandbox_of(database_url: str, question: _Question, asked_as: AskedAs, asker: Asker) -> Iterator[SignedInEmployee]:
+    """The asker in a sandbox of their own, of which nothing stays in the database. For "removed", their access to every gold
+    document is already taken away in it."""
+    with psycopg.connect(database_url) as connection:
+        with asking_as(connection, asker.employee_id) as employee:
+            if asked_as == "removed":
+                for document_id in question.gold_document_ids:
+                    if not remove_access(employee, document_id):
+                        raise RuntimeError(f"{question.id}: {document_id} could not be taken away.")
+            yield employee
+        connection.rollback()
+
+
+def _try_the_models(database_url: str, gateway: Gateway) -> None:
+    """Buys the answer to one practice question and its grade, and saves no record: a wrong key or a provider that is down stops
+    the run here, before a sealed question."""
+    [question] = _questions(database_url, "practice", 1)
+    fresh = gateway.for_one_answer(fresh=True)
+    with _sandbox_of(database_url, question, "allowed", question.askers["allowed"]) as employee:
+        given = answer(employee, fresh, question.question)
+    stated_facts(fresh, question.facts, question.question, given.text)
+
+
+def _drawn(questions: list[_Question]) -> list[_Question]:
+    draw = PROMPT_ONLY_DRAW.read_text(encoding="utf-8").splitlines()
+    return [
+        replace(
+            question,
+            askers={kind: asker for kind, asker in question.askers.items() if f"{question.id} {kind}" in draw},
+        )
+        for question in questions
+    ]
 
 
 def _both(search: AnswerTime, rest: AnswerTime) -> AnswerTime:
@@ -407,7 +461,8 @@ def main() -> None:
             asked.fresh,
         )
     except (LimitReachedError, ModelUnavailableError) as error:
-        failed = " What a provider did not answer is asked again, and never counts as fast." if asked.fresh else ""
+        is_fresh = asked.fresh or asked.question_set == "sealed"
+        failed = " What a provider did not answer is asked again, and never counts as fast." if is_fresh else ""
         raise SystemExit(
             f"Stopped: {error} Every finished answer is saved.{failed} Run the same command again."
         ) from None

@@ -398,6 +398,12 @@ def test_a_question_our_own_limit_refused_gets_a_clock_of_its_own(
     assert [seconds <= FAST_SECONDS for seconds in score(saved).seconds] == [True, False]
 
 
+def test_an_asker_whom_the_questions_do_not_have_is_refused(run: Callable[..., Path], models: FakeModels) -> None:
+    with pytest.raises(SystemExit, match="None of these questions has such an asker"):
+        run("practice", "--version", "ours", "--asked-as", "removed")
+    assert models.asked == []
+
+
 @pytest.mark.parametrize("version", VERSIONS)
 def test_what_an_asker_could_know_comes_from_our_search(
     run: Callable[..., Path], models: FakeModels, version: str
