@@ -1,0 +1,109 @@
+name: final-run
+
+# Asks the sealed questions, on a throwaway Postgres (learn/plans/slice-17.md). Pressed again, it goes on where the run before stopped:
+# each run leaves the calls so far, with their costs and replies, and the answers in its artifact "state".
+
+on:
+  workflow_dispatch:
+    inputs:
+      questions:
+        description: "practice: one practice question, as a dry run. sealed: all that are still open"
+        type: choice
+        options: [practice, sealed]
+        default: practice
+        required: true
+
+permissions:
+  contents: read
+  # Finds the run before this one and reads its state.
+  actions: read
+
+# One at a time, because each needs what the one before it spent. A second one waits.
+concurrency: final-run
+
+jobs:
+  ask:
+    # Not "Re-run": that would not see its own state.
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # First, and outside the checkout, which empties its folder. Chosen by number, because a waiting run can stand above this one.
+      - name: Get the state of the run before
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh run list --workflow final-run.yml --json databaseId,number \
+            --jq "map(select(.number < $GITHUB_RUN_NUMBER)) | max_by(.number) | .databaseId // empty")
+          if [ -z "$before" ]; then
+            echo "No run before this one: starting from the release's calls."
+            gh release download final-run-data --pattern calls.csv.gz --dir "$RUNNER_TEMP/state"
+          elif ! gh run download "$before" --name state --dir "$RUNNER_TEMP/state"; then
+            echo "::error::No state from run $before, so nobody knows what it spent. Look at aicredits.in, then delete that run and this one, and start again."
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - run: uv sync --locked
+      - name: Fill the database and the folder of records
+        id: fill
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POSTGRES: ${{ job.services.postgres.id }}
+        run: |
+          uv run python -m company_search.database
+          gh release download final-run-data --pattern dataset.dump --dir "$RUNNER_TEMP"
+          docker exec -i "$POSTGRES" pg_restore -U postgres -d postgres --data-only --single-transaction --exit-on-error < "$RUNNER_TEMP/dataset.dump"
+          docker exec "$POSTGRES" psql -q -U postgres -c ANALYZE
+          uv run python -m company_search.eval_state load "$RUNNER_TEMP/state/calls.csv.gz"
+          # Only what this job's own runs answered, not the record files that are in git.
+          rm -r runs
+          mkdir -p "$RUNNER_TEMP/state/runs"
+          cp -r "$RUNNER_TEMP/state/runs" runs
+      # The time limits stand on the steps, so that the state is still saved after one.
+      - name: Ask ours, alone, because its answers are timed
+        timeout-minutes: 100
+        env:
+          QUESTIONS: ${{ inputs.questions == 'sealed' && 'sealed' || 'practice --first 1 --fresh' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AICREDITS_API_KEY: ${{ secrets.AICREDITS_API_KEY }}
+        run: uv run python -m company_search.run_eval $QUESTIONS --version ours
+      - name: Ask the prompt-only version
+        timeout-minutes: 40
+        env:
+          QUESTIONS: ${{ inputs.questions == 'sealed' && 'sealed' || 'practice --first 1' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AICREDITS_API_KEY: ${{ secrets.AICREDITS_API_KEY }}
+        run: uv run python -m company_search.run_eval $QUESTIONS --version prompt_only
+      - name: Write down the state
+        id: save
+        if: always() && steps.fill.outcome == 'success'
+        run: |
+          # After a time limit or "Cancel" the eval can outlive its step, and would go on buying what nobody counts.
+          pkill -KILL -f company_search.run_eval || true
+          rm "$RUNNER_TEMP/state/calls.csv.gz"
+          uv run python -m company_search.eval_state save "$RUNNER_TEMP/state/calls.csv.gz"
+          cp -r runs "$RUNNER_TEMP/state"
+      # Also when the database was never filled: then it is the state that came in, and nothing was bought. Not when writing it down
+      # failed: an old state would hide what this run spent.
+      - name: Keep the state for the next run
+        if: always() && (steps.save.outcome == 'success' || steps.state.outcome == 'success' && steps.fill.outcome != 'success')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: state
+          path: ${{ runner.temp }}/state
+          if-no-files-found: error
+          retention-days: 90

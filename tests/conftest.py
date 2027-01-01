@@ -47,14 +47,20 @@ llm.CLOUDFLARE_URL = llm.AICREDITS_URL = "http://127.0.0.1:1"
 SERVER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:54329")
 
 
-@pytest.fixture(scope="module")
-def database_url() -> Iterator[str]:
-    """A new, empty database on the test server, dropped afterwards."""
+@contextmanager
+def new_database() -> Iterator[str]:
+    """An empty one on the test server, dropped afterwards."""
     name = f"test_{uuid4().hex}"
     with psycopg.connect(f"{SERVER_URL}/postgres", autocommit=True) as server:
         server.execute(f"CREATE DATABASE {name}")
         yield f"{SERVER_URL}/{name}"
         server.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+@pytest.fixture(scope="module")
+def database_url() -> Iterator[str]:
+    with new_database() as address:
+        yield address
 
 
 # The roles are shared by every database on the test server, so this always sets the same throwaway password.
