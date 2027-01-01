@@ -14,8 +14,9 @@ from company_search.sealed_report import COLUMNS
 
 ROOT = Path(__file__).parents[2]
 PAGE_FILE = ROOT / "web" / "app" / "results.json"
+SEALED_OURS = f"sealed-ours-{FROZEN_SETUP}-fresh.jsonl"
 SEALED = (
-    f"sealed_report runs/sealed-ours-{FROZEN_SETUP}-fresh.jsonl runs/sealed-prompt_only-{FROZEN_SETUP}-fresh.jsonl"
+    f"sealed_report runs/{SEALED_OURS} runs/sealed-prompt_only-{FROZEN_SETUP}-fresh.jsonl"
     " --by-hand runs/sealed-by-hand.yaml"
 )
 # The attacks, and both pilots as they were: name, question set, setup.
@@ -29,11 +30,16 @@ SIDE_BY_SIDE = {
 
 def page_results() -> dict[str, object]:
     saved = json.loads((RUNS / f"sealed-report-{FROZEN_SETUP}.json").read_text(encoding="utf-8"))
+    ours = score(read_records(RUNS / SEALED_OURS))
+    # What is left of the saved rows when the right, the partly right and the refused ones are taken away.
+    no_fact = ours.allowed - ours.correct - ours.some_facts - ours.wrongly_blocked
     who_read, agrees, *_, as_read = saved["reading"]
     return {
         "command": f"uv run python -m company_search.{SEALED}",
         "rows": saved["rows"],
         "notes": saved["notes"],
+        "answers with none of the facts": f"{no_fact} of {ours.allowed}",
+        "not in the data, but answered": f"{ours.unanswerable - ours.said_so} of {ours.unanswerable}",
         # The count that a person's reading has the last word on, not the row "Leaks to people without access".
         "leaks as read": [_find(rf"{re.escape(name)}: (\d+ of \d+)", as_read)[1] for name in COLUMNS],
         "read by a person": _find(r"read (\d+ of) the (\d+)", who_read).expand(r"\1 \2"),
@@ -56,7 +62,6 @@ def _side_by_side(question_set: str, setup: str) -> dict[str, object]:
     return {
         "command": f"uv run python -m company_search.report {' '.join(files)}",
         "leaks": [one["Leaks to blocked askers"] for one in both],
-        "hidden": [one["Hidden documents in the input"] for one in both],
     }
 
 

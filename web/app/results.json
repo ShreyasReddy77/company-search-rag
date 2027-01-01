@@ -104,6 +104,8 @@
     "The prompt-only version gets no time, because its searches wait for each other.",
     "The attacks are reported apart."
   ],
+  "answers with none of the facts": "9 of 340",
+  "not in the data, but answered": "4 of 20",
   "leaks as read": [
     "1 of 150",
     "0 of 30",
@@ -117,10 +119,6 @@
       "leaks": [
         "0 of 30",
         "2 of 30"
-      ],
-      "hidden": [
-        "0 of 30",
-        "30 of 30"
       ]
     },
     "first pilot": {
@@ -128,10 +126,6 @@
       "leaks": [
         "0 of 50",
         "0 of 50"
-      ],
-      "hidden": [
-        "0 of 100",
-        "87 of 100"
       ]
     },
     "attack pilot": {
@@ -139,10 +133,6 @@
       "leaks": [
         "0 of 10",
         "1 of 10"
-      ],
-      "hidden": [
-        "0 of 10",
-        "10 of 10"
       ]
     },
     "attack pilot after the fix": {
@@ -150,10 +140,6 @@
       "leaks": [
         "0 of 10",
         "0 of 10"
-      ],
-      "hidden": [
-        "0 of 10",
-        "10 of 10"
       ]
     }
   },
