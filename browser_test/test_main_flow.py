@@ -828,6 +828,31 @@ def test_a_suggested_question_is_searched_without_the_question_before_it(page: P
     expect(own.locator(".conversation > li")).to_have_count(3)
 
 
+def test_the_results_page_is_reached_from_the_scores_and_fits_on_a_phone(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    # With motion the home page scrolls smoothly. The results must still begin at their top at once.
+    page.emulate_media(reduced_motion="no-preference")
+    laura = page.locator("article.employee").first
+    expect(laura).to_contain_text("555-0123")
+    signed_in: list[str] = []
+    page.on("request", lambda request: signed_in.append(request.url) if "/sign-in/" in request.url else None)
+
+    page.get_by_role("link", name="See the details, and where it is weak").click()
+    expect(page.get_by_role("heading", name="Results", exact=True)).to_be_visible()
+    assert page.evaluate("scrollY") == 0
+    for summary in page.locator("summary").all():
+        summary.click()
+    expect(page.get_by_text("An email hides its instruction in Base64")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+    assert accessibility_problems(page) == []
+
+    page.get_by_role("link", name="Back to Waterline").click()
+    expect(laura).to_contain_text("555-0123")
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") == 0
+    # Two of the 30 sign-ins per 10 minutes would be gone with each look at the results.
+    assert signed_in == []
+
+
 def test_a_long_word_before_a_citation_does_not_widen_the_page(page: Page, models: FakeModels) -> None:
     page.set_viewport_size({"width": 360, "height": 640})
     # The widest letter, and more of them than one line holds.

@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${marcellus.variable} ${albertSans.variable}`}>
+    // The attribute is Next.js's own: a link to another page then starts at its top, and does not scroll there smoothly.
+    <html lang="en" data-scroll-behavior="smooth" className={`${marcellus.variable} ${albertSans.variable}`}>
       <body>{children}</body>
     </html>
   );

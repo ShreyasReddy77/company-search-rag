@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { asEmployee, type CastMember, type Citation, listCast, type MemberRole } from "./api";
 import { BehindTheAnswer } from "./behind";
@@ -35,7 +35,7 @@ type Over =
   | { kind: "recorded" };
 
 /** The whole page: what is known about each employee, what was asked, and the water around it. */
-export function Home() {
+export function Home({ children }: { children?: ReactNode }) {
   const [cast, setCast] = useState<CastMember[] | null>(null);
   // Who the two employees are is kept with what they were asked, so that another choice always starts new conversations.
   const [conversations, setConversations] = useState<Conversations>(() => whenChosen(FIRST.opens_with));
@@ -283,6 +283,7 @@ export function Home() {
             </OwnQuestion>
           )}
         </OwnNote>
+        {children}
       </main>
       {over?.kind === "document" && (
         <OpenedDocument

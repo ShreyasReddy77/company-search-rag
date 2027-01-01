@@ -2,19 +2,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Home } from "../app/home";
+import { Scores } from "../app/scores";
 import questions from "../app/starter-questions.json";
 
 const html = renderToStaticMarkup(<Home />);
 const NOTICE = html.match(/<p id="usage-notice".*?<\/p>/)?.[0] ?? "";
 
-test("there is no place for scores without a report", () => {
-  const headings = [...html.matchAll(/<h\d[^>]*>(.*?)<\/h\d>/g)].map(([, text]) => text);
+test("the scores stand below the question box", () => {
+  const withScores = renderToStaticMarkup(
+    <Home>
+      <Scores />
+    </Home>,
+  );
+  const headings = [...withScores.matchAll(/<h\d[^>]*>(.*?)<\/h\d>/g)].map(([, text]) => text);
   assert.deepEqual(headings, [
     "Waterline",
     "What phone number did the recruiter give for the frontend candidate, in case she was running late?",
     "Try one of these",
     "Ask your own question",
+    "Is it right, safe and fast?",
+    "Right",
+    "Safe",
+    "Fast",
   ]);
+  assert.match(withScores, /aria-labelledby="scores".*<\/section><\/main>/);
   const withoutQuestions = questions.reduce((left, { question }) => left.replace(`>${question}<`, "><"), html);
   const words = withoutQuestions.replace(NOTICE, "").replace(/<[^>]*>/g, " ");
   assert.doesNotMatch(words, /\d|score/i);
