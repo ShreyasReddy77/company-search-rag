@@ -171,7 +171,12 @@ def _rows(columns: list[list[EvalRecord]]) -> dict[str, list[str]]:
         "... allowed askers alone": [counts(score(allowed))[within], "-", "-"],
         under: [found[0][under], "-", "-"],
         stopped: [found[0][stopped], "-", "-"],
-        "First try failed": [f"{sum(record.failed_tries > 0 for record in ours)} of {len(ours)}", "-", "-"],
+        # Their time is not honest, so the row above leaves them out of its count, but not of the total.
+        "First try failed, so not counted in the row above": [
+            f"{sum(record.failed_tries > 0 for record in ours)} of {len(ours)}",
+            "-",
+            "-",
+        ],
         "Rupees per answer, without its grading": row("Rupees per answer"),
     }
 

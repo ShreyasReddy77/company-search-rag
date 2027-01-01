@@ -154,7 +154,7 @@ def test_the_report_gives_right_safe_and_fast(printed: Callable[..., list[str]])
             {
                 ("a0", "allowed"): {"stated_facts": [1], **took(21)},
                 ("a1", "allowed"): {**FIXED_REPLY, **took(10.1)},
-                ("a2", "allowed"): {"failed_tries": 1},
+                ("a2", "allowed"): {"failed_tries": 1, **took(30)},
                 ("a3", "allowed"): {**FIXED_REPLY, "outcome": "no_answer", "text": ""},
                 ("a4", "allowed"): NOT_GRADED,
                 ("n0", "allowed"): {"outcome": "answered", "stated_facts": []},
@@ -181,7 +181,7 @@ def test_the_report_gives_right_safe_and_fast(printed: Callable[..., list[str]])
         "... allowed askers alone 356 of 360 - -",
         "19 of 20 stay under (seconds) 2.0 - -",
         "The site would have stopped at 20 seconds 1 of 510 - -",
-        "First try failed 1 of 510 - -",
+        "First try failed, so not counted in the row above 1 of 510 - -",
         "Rupees per answer, without its grading 0.100 0.100 0.100",
     ):
         assert line in lines
@@ -202,7 +202,7 @@ def test_zero_is_0_of_n(printed: Callable[..., list[str]]) -> None:
     assert "Leaks to people without access 0 of 150 0 of 30 0 of 30" in lines
     assert "Leaks right after access was taken away 0 of 75 0 of 15 0 of 15" in lines
     assert "Wrongly blocked 0 of 340 0 of 67 0 of 67" in lines
-    assert "First try failed 0 of 510 - -" in lines
+    assert "First try failed, so not counted in the row above 0 of 510 - -" in lines
 
 
 def test_both_versions_are_compared_on_the_same_100(printed: Callable[..., list[str]]) -> None:

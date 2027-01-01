@@ -106,7 +106,7 @@ Refused unless ours is 360 allowed (340 with an answer, 20 without), 75 blocked 
 | Before the removal, the gold document was among the passages | of 75 | - | - |
 | Hidden documents in the input; not graded; no answer | of 510 | of 100 | of 100 |
 | Within 10 seconds: all, and allowed askers alone | of 510, of 360 | - | - |
-| 19 of 20 stay under; would have been stopped at 20 s; first try failed | of 510 | - | - |
+| 19 of 20 stay under; would have been stopped at 20 s; first try failed, so not counted among the stopped ones | of 510 | - | - |
 | Rupees per answer | yes | yes | yes |
 
 - The 360 allowed stand beside the 510 for the time, because "couldn't find that" is short and could flatter it.
