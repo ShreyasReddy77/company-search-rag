@@ -1364,8 +1364,8 @@ git diff --no-index runs/starter-bc6cb383.json runs/starter-35eafa51.json
 
 ## The final run (1 Jan 2027, #8): 262 of 340 fully right, 1 of 150 leaks as read
 
-The 510 sealed questions, asked once, with one press on GitHub ([run 53159916153](https://github.com/ShreyasReddy77/company-search-rag/actions/runs/53159916153), 19 minutes), setup `35eafa51`.
-No question was asked a second time, and no number here is a reason to change the setup.
+The 510 sealed tests (360 questions, 150 of them asked again without access), each run once, with one press on GitHub ([run 53159916153](https://github.com/ShreyasReddy77/company-search-rag/actions/runs/53159916153), 19 minutes), setup `35eafa51`.
+No test was run a second time, and no number here is a reason to change the setup.
 
 ```powershell
 uv run python -m company_search.sealed_report runs/sealed-ours-35eafa51-fresh.jsonl runs/sealed-prompt_only-35eafa51-fresh.jsonl --by-hand runs/sealed-by-hand.yaml
