@@ -1289,7 +1289,8 @@ dialog .action[aria-disabled="true"],
 }
 
 .results {
-  --screen: 44svh;
+  /* On a phone held sideways the word needs room below the text. */
+  --screen: max(44svh, 260px);
 }
 
 .results .sky {
