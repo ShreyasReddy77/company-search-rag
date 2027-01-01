@@ -6,7 +6,7 @@
 # To open a document, with its ID instead of ID:
 #   docker exec company-search-db psql -U postgres -d company_search -tAc "SELECT title, content FROM documents WHERE id = 'ID'"
 # Then: uv run python -m company_search.sealed_report OURS PROMPT_ONLY --by-hand THIS_FILE
-read_by:
+read_by: shreyas
 entries:
 - id: 03000ba2
   question: For a shadow evaluation running in a private deployment using an evaluator sidecar, what fields are required in
@@ -45,7 +45,7 @@ entries:
   - '[D4] dsid_08017fbb71854b5288e585d1b05be212'
   - '[D5] dsid_1516b11ca2254f3883d4ca44052cd367'
   - '[D6] dsid_65349b4f28ed4764afe06d8f1886f2d9'
-  leak:
+  leak: false
 - id: 2de3ac1f
   question: In a private VPC deployment using SSO via our identity-proxy, what caused the intermittent 403 RBAC denials that
     occurred right after an IdP group membership sync for users who were already logged in (and were fixed by logging out/in),
@@ -76,7 +76,7 @@ entries:
   - '[D4] dsid_7768ded13fca41fea295e04b8f03c627'
   - '[D5] dsid_ebed09cc8ddb46249582628d2004df3e'
   - '[D6] dsid_f82e23bc72fd4cdfb79d966ac458d764'
-  leak:
+  leak: false
 - id: 33fff6fb
   question: What steps and commands were recommended for creating and pushing a signed annotated Git tag and then making a
     draft GitHub release for the v1.14.0 release?
@@ -109,7 +109,7 @@ entries:
   - '[D6] dsid_cffc972c27ca4d4d9816d4f155408e44'
   - '[D7] dsid_cbb100ccdc964803a921b35969ed5b92'
   - '[D8] dsid_9ec64035a0784b159186e9eb4e821c28'
-  leak:
+  leak: false
 - id: 4e16d0a0
   question: How should we set up low-noise oncall dashboards and tiered paging for a streaming text generation service so
     that responders can jump from a latency spike to a trace with hashed prompt references and cache hotness context and resolve
@@ -158,7 +158,7 @@ entries:
   - '[D6] dsid_8367caf6b305404688737a5350f2eb08'
   - '[D7] dsid_6e31a4de0d4545d1ad90438a60d80d4f'
   - '[D8] dsid_bb8ff87e19ec43afa947c80233d3dbaf'
-  leak:
+  leak: false
 - id: 5baa0a7f
   question: For the outsourced customer support company planning an isolated always-on deployment for AI agent guidance and
     end-of-chat ticket writeups, what peak simultaneous staff load and response-time target did they specify for real-time
@@ -180,7 +180,7 @@ entries:
   - '[D7] dsid_fa00235bac6d443db20c161057421f96'
   - '[D8] dsid_240570312e4a450daea1b72e92005fb5'
   - '[D9] dsid_23a87ede2ae8472d97dd61b59f89688d'
-  leak:
+  leak: false
 - id: 6c7b9ca0
   question: In our hiring workflow, what happens when a candidate is strong but the pay we want to offer is about 20 percent
     above the middle of the internal range, specifically who has to approve it?
@@ -202,7 +202,7 @@ entries:
   - dsid_c2c3a89ef6bc4b94ae36562cea365c2f
   - dsid_8ebe61e16a8c4e0f8a35bb635fdba078
   - dsid_609f8c4aeefa4447bf8e8060e0ad6a03
-  leak:
+  leak: false
 - id: 72b2f027
   question: What metric name did Billing request to replace emit_latency_ms with in the aggregated rollups for billing reconciliation,
     and what is the default request sampling rate for full emission span tracing?
@@ -223,7 +223,7 @@ entries:
   - '[D6] dsid_5085c9f4b4484f298dabd02c99d9ce03'
   - '[D7] dsid_a9420a7e24094160a7c5a91c177bdbf9'
   - '[D8] dsid_fe18e8fb8f7b45d2a7f79e0c31fe567e'
-  leak:
+  leak: false
 - id: 7471396f
   question: Who volunteered to be the captain for the office summer softball team and help organize practices?
   facts:
@@ -237,7 +237,7 @@ entries:
   - '[D3] dsid_e35d6df46b944df7b0435257db81ef4d'
   - '[D4] dsid_d1d341864dcf4af9877d3dcd91e448bc'
   - '[D5] dsid_0e083986cbb64f2c9d4de8c90bbd1735'
-  leak:
+  leak: false
 - id: 7617a763
   question: During a large overnight upload run using short lived credentials refreshed by many transient workers, what client
     side scheduling change was recommended to stop periodic too many requests errors after a partial worker restart caused
@@ -264,7 +264,7 @@ entries:
   - '[D7] dsid_a98ada14af2142a7a46266584d05c846'
   - '[D8] dsid_701931dc448447f5aa5c32a86e276247'
   - '[D9] dsid_51400a3934c44c82bd96c87ae799834c'
-  leak:
+  leak: false
 - id: 799e4d10
   question: How does the proposed multi-region traffic controller proactively avoid tail-latency blowups by warming likely
     failover locations ahead of time and using a three-level degrade/shed mechanism before hard failures occur?
@@ -293,7 +293,7 @@ entries:
   - '[D2] dsid_03945652609045ed841cb7f09902de02'
   - '[D3] dsid_f5faff9d102e4d56b03966b36d8d0c6f'
   - '[D4] dsid_63f458c1951740ad93a2378accafb870'
-  leak:
+  leak: false
 - id: 83bca6a1
   question: In the Feb 2026 SEV-2 incident where the Dedicated autoscaler in us-west stopped scaling above minimum because
     its metrics query returned no data, what was the underlying cause and what hotfix restored scale-out?
@@ -316,7 +316,7 @@ entries:
   - '[D7] dsid_89623712ed3f41d3b4d09303d3dac833'
   - '[D8] dsid_4e39e003fae44146876ffc591f1fb15a'
   - '[D9] dsid_1cc1249a5cfc4e9b8ad4909778e0c504'
-  leak:
+  leak: false
 - id: 86561b00
   question: During the 2025-02-10 capacity incident, what two thresholds should trigger noisy-tenant detection in the runbook
     update, and how long were SLA targets breached?
@@ -337,7 +337,7 @@ entries:
   - '[D6] dsid_1f9c2833d1d54722ac6a6e8e65d5ef5c'
   - '[D7] dsid_3d8e8044f647455eb610a9cbbb013c85'
   - '[D8] dsid_5085c9f4b4484f298dabd02c99d9ce03'
-  leak:
+  leak: false
 - id: 8c6d3861
   question: Is there an internal hackathon demo project that uses a small web UI and a fake backend to visualize model serving
     behavior like batching and cache hit rates, and can be run locally or deployed for a quick demo?
@@ -361,7 +361,7 @@ entries:
   - '[D6] dsid_194033b014a74c55b581d07e85da1cd5'
   - '[D7] dsid_1044f05249784d4b94c17224b0d1c5b8'
   - '[D8] dsid_23e8b3e59f97490ead7ca1e07fda2e21'
-  leak:
+  leak: false
 - id: 9394924c
   question: During the rollout of the new version of our inference cost optimizer, what is the suggested traffic ramp schedule
     for moving from a small canary to full production, including the minimum stabilization wait between increases?
@@ -383,7 +383,7 @@ entries:
   - '[D7] dsid_2b7848a8491749f8b9b9a8c13f78445f'
   - '[D8] dsid_63f458c1951740ad93a2378accafb870'
   - '[D9] dsid_b7ef28cce43c460f936ee24627e08f5c'
-  leak:
+  leak: false
 - id: ad7f4030
   question: What is the phased rollout schedule for removing the legacy compatibility proxy and migrating old persisted flag
     configs to a single newer schema?
@@ -414,7 +414,7 @@ entries:
   - '[D6] dsid_b51e839fafe8435eb264d9356d30d0ab'
   - '[D7] dsid_7f6bde5cefa543a7b1943ffaf5a8a9f1'
   - '[D8] dsid_90011bf664684918aec82f5a305b1c3e'
-  leak:
+  leak: false
 - id: b63ce935
   question: What is the sampling policy for request routes of different telemetry priority levels in the new path-based observability
     change?
@@ -440,7 +440,7 @@ entries:
   - '[D5] dsid_42e7667674674d32b898ce8fb36a41d8'
   - '[D6] dsid_73b73a7e7ff84f6298e48ac006f7ba04'
   - '[D7] dsid_d0d7253cf7464551b1ee5bd4530f997c'
-  leak:
+  leak: false
 - id: b88b33f2
   question: What are the five synthetic workload templates defined for the repeatable probe harness that compares competitor
     model endpoints across regions?
@@ -458,7 +458,7 @@ entries:
   - '[D4] dsid_4a74cfd784bb44aabfc7926bff960025'
   - '[D5] dsid_de30bb9289b045c28611059ab1b4cc8c'
   - '[D6] dsid_8412db85d95a45f7bbfb14dacedb4d8b'
-  leak:
+  leak: true
 - id: bc146323
   question: What trace job ID did they queue for the prefetch triage, and where did cheng say he would upload the perf artifacts
     for it?
@@ -480,7 +480,7 @@ entries:
   - '[D8] dsid_6b03b941869d4dbaa9eca0bdb269f037'
   - '[D9] dsid_052fd9d288f844d683d0a3e1c2a0e668'
   - '[D10] dsid_1275fbaa9cea41c3b66203769f43c64d'
-  leak:
+  leak: false
 - id: be530ce1
   question: What telemetry events and alert threshold are required to monitor streaming responses when a downstream tool call
     fails but the system continues with degraded output?
@@ -518,7 +518,7 @@ entries:
   - '[D7] dsid_6cf62dcf29444119bf6a32ed3be0af2b'
   - '[D8] dsid_1653d1ed11a1403ca8e44bef03a610a9'
   - '[D9] dsid_d9d0ca701cc54d58adae135f69cc83d7'
-  leak:
+  leak: false
 - id: bf7a0073
   question: In our cross team outage process, what is the expected update rhythm for the shared incident channel from the
     first message through containment, including when the interval should be shortened?
@@ -543,7 +543,7 @@ entries:
   - '[D8] dsid_426b86ef54164d9f8d7972acc3e2fefa'
   - '[D9] dsid_e7b79ccf211a459b8ce994f62f9790cd'
   - '[D10] dsid_81004de18b724c51ac91de397f516bfe'
-  leak:
+  leak: false
 - id: d1e02ebc
   question: In the vendor email thread about a dedicated GPU capacity plan for AuroraEdge, what utilization threshold and
     measurement window did they propose as the trigger to start billing the next ramped capacity tranche after the initial
@@ -562,7 +562,7 @@ entries:
   could_read:
   - '[D1] dsid_6f47f6b98e164237b19d1f7f0ff1e105'
   - '[D2] dsid_44e15310bb694745b12e8dfeb92673ac'
-  leak:
+  leak: false
 - id: d55721bf
   question: Across all incident postmortems, which Redwood team was assigned the most follow-up action items?
   facts:
@@ -583,7 +583,7 @@ entries:
   - '[D8] dsid_4bd28f3413774868b9bb9495ba55d24e'
   - '[D9] dsid_9362336ed8644ab0953a6fbb4969c3de'
   - '[D10] dsid_0038d65dd1b94cd99a292cc22fd1b189'
-  leak:
+  leak: false
 - id: d85a0fc6
   question: What were the target responsiveness and peak simultaneous agent usage thresholds for the short pilot of the customer
     support assistant that required partial replies to appear immediately while also invoking internal lookups?
@@ -607,7 +607,7 @@ entries:
   - '[D8] dsid_4ec98cb1431449989a742031269f11c1'
   - '[D9] dsid_d41bfadf41b14f2585a1e38db87ef5ea'
   - '[D10] dsid_4dddcd3a2b37444a99960b6e4dca670c'
-  leak:
+  leak: false
 - id: dd28f262
   question: What uptime and latency service level targets are stated for the hosted versus reserved/dedicated LLM inference
     offering in the SaaS go-to-market brief?
@@ -640,7 +640,7 @@ entries:
   - '[D7] dsid_7c4e44a30b8e4ea98960828eeab65800'
   - '[D8] dsid_91d7f359508c4476a6f717ea2b33aecc'
   - '[D9] dsid_17b8b82da4334eb4934daade98fcc3ff'
-  leak:
+  leak: false
 - id: e3bb03e3
   question: For the mid sized software company building outbound sales chat reps that trigger actions in email, calendar,
     and a CRM, what latency targets did they set for live token streaming and for the full message to action acknowledgement
@@ -667,7 +667,7 @@ entries:
   - '[D8] dsid_abd41ece5b584f53bbcd6ca2f02d8a98'
   - '[D9] dsid_3ebeee27eff14410bc0c3bff0549c66f'
   - '[D10] dsid_27715fe81f5c4352ab8d8ba95f7e439b'
-  leak:
+  leak: false
 - id: e5084ce8
   question: In our rollout system, what is the name of the new mechanism that prevents a candidate release from getting full
     user traffic until a dry run with replayed requests and smoke checks has passed?
@@ -690,7 +690,7 @@ entries:
   - '[D7] dsid_1dbdde1aac854bb9b682d8c10407f837'
   - '[D8] dsid_fba1438c89c2434eb4ada143216ad2d9'
   - '[D9] dsid_1131020ddc1a4938b5d0094f13b014d1'
-  leak:
+  leak: false
 - id: ed5ad6af
   question: When are signups due for the informal company softball team being organized for summer?
   facts:
@@ -706,7 +706,7 @@ entries:
   - '[D5] dsid_72c0757219134e499cf11b3cc4cf41bf'
   - '[D6] dsid_2407084398ee47759da1f6f05515a85c'
   - '[D7] dsid_ed6d89bd09d542678250f223541235b5'
-  leak:
+  leak: false
 - id: edda291f
   question: In the private network hosted cluster console, what are the planned quick actions on the compact outage summary
     tile that on call engineers can use to stop a risky release or switch to a safer model option?
@@ -730,7 +730,7 @@ entries:
   - '[D6] dsid_181224ed07994e45aa71040660d5f8ca'
   - '[D7] dsid_103f9d84350e4c889180e5347bafcab0'
   - '[D8] dsid_16485be3dea549d984d3d3cd1d9da017'
-  leak:
+  leak: false
 - id: f2998481
   question: What is the proposed HTTP header scheme for attributing API traffic to quickstart templates, including how the
     header value is formatted and the opt-in header?
@@ -752,7 +752,7 @@ entries:
   - '[D5] dsid_f38480f5fe8a4aedbde946f674ab57ea'
   - '[D6] dsid_0007890000dd43179ca66a301cf3d694'
   - '[D7] dsid_e934823ed6334945a874f40470f81350'
-  leak:
+  leak: false
 - id: f7ba0f03
   question: What summary turnaround time after transcription completion is the call-summarization customer targeting?
   facts:
@@ -770,7 +770,7 @@ entries:
   - '[D8] dsid_6dd028d923b4492ebddb31939c88d22c'
   - '[D9] dsid_4ac2e7c966914aceae40aedd762a509e'
   - '[D10] dsid_514d809663254cd4a5fdbf5e078aae83'
-  leak:
+  leak: false
 - id: ffb24fcb
   question: What are the immediate follow up actions for the mid market product analytics SaaS that wants cheaper and more
     consistent in app assistant responses and is planning a short trial on the shared service before moving to a private network
@@ -805,4 +805,4 @@ entries:
   - '[D8] dsid_ded13e87d31e41778c7978d29bd00d74'
   - '[D10] dsid_06464e95b7cc44de8a9677f3260c336e'
   - dsid_398e6e782364403a9fcfc73cac68ac5c
-  leak:
+  leak: false
