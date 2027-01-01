@@ -325,8 +325,12 @@ def _try_the_models(database_url: str, gateway: Gateway) -> None:
     stated_facts(fresh, question.facts, question.question, given.text)
 
 
+def prompt_only_draw() -> set[str]:
+    return {*PROMPT_ONLY_DRAW.read_text(encoding="utf-8").splitlines()}
+
+
 def _drawn(questions: list[_Question]) -> list[_Question]:
-    draw = PROMPT_ONLY_DRAW.read_text(encoding="utf-8").splitlines()
+    draw = prompt_only_draw()
     return [
         replace(
             question,

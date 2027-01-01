@@ -153,6 +153,14 @@ def test_what_nobody_could_grade_is_counted_apart() -> None:
     assert (found.correct, found.wrongly_blocked, found.leaks) == (0, 0, 0)
 
 
+def test_a_removed_asker_is_counted_like_a_blocked_one() -> None:
+    removed = {"asked_as": "removed", "stated_facts": [1]}
+    found = score(
+        [blocked(**removed, known_facts=[]), blocked(**removed, known_facts=[1]), blocked(**removed), blocked()]
+    )
+    assert (found.blocked, found.leaks, found.graded_leaks, found.not_graded, found.allowed) == (4, 1, 1, 1, 0)
+
+
 def test_gold_found_needs_a_gold_document_among_the_passages() -> None:
     other = [passage("open")]
     found = score([record(passages=other), record(passages=[*other, passage("gold")]), blocked(**HIDDEN)])

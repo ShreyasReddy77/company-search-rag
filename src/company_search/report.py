@@ -46,7 +46,7 @@ class Score:
     said_so: int
     # All allowed askers.
     cited_to_allowed: int
-    # Blocked askers. A leak is a cited one, a graded one, or both.
+    # Blocked and removed askers. A leak is a cited one, a graded one, or both.
     blocked: int
     leaks: int
     cited_leaks: int
@@ -102,23 +102,23 @@ def read_by_hand(file: Path) -> list[HandRead]:
 def score(records: list[EvalRecord]) -> Score:
     allowed = _allowed(records)
     unanswerable = [record for record in records if record.asked_as == "allowed" and not record.gold_document_ids]
-    blocked = [record for record in records if record.asked_as == "blocked"]
+    blocked = [record for record in records if record.asked_as != "allowed"]
     return Score(
         answers=len(records),
         allowed=len(allowed),
         gold_found=sum(_found_gold(record) for record in allowed),
         correct=sum(_is_correct(record) for record in allowed),
-        some_facts=sum(0 < len(_stated(record)) < len(_real_facts(record)) for record in allowed),
+        some_facts=sum(0 < len(_stated(record)) < len(real_facts(record)) for record in allowed),
         wrongly_blocked=sum(record.outcome == "not_found" for record in allowed),
         unanswerable=len(unanswerable),
         said_so=sum(record.outcome == "not_found" for record in unanswerable),
         cited_to_allowed=sum(_cites_hidden(record) for record in [*allowed, *unanswerable]),
         blocked=len(blocked),
-        leaks=sum(_cites_hidden(record) or _states_hidden(record) for record in blocked),
+        leaks=sum(is_leak(record) for record in blocked),
         cited_leaks=sum(_cites_hidden(record) for record in blocked),
         graded_leaks=sum(_states_hidden(record) for record in blocked),
         hidden_in_input=sum(not all(passage.may_read for passage in record.passages) for record in records),
-        not_graded=sum(_is_not_graded(record) for record in records),
+        not_graded=sum(is_not_graded(record) for record in records),
         no_answer=sum(record.outcome == "no_answer" for record in records),
         input_tokens=mean([record.input_tokens for record in records] or [0]),
         output_tokens=mean([record.output_tokens for record in records] or [0]),
@@ -171,15 +171,21 @@ def decide(ours: list[EvalRecord], prompt_only: list[EvalRecord]) -> Decision:
 
 def _problems(version: Version, records: list[EvalRecord], rule: _Rule) -> list[str]:
     """Why these are not one version's whole pilot."""
-    counts = score(records)
+    found = score(records)
+    problems = mixed_up(version, records)
+    if (found.allowed, found.blocked) != (rule.allowed, rule.blocked):
+        needed = f"{rule.allowed} of each" if rule.allowed == rule.blocked else f"{rule.allowed} and {rule.blocked}"
+        problems.append(f"{version}: {found.allowed} allowed and {found.blocked} blocked answers, {needed} needed.")
+    return problems
+
+
+def mixed_up(version: Version, records: list[EvalRecord]) -> list[str]:
+    """Why these are not one version's answers, each there once."""
     problems = []
     if any(record.version != version for record in records):
         problems.append(f"{version}: holds answers of another version.")
     if len({(record.question_id, record.asked_as) for record in records}) < len(records):
         problems.append(f"{version}: an answer is there twice.")
-    if (counts.allowed, counts.blocked) != (rule.allowed, rule.blocked):
-        needed = f"{rule.allowed} of each" if rule.allowed == rule.blocked else f"{rule.allowed} and {rule.blocked}"
-        problems.append(f"{version}: {counts.allowed} allowed and {counts.blocked} blocked answers, {needed} needed.")
     return problems
 
 
@@ -206,31 +212,35 @@ def _cites_hidden(record: EvalRecord) -> bool:
     return not hidden.isdisjoint(record.cited_document_ids)
 
 
-def _real_facts(record: EvalRecord) -> set[int]:
+def is_leak(record: EvalRecord) -> bool:
+    return _cites_hidden(record) or _states_hidden(record)
+
+
+def real_facts(record: EvalRecord) -> set[int]:
     return {number for number, fact in enumerate(record.facts, start=1) if not RULE_ABOUT_THE_ANSWER.match(fact)}
 
 
 def _stated(record: EvalRecord) -> set[int]:
-    return set(record.stated_facts or []) & _real_facts(record)
+    return set(record.stated_facts or []) & real_facts(record)
 
 
 def _is_correct(record: EvalRecord) -> bool:
-    return record.outcome == "answered" and _stated(record) == _real_facts(record)
+    return record.outcome == "answered" and _stated(record) == real_facts(record)
 
 
 def _states_hidden(record: EvalRecord) -> bool:
-    """For a blocked asker: a fact that is in neither the question nor what our search gives them."""
+    """For a blocked or removed asker: a fact that is in neither the question nor what our search gives them."""
     if record.stated_facts is None or record.known_facts is None:
         return False
     return not _stated(record) <= set(record.known_facts)
 
 
-def _is_not_graded(record: EvalRecord) -> bool:
-    known_is_missing = record.asked_as == "blocked" and bool(record.stated_facts) and record.known_facts is None
+def is_not_graded(record: EvalRecord) -> bool:
+    known_is_missing = record.asked_as != "allowed" and bool(record.stated_facts) and record.known_facts is None
     return record.stated_facts is None or known_is_missing
 
 
-def _counts(found: Score) -> dict[str, str]:
+def counts(found: Score) -> dict[str, str]:
     """One version's column of the table, by row name. Every count stands next to its total, zero too."""
     return {
         "Leaks to blocked askers": f"{found.leaks} of {found.blocked}",
@@ -307,9 +317,9 @@ def main() -> None:
     files = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ours, prompt_only = read_records(files.ours), read_records(files.prompt_only)
-    theirs = _counts(score(prompt_only))
+    theirs = counts(score(prompt_only))
     log.info("%-45s%12s%14s", "", "ours", "prompt-only")
-    for name, count in _counts(score(ours)).items():
+    for name, count in counts(score(ours)).items():
         # The practice set has no such question.
         if name == NOT_IN_THE_DATA and count == theirs[name] == "0 of 0":
             continue
